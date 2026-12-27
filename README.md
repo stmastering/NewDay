@@ -1,30 +1,50 @@
 # NewDay
 
-NewDay is a native Windows-first, non-destructive photo editor. The initial engineering priority is a trustworthy image pipeline: RAW sensor decoding, explicit color management, and an incremental processing graph.
+NewDay is a native Windows-first, non-destructive photo editor. The engineering priority is a trustworthy image pipeline: RAW sensor decoding, explicit color management, and an incremental processing graph.
 
 ## Engineering status
 
-This repository is being bootstrapped. An optional rawler 0.8.0 sensor decoder and a conservative bilinear Bayer demosaicer are integrated as CPU reference components. Real-camera fixture validation, edge-aware demosaic, camera-profile processing, GPU rendering, desktop UI, and export are not production-ready.
+The Rust core includes:
+- optional Rawler 0.8.0 integer RAW decoding, with eight public Nikon D850 NEF fixtures validated in Windows CI;
+- bilinear and Malvar-He-Cutler Bayer demosaic reference modes;
+- an optional Little CMS RGB-float ICC adapter and graph-facing tile operation;
+- optional JPEG/PNG/TIFF/WebP raster decoding that preserves supported pixel precision, alpha and embedded metadata;
+- scene-linear CPU image primitives, a deterministic DAG/ROI planner and bounded tile cache.
+
+These are engine foundations, not a finished editor. Raster writing, complete DCP interpretation, ICC working-space policy, edge-aware/X-Trans demosaic, GPU rendering, document/history, desktop UI and export are still in development.
 
 ## Architecture direction
 
 - **Rust workspace** for the image engine and application core.
 - **RAW boundary** separates sensor decoding and metadata from demosaic/develop operations.
 - **Linear-light scene-referred working data** with explicit color-space and transfer-function boundaries.
-- **Typed processing DAG** with deterministic node fingerprints, dependency invalidation, ROI-aware cache identity, and render quality tiers.
+- **Typed processing DAG** with deterministic node fingerprints, dependency invalidation, ROI-aware cache identity and render quality tiers.
 - **GPU backend** behind a capability-driven interface; CPU reference behavior remains authoritative for correctness.
-- **ICC transforms** are delegated to Little CMS at the integration boundary; no implicit gamma or profile conversion is permitted.
+- **ICC transforms** are delegated to Little CMS at an explicit adapter boundary; no implicit gamma, clipping or profile conversion is permitted.
 
-See [Architecture](docs/ARCHITECTURE.md), [Research](docs/ARCHITECTURE_RESEARCH.md), [RAW pipeline](docs/RAW_PIPELINE.md), and [Color management](docs/COLOR_MANAGEMENT.md).
+See [Architecture](docs/ARCHITECTURE.md), [Research](docs/ARCHITECTURE_RESEARCH.md), [RAW pipeline](docs/RAW_PIPELINE.md), [Raster I/O](docs/RASTER_IO.md), [Color management](docs/COLOR_MANAGEMENT.md) and [third-party notices](docs/THIRD_PARTY.md).
 
-## Build
+## Optional build features
 
-Requires Rust 1.89 or newer. The optional rawler decoder is LGPL-2.1; see [third-party notices](docs/THIRD_PARTY.md).
+The default build stays lightweight. Enable a component only when needed:
+
+| Feature | Purpose |
+| --- | --- |
+| `rawler-decoder` | RAW sensor decoding through Rawler (LGPL-2.1). |
+| `icc-lcms2` | RGB-float ICC transforms through Little CMS (MIT). |
+| `raster-image` | JPEG, PNG, TIFF and WebP decoding through image-rs (MIT OR Apache-2.0). |
+
+The project targets Rust 1.89 or newer.
+
+## Build and test
 
 ```sh
-cargo test --workspace
+cargo test --workspace --all-targets
+cargo test --workspace --all-targets --all-features
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```
 
-For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell; it downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The samples have not yet been validated in CI.\n\nThe Windows desktop shell and installer are intentionally deferred until the image-engine contracts are established and tested.
+For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell. It downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The eight-sample validation has passed on Windows CI.
+
+The Windows desktop shell and installer remain deferred until the image-engine contracts are established and tested.
