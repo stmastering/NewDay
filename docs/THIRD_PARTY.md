@@ -22,7 +22,7 @@ unclear provenance. Keep upstream changes isolated behind narrow adapters.
 
 | Component | Version | License | Status / constraint |
 |---|---:|---|---|
-| rawler | 0.8.0 | LGPL-2.1 | Integrated as optional `rawler-decoder` feature. Rust MSRV 1.89. Adapter accepts integer sample buffers and preserves selected sensor metadata; real camera fixtures remain unvalidated. |
+| rawler | 0.8.0 | LGPL-2.1 | Integrated as optional `rawler-decoder` feature. Rust MSRV 1.89. Adapter accepts integer sample buffers and preserves CFA, levels, orientation, camera matrices and typed DNG tags; eight public Nikon D850 NEF fixtures pass on Windows CI. |
 | LibRaw | To be pinned | LGPL-2.1 OR CDDL-1.0 | Alternative decoder/reference for differential testing; native build and packaging costs need evaluation. |
 | Little CMS | To be pinned | MIT | Preferred ICC color-management engine behind a narrow adapter. |
 | wgpu | To be pinned | MIT OR Apache-2.0 | Candidate GPU abstraction after CPU reference behavior and parity tests exist. |
