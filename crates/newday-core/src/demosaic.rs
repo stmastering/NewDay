@@ -88,6 +88,36 @@ impl MosaicView<'_> {
         (sum / 16.0) as f32
     }
 
+    fn nearest_color(
+        &self,
+        x: u32,
+        y: u32,
+        target: CfaColor,
+    ) -> Result<f32, DemosaicError> {
+        let mut nearest: Option<(u64, f32)> = None;
+        for sy in 0..self.height {
+            for sx in 0..self.width {
+                if self.cfa.color_at(sx, sy) != Some(target) {
+                    continue;
+                }
+                let dx = i64::from(sx) - i64::from(x);
+                let dy = i64::from(sy) - i64::from(y);
+                let distance = (dx * dx + dy * dy) as u64;
+                let value = self.samples[sy as usize * self.width as usize + sx as usize];
+                if nearest.is_none_or(|(best, _)| distance < best) {
+                    nearest = Some((distance, value));
+                }
+            }
+        }
+        nearest
+            .map(|(_, value)| f32::from(value))
+            .ok_or(DemosaicError::MissingNeighbor {
+                x,
+                y,
+                channel: channel(target),
+            })
+    }
+
     fn average_neighbors(
         &self,
         x: u32,
@@ -184,17 +214,21 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
         .color_at(x, y)
         .ok_or(DemosaicError::UnsupportedCfa)?;
     let own = view.samples[y as usize * view.width as usize + x as usize];
+    let interpolate = |target, offsets| {
+        view.average_neighbors(x, y, target, offsets)
+            .or_else(|_| view.nearest_color(x, y, target))
+    };
     let mut rgb = [0.0; 3];
     match site {
         CfaColor::Red => {
             rgb[0] = own;
-            rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
-            rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, &DIAGONAL)?;
+            rgb[1] = interpolate(CfaColor::Green, &AXIAL)?;
+            rgb[2] = interpolate(CfaColor::Blue, &DIAGONAL)?;
         }
         CfaColor::Blue => {
             rgb[2] = own;
-            rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
-            rgb[0] = view.average_neighbors(x, y, CfaColor::Red, &DIAGONAL)?;
+            rgb[1] = interpolate(CfaColor::Green, &AXIAL)?;
+            rgb[0] = interpolate(CfaColor::Red, &DIAGONAL)?;
         }
         CfaColor::Green => {
             rgb[1] = own;
@@ -210,8 +244,8 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
             } else {
                 &VERTICAL
             };
-            rgb[0] = view.average_neighbors(x, y, CfaColor::Red, red_offsets)?;
-            rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, blue_offsets)?;
+            rgb[0] = interpolate(CfaColor::Red, red_offsets)?;
+            rgb[2] = interpolate(CfaColor::Blue, blue_offsets)?;
         }
         CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
     }
