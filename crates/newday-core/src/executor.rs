@@ -77,7 +77,11 @@ impl ImageExecutor {
     }
 
     fn apply_cpu(
-        &self, width: u32, height: u32, pixels: &mut [[f32; 4]], stops: f32,
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &mut [[f32; 4]],
+        stops: f32,
     ) -> Result<ExecutionReport, ExecutionError> {
         let rgb = pixels.iter().map(|p| [p[0], p[1], p[2]]).collect();
         let mut image = LinearRgbImage::new(width, height, rgb)?;
@@ -92,7 +96,12 @@ impl ImageExecutor {
     }
 
     fn apply_gpu(
-        &self, gpu: &dyn GpuBackend, width: u32, height: u32, pixels: &mut [[f32; 4]], stops: f32,
+        &self,
+        gpu: &dyn GpuBackend,
+        width: u32,
+        height: u32,
+        pixels: &mut [[f32; 4]],
+        stops: f32,
     ) -> Result<ExecutionReport, ExecutionError> {
         let parameters = GpuKernelParameters::Exposure { stops };
         parameters.validate()?;
@@ -100,7 +109,10 @@ impl ImageExecutor {
         for (index, pixel) in pixels.iter().enumerate() {
             for (channel, value) in pixel.iter().enumerate() {
                 if !value.is_finite() || (channel < 3 && !(value * multiplier).is_finite()) {
-                    return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
+                    return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
+                        index,
+                        channel,
+                    }));
                 }
             }
         }
@@ -110,7 +122,9 @@ impl ImageExecutor {
             .map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))?;
         let mut input = Vec::with_capacity(byte_count);
         for pixel in pixels.iter() {
-            for value in pixel { input.extend_from_slice(&value.to_le_bytes()); }
+            for value in pixel {
+                input.extend_from_slice(&value.to_le_bytes());
+            }
         }
 
         let descriptor = gpu.upload(layout, &input)?;
@@ -119,11 +133,14 @@ impl ImageExecutor {
             gpu.synchronize(submission)?;
             let readback = gpu.readback(descriptor.id)?;
             if readback.layout != layout {
-                return Err(ExecutionError::Gpu(GpuError::Backend("GPU readback layout mismatch".into())));
+                return Err(ExecutionError::Gpu(GpuError::Backend(
+                    "GPU readback layout mismatch".into(),
+                )));
             }
             if readback.bytes.len() != byte_count {
                 return Err(ExecutionError::Gpu(GpuError::InvalidReadbackLength {
-                    expected: byte_count, actual: readback.bytes.len(),
+                    expected: byte_count,
+                    actual: readback.bytes.len(),
                 }));
             }
             let mut output = Vec::with_capacity(pixels.len());
@@ -131,10 +148,15 @@ impl ImageExecutor {
                 let mut pixel = [0.0_f32; 4];
                 for channel in 0..4 {
                     let offset = channel * 4;
-                    let bytes: [u8; 4] = chunk[offset..offset + 4].try_into().expect("four-byte channel");
+                    let bytes: [u8; 4] = chunk[offset..offset + 4]
+                        .try_into()
+                        .expect("four-byte channel");
                     pixel[channel] = f32::from_le_bytes(bytes);
                     if !pixel[channel].is_finite() {
-                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
+                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
+                            index,
+                            channel,
+                        }));
                     }
                 }
                 output.push(pixel);
@@ -144,7 +166,10 @@ impl ImageExecutor {
         let release_result = gpu.release(descriptor.id);
         let (submission, output) = match execution {
             Ok(value) => value,
-            Err(error) => { let _ = release_result; return Err(error); }
+            Err(error) => {
+                let _ = release_result;
+                return Err(error);
+            }
         };
         release_result?;
         pixels.copy_from_slice(&output);
