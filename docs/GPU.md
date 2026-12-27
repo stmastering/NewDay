@@ -17,3 +17,14 @@ Intermediate graph data should remain GPU-resident until a CPU consumer, export,
 ## CPU/GPU parity
 
 CPU remains the reference implementation. The optional fallback-adapter test exercises a 65×2 image, including a non-workgroup-aligned width and a multi-row dispatch. It compares negative, nominal and above-one HDR values against the CPU exposure operation and confirms alpha preservation. Hardware-independent layout/limit tests remain available in the default build. The GPU test returns early only when no fallback adapter exists. Windows CI separately checks and tests the `gpu-wgpu` feature.
+
+## CPU/GPU executor
+
+The core ImageExecutor accepts packed scene-linear RGBA32F pixels and an explicit Cpu, Gpu, or Auto preference. CPU remains the reference path. Auto uses the attached backend only when it advertises f32 storage; forced GPU execution reports unavailability instead of silently falling back.
+
+GPU execution validates finite inputs and exposure output ranges before upload, then performs an explicit upload, compute dispatch, synchronization, readback, and release. Host pixels are committed only after the returned payload has the exact expected RGBA32F layout and finite samples. Alpha is preserved by the kernel; RGB remains unclipped to retain negative and HDR scene-linear values.
+## Executor boundary and limitations
+
+The current ImageExecutor is an operation-level bridge for a packed RGBA32F image. It provides CPU/GPU selection for exposure and explicit transfer ownership, but it does not yet execute ProcessingGraph nodes or partition graph work through the CPU tile scheduler. That integration remains a separate milestone.
+
+Auto selects the GPU only when f32 storage, storage binding size, and dispatch workgroup limits allow the request; otherwise it runs the CPU reference. Forced GPU requests return an explicit capability error. GPU-owned buffers are released on every exit path, and the host image is changed only after successful synchronization, readback validation, and release.
