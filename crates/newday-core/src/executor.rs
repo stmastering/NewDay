@@ -174,7 +174,10 @@ impl ImageExecutor {
                         .expect("four-byte channel");
                     *sample = f32::from_le_bytes(bytes);
                     if !sample.is_finite() {
-                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
+                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
+                            index,
+                            channel,
+                        }));
                     }
                 }
                 output.push(pixel);
@@ -200,7 +203,10 @@ fn checked_pixel_count(width: u32, height: u32) -> Result<usize, ExecutionError>
     usize::try_from(count).map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))
 }
 
-fn ensure_gpu_supported(gpu: &dyn GpuBackend, layout: GpuBufferLayout) -> Result<(), ExecutionError> {
+fn ensure_gpu_supported(
+    gpu: &dyn GpuBackend,
+    layout: GpuBufferLayout,
+) -> Result<(), ExecutionError> {
     let capabilities = gpu.capabilities();
     if !capabilities.supports_f32_storage {
         return Err(ExecutionError::UnsupportedGpuCapabilities);
@@ -316,7 +322,11 @@ mod tests {
             self.buffers.lock().unwrap().remove(&id);
             Ok(())
         }
-        fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<GpuBufferDescriptor, GpuError> {
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            bytes: &[u8],
+        ) -> Result<GpuBufferDescriptor, GpuError> {
             if self.should_fail("upload") {
                 return Err(GpuError::Backend("upload failed".into()));
             }
@@ -349,7 +359,11 @@ mod tests {
                 .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             GpuReadback::new(*layout, Arc::from(bytes.clone()))
         }
-        fn dispatch(&self, id: GpuBufferId, parameters: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+        fn dispatch(
+            &self,
+            id: GpuBufferId,
+            parameters: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
             if self.should_fail("dispatch") {
                 return Err(GpuError::Backend("dispatch failed".into()));
             }
@@ -384,7 +398,9 @@ mod tests {
     fn cpu_path_preserves_alpha_and_scene_linear_hdr_values() {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.18, 0.5, 2.0, 0.25], [-0.25, 1.25, 4.0, 0.75]];
-        let report = executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto).unwrap();
+        let report = executor
+            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
+            .unwrap();
         assert_eq!(report.device, ExecutionDevice::Cpu);
         assert_eq!(pixels, [[0.36, 1.0, 4.0, 0.25], [-0.5, 2.5, 8.0, 0.75]]);
     }
@@ -394,7 +410,9 @@ mod tests {
         for gpu in [MockGpu::new(false, 1024), MockGpu::new(true, 16)] {
             let executor = ImageExecutor::with_gpu(gpu);
             let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
-            let report = executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Auto).unwrap();
+            let report = executor
+                .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
+                .unwrap();
             assert_eq!(report.device, ExecutionDevice::Cpu);
             assert_eq!(pixels[0], [0.2, 0.4, 0.6, 0.4]);
         }
@@ -406,7 +424,10 @@ mod tests {
         let executor = ImageExecutor::with_gpu(gpu);
         let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
         let original = pixels;
-        assert_eq!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu), Err(ExecutionError::UnsupportedGpuCapabilities));
+        assert_eq!(
+            executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu),
+            Err(ExecutionError::UnsupportedGpuCapabilities)
+        );
         assert_eq!(pixels, original);
     }
 
@@ -415,7 +436,10 @@ mod tests {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
         let original = pixels;
-        assert_eq!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu), Err(ExecutionError::GpuUnavailable));
+        assert_eq!(
+            executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu),
+            Err(ExecutionError::GpuUnavailable)
+        );
         assert_eq!(pixels, original);
     }
 
@@ -427,7 +451,9 @@ mod tests {
             let executor = ImageExecutor::with_gpu(gpu.clone());
             let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
             let original = pixels;
-            assert!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu).is_err());
+            assert!(executor
+                .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu)
+                .is_err());
             assert_eq!(pixels, original);
             assert_eq!(*gpu.releases.lock().unwrap(), 1);
             assert!(gpu.buffers.lock().unwrap().is_empty());
@@ -439,10 +465,14 @@ mod tests {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[f32::NAN, 1.0, 2.0, 1.0]];
         let original = pixels;
-        assert!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
+        assert!(executor
+            .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
+            .is_err());
         assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
         assert_eq!(pixels[0][1..], original[0][1..]);
-        assert!(executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
+        assert!(executor
+            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
+            .is_err());
         assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
         assert_eq!(pixels[0][1..], original[0][1..]);
     }
@@ -473,7 +503,9 @@ mod wgpu_tests {
             [0.0, 0.2, 32.0, 0.5],
             [1.5, 0.66, 3.0, 1.0],
         ];
-        let report = executor.apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu).unwrap();
+        let report = executor
+            .apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu)
+            .unwrap();
         assert!(matches!(report.device, ExecutionDevice::Gpu(_)));
         for (actual, expected) in pixels.iter().zip(expected) {
             for channel in 0..4 {
