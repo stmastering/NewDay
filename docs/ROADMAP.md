@@ -39,7 +39,7 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Add bounded byte-budgeted LRU tile cache for CPU tiles.
 - [x] Add priority-aware CPU worker scheduler with cooperative cancellation, FIFO ordering within priority, panic isolation and task-owned in-flight resource lifetimes.
 - [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
-- [ ] Add concrete wgpu device/backend and CPU/GPU parity tests.
+- [x] Add an optional wgpu backend with explicit buffer uploads/readbacks and an RGBA32F exposure compute kernel with CPU parity coverage; Windows GPU-feature CI passes.
 
 ## Application
 

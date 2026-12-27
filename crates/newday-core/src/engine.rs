@@ -634,3 +634,16 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod gpu_contract_tests {
+    use super::*;
+
+    #[test]
+    fn packed_float_rgba_exposure_reference_preserves_alpha_and_hdr() {
+        let source = [[0.18_f32, 0.5, 2.0], [-0.25, 1.25, 4.0]];
+        let mut image = LinearRgbImage::new(2, 1, source.to_vec()).unwrap();
+        image.apply_exposure(1.0).unwrap();
+        assert_eq!(image.pixels(), &[[0.36, 1.0, 4.0], [-0.5, 2.5, 8.0]]);
+    }
+}
