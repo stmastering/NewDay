@@ -154,14 +154,8 @@ impl RasterPixels {
 
     pub fn sample_count(&self) -> usize {
         match self {
-            Self::Gray8(v)
-            | Self::GrayAlpha8(v)
-            | Self::Rgb8(v)
-            | Self::Rgba8(v) => v.len(),
-            Self::Gray16(v)
-            | Self::GrayAlpha16(v)
-            | Self::Rgb16(v)
-            | Self::Rgba16(v) => v.len(),
+            Self::Gray8(v) | Self::GrayAlpha8(v) | Self::Rgb8(v) | Self::Rgba8(v) => v.len(),
+            Self::Gray16(v) | Self::GrayAlpha16(v) | Self::Rgb16(v) | Self::Rgba16(v) => v.len(),
             Self::Rgb32F(v) | Self::Rgba32F(v) => v.len(),
         }
     }
@@ -348,8 +342,14 @@ pub enum RasterError {
         max_width: u32,
         max_height: u32,
     },
-    DecodedBufferTooLarge { required: u64, limit: u64 },
-    InvalidDecodedBuffer { expected: u64, actual: u64 },
+    DecodedBufferTooLarge {
+        required: u64,
+        limit: u64,
+    },
+    InvalidDecodedBuffer {
+        expected: u64,
+        actual: u64,
+    },
 }
 
 impl std::fmt::Display for RasterError {
@@ -385,16 +385,40 @@ fn map_orientation(value: image::metadata::Orientation) -> Orientation {
 
 fn into_pixels(image: DynamicImage) -> Result<(RasterPixelFormat, RasterPixels), RasterError> {
     Ok(match image {
-        DynamicImage::ImageLuma8(v) => (RasterPixelFormat::Gray8, RasterPixels::Gray8(v.into_raw())),
-        DynamicImage::ImageLumaA8(v) => (RasterPixelFormat::GrayAlpha8, RasterPixels::GrayAlpha8(v.into_raw())),
+        DynamicImage::ImageLuma8(v) => {
+            (RasterPixelFormat::Gray8, RasterPixels::Gray8(v.into_raw()))
+        }
+        DynamicImage::ImageLumaA8(v) => (
+            RasterPixelFormat::GrayAlpha8,
+            RasterPixels::GrayAlpha8(v.into_raw()),
+        ),
         DynamicImage::ImageRgb8(v) => (RasterPixelFormat::Rgb8, RasterPixels::Rgb8(v.into_raw())),
-        DynamicImage::ImageRgba8(v) => (RasterPixelFormat::Rgba8, RasterPixels::Rgba8(v.into_raw())),
-        DynamicImage::ImageLuma16(v) => (RasterPixelFormat::Gray16, RasterPixels::Gray16(v.into_raw())),
-        DynamicImage::ImageLumaA16(v) => (RasterPixelFormat::GrayAlpha16, RasterPixels::GrayAlpha16(v.into_raw())),
-        DynamicImage::ImageRgb16(v) => (RasterPixelFormat::Rgb16, RasterPixels::Rgb16(v.into_raw())),
-        DynamicImage::ImageRgba16(v) => (RasterPixelFormat::Rgba16, RasterPixels::Rgba16(v.into_raw())),
-        DynamicImage::ImageRgb32F(v) => (RasterPixelFormat::Rgb32F, RasterPixels::Rgb32F(v.into_raw())),
-        DynamicImage::ImageRgba32F(v) => (RasterPixelFormat::Rgba32F, RasterPixels::Rgba32F(v.into_raw())),
+        DynamicImage::ImageRgba8(v) => {
+            (RasterPixelFormat::Rgba8, RasterPixels::Rgba8(v.into_raw()))
+        }
+        DynamicImage::ImageLuma16(v) => (
+            RasterPixelFormat::Gray16,
+            RasterPixels::Gray16(v.into_raw()),
+        ),
+        DynamicImage::ImageLumaA16(v) => (
+            RasterPixelFormat::GrayAlpha16,
+            RasterPixels::GrayAlpha16(v.into_raw()),
+        ),
+        DynamicImage::ImageRgb16(v) => {
+            (RasterPixelFormat::Rgb16, RasterPixels::Rgb16(v.into_raw()))
+        }
+        DynamicImage::ImageRgba16(v) => (
+            RasterPixelFormat::Rgba16,
+            RasterPixels::Rgba16(v.into_raw()),
+        ),
+        DynamicImage::ImageRgb32F(v) => (
+            RasterPixelFormat::Rgb32F,
+            RasterPixels::Rgb32F(v.into_raw()),
+        ),
+        DynamicImage::ImageRgba32F(v) => (
+            RasterPixelFormat::Rgba32F,
+            RasterPixels::Rgba32F(v.into_raw()),
+        ),
     })
 }
 
@@ -411,12 +435,8 @@ mod tests {
 
     #[test]
     fn decodes_rgb8_png_without_channel_or_orientation_changes() {
-        let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(
-            2,
-            1,
-            vec![255, 0, 0, 0, 255, 17],
-        )
-        .unwrap();
+        let source =
+            ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(2, 1, vec![255, 0, 0, 0, 255, 17]).unwrap();
         let bytes = encode_png(DynamicImage::ImageRgb8(source));
         let raster = RasterImage::decode_bytes(&bytes, RasterDecodeLimits::default()).unwrap();
 
@@ -426,13 +446,16 @@ mod tests {
         assert_eq!(raster.source_color_type, RasterSourceColorType::Rgb8);
         assert_eq!(raster.pixel_format, RasterPixelFormat::Rgb8);
         assert_eq!(raster.orientation, Orientation::Normal);
-        assert_eq!(raster.pixels, RasterPixels::Rgb8(vec![255, 0, 0, 0, 255, 17]));
+        assert_eq!(
+            raster.pixels,
+            RasterPixels::Rgb8(vec![255, 0, 0, 0, 255, 17])
+        );
     }
 
     #[test]
     fn decodes_16_bit_grayscale_png_without_reducing_precision() {
-        let source = ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(2, 1, vec![0x1234, 0xfedc])
-            .unwrap();
+        let source =
+            ImageBuffer::<Luma<u16>, Vec<u16>>::from_raw(2, 1, vec![0x1234, 0xfedc]).unwrap();
         let bytes = encode_png(DynamicImage::ImageLuma16(source));
         let raster = RasterImage::decode_bytes(&bytes, RasterDecodeLimits::default()).unwrap();
 
@@ -451,7 +474,11 @@ mod tests {
         };
         assert!(matches!(
             RasterImage::decode_bytes(&bytes, limits),
-            Err(RasterError::ImageDimensionsExceeded { width: 2, max_width: 1, .. })
+            Err(RasterError::ImageDimensionsExceeded {
+                width: 2,
+                max_width: 1,
+                ..
+            })
         ));
     }
 
@@ -464,7 +491,10 @@ mod tests {
         assert!(matches!(
             RasterImage::decode_bytes(
                 b"not an image",
-                RasterDecodeLimits { max_width: 0, ..RasterDecodeLimits::default() }
+                RasterDecodeLimits {
+                    max_width: 0,
+                    ..RasterDecodeLimits::default()
+                }
             ),
             Err(RasterError::InvalidLimits)
         ));
