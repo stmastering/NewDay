@@ -302,11 +302,7 @@ mod tests {
     }
 
     impl MockGpu {
-        fn new(
-            supports_f32_storage: bool,
-            max_storage: u64,
-            max_workgroups: u32,
-        ) -> Arc<Self> {
+        fn new(supports_f32_storage: bool, max_storage: u64, max_workgroups: u32) -> Arc<Self> {
             Arc::new(Self {
                 buffers: Mutex::new(BTreeMap::new()),
                 next_id: Mutex::new(0),
