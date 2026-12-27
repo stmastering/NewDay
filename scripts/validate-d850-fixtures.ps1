@@ -20,7 +20,8 @@ $samples = @(
 foreach ($sample in $samples) {
     $destination = Join-Path $fixtureDir $sample.Name
     if (-not (Test-Path $destination)) {
-        $encodedName = [uri]::EscapeDataString($sample.RemoteName)`n        $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/$encodedName"
+        $encodedName = [uri]::EscapeDataString($sample.RemoteName)
+        $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/$encodedName"
         Write-Host "Downloading $($sample.Name)"
         Invoke-WebRequest -Uri $url -OutFile $destination
     }
