@@ -186,6 +186,53 @@ pub mod raw {
         pub values: Vec<f32>,
     }
 
+    /// An exact unsigned TIFF/DNG rational pair. A zero denominator is retained
+    /// because the RAW metadata layer preserves source values, not interpretations.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct RawRational {
+        pub numerator: u32,
+        pub denominator: u32,
+    }
+
+    /// An exact signed TIFF/DNG rational pair.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct RawSignedRational {
+        pub numerator: i32,
+        pub denominator: i32,
+    }
+
+    /// Typed TIFF field payload from Rawler. Numeric values remain typed rather than
+    /// being serialized to host-endian bytes; opaque and unknown payloads stay bytes.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RawDngTagValue {
+        Byte(Vec<u8>),
+        Ascii {
+            strings: Vec<String>,
+            raw_bytes: Vec<u8>,
+        },
+        Short(Vec<u16>),
+        Long(Vec<u32>),
+        Rational(Vec<RawRational>),
+        SignedByte(Vec<i8>),
+        Undefined(Vec<u8>),
+        SignedShort(Vec<i16>),
+        SignedLong(Vec<i32>),
+        SignedRational(Vec<RawSignedRational>),
+        Float(Vec<f32>),
+        Double(Vec<f64>),
+        Unknown {
+            type_id: u16,
+            raw_bytes: Vec<u8>,
+        },
+    }
+
+    /// DNG/TIFF tag keyed by its on-disk numeric identifier.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct RawDngTag {
+        pub tag: u16,
+        pub value: RawDngTagValue,
+    }
+
     #[derive(Debug, Clone, PartialEq)]
     pub struct RawMetadata {
         pub make: String,
@@ -202,6 +249,8 @@ pub mod raw {
         pub xyz_to_camera: [[f32; 3]; 4],
         /// Per-illuminant camera matrices retained for dual-illuminant profiling.
         pub color_matrices: Vec<RawColorMatrix>,
+        /// All DNG tag values exposed by the decoder, sorted by tag number.
+        pub dng_tags: Vec<RawDngTag>,
         pub active_area: Option<RawRect>,
         pub recommended_crop: Option<RawRect>,
         pub masked_areas: Vec<RawRect>,
@@ -219,6 +268,7 @@ pub mod raw {
         InvalidArea,
         InvalidWhiteBalance,
         InvalidColorMatrix,
+        InvalidDngTag,
         InvalidBufferLength { expected: usize, actual: usize },
         Decoder(String),
         UnsupportedSampleFormat,
@@ -325,6 +375,12 @@ pub mod raw {
                     || !illuminants.insert(matrix.illuminant)
                 {
                     return Err(RawError::InvalidColorMatrix);
+                }
+            }
+            let mut tag_ids = std::collections::BTreeSet::new();
+            for tag in &m.dng_tags {
+                if !tag_ids.insert(tag.tag) {
+                    return Err(RawError::InvalidDngTag);
                 }
             }
             let valid_area = |a: RawRect| {
@@ -441,6 +497,7 @@ pub mod raw {
                         [0.0, 0.0, 0.0],
                     ],
                     color_matrices: vec![],
+                    dng_tags: vec![],
                     active_area: None,
                     recommended_crop: None,
                     masked_areas: vec![],
