@@ -88,12 +88,7 @@ impl MosaicView<'_> {
         (sum / 16.0) as f32
     }
 
-    fn nearest_color(
-        &self,
-        x: u32,
-        y: u32,
-        target: CfaColor,
-    ) -> Result<f32, DemosaicError> {
+    fn nearest_color(&self, x: u32, y: u32, target: CfaColor) -> Result<f32, DemosaicError> {
         let mut nearest: Option<(u64, f32)> = None;
         for sy in 0..self.height {
             for sx in 0..self.width {
