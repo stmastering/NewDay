@@ -118,6 +118,7 @@ impl RawDecoder for RawlerDecoder {
             black_levels,
             white_levels,
             camera_white_balance,
+            xyz_to_camera: image.xyz_to_cam,
             active_area: image.active_area.map(Self::rect).transpose()?,
             recommended_crop: image.crop_area.map(Self::rect).transpose()?,
             masked_areas: image.blackareas.into_iter().map(Self::rect).collect::<Result<_, _>>()?,
