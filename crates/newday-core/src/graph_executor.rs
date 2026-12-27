@@ -13,7 +13,7 @@ use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
     gpu::{
         GpuBackend, GpuBufferDescriptor, GpuBufferLayout, GpuError, GpuKernelParameters,
-        GpuPixelFormat, GpuReadback, GpuSubmission,
+        GpuPixelFormat, GpuSubmission,
     },
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
     scheduler::{CpuScheduler, JobHandle, TaskError, TaskPriority},
@@ -510,7 +510,9 @@ fn evaluate_node(
 pub struct GpuResidentTile {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
+    roi: Roi,
     last_submission: Option<GpuSubmission>,
+    released: bool,
 }
 
 impl GpuResidentTile {
@@ -529,7 +531,9 @@ impl GpuResidentTile {
         Ok(Self {
             backend,
             descriptor,
+            roi: tile.roi,
             last_submission: None,
+            released: false,
         })
     }
 
@@ -554,22 +558,18 @@ impl GpuResidentTile {
         if readback.layout != self.descriptor.layout {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
-        TileRgba32f::from_le_bytes(
-            Roi {
-                x: 0,
-                y: 0,
-                width: readback.layout.width,
-                height: readback.layout.height,
-                scale_milli: 1000,
-            },
-            &readback.bytes,
-        )
+        let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
+        self.backend.release(self.descriptor.id)?;
+        self.released = true;
+        Ok(tile)
     }
 }
 
 impl Drop for GpuResidentTile {
     fn drop(&mut self) {
-        let _ = self.backend.release(self.descriptor.id);
+        if !self.released {
+            let _ = self.backend.release(self.descriptor.id);
+        }
     }
 }
 
