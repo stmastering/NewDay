@@ -392,7 +392,7 @@ mod tests {
                     let value = f32::from_le_bytes(
                         chunk[offset..offset + 4].try_into().unwrap(),
                     ) * multiplier;
-                    chunk[offset..offset+4].copy_from_slice(&value.to_le_bytes());
+                    chunk[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
                 }
             }
             Ok(GpuSubmission { sequence: 1 })
