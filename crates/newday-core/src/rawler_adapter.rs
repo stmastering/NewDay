@@ -339,6 +339,56 @@ mod tests {
     }
 
     #[test]
+    fn dng_tag_conversion_preserves_typed_payloads() {
+        let rational = TiffValue::Rational(vec![
+            rawler::formats::tiff::value::Rational::new(1, 0),
+            rawler::formats::tiff::value::Rational::new(3, 2),
+        ]);
+        assert_eq!(
+            RawlerDecoder::dng_tag_value(&rational),
+            RawDngTagValue::Rational(vec![
+                RawRational {
+                    numerator: 1,
+                    denominator: 0,
+                },
+                RawRational {
+                    numerator: 3,
+                    denominator: 2,
+                },
+            ])
+        );
+
+        let signed = TiffValue::SRational(vec![
+            rawler::formats::tiff::value::SRational::new(-1, 3),
+        ]);
+        assert_eq!(
+            RawlerDecoder::dng_tag_value(&signed),
+            RawDngTagValue::SignedRational(vec![RawSignedRational {
+                numerator: -1,
+                denominator: 3,
+            }])
+        );
+
+        let ascii = TiffValue::from("DNG profile");
+        assert_eq!(
+            RawlerDecoder::dng_tag_value(&ascii),
+            RawDngTagValue::Ascii {
+                strings: vec!["DNG profile".to_owned()],
+                raw_bytes: Vec::new(),
+            }
+        );
+
+        let unknown = TiffValue::Unknown(65000, vec![0, 1, 2, 255]);
+        assert_eq!(
+            RawlerDecoder::dng_tag_value(&unknown),
+            RawDngTagValue::Unknown {
+                type_id: 65000,
+                raw_bytes: vec![0, 1, 2, 255],
+            }
+        );
+    }
+
+    #[test]
     fn level_maps_preserve_spatial_black_levels() {
         let black = LevelMap {
             width: 2,
