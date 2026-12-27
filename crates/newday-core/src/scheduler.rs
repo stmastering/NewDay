@@ -179,7 +179,7 @@ impl CpuScheduler {
         let run = Box::new(move || {
             let outcome = catch_unwind(AssertUnwindSafe(|| work(task_token.clone())));
             let result = match outcome {
-                Ok(value) if task_token.is_cancelled() => Err(TaskError::Cancelled),
+                Ok(_) if task_token.is_cancelled() => Err(TaskError::Cancelled),
                 Ok(value) => Ok(value),
                 Err(_) => Err(TaskError::Panicked),
             };
