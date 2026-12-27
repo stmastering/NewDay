@@ -448,6 +448,56 @@ mod tests {
     }
 
     #[test]
+    fn malvar_he_cutler_exactly_reconstructs_linear_channel_ramps_interior() {
+        let cfa = rggb();
+        let width = 16;
+        let height = 16;
+        let mut source = frame(cfa.clone(), width, height);
+        let mut samples = Vec::with_capacity((width * height) as usize);
+
+        // A linear RGB ramp is affine in x/y. For a Bayer mosaic the MHC
+        // kernels reproduce these channel values exactly in the 5x5 interior.
+        for y in 0..height {
+            for x in 0..width {
+                let rgb = [
+                    0.30 + 0.002 * x as f32 + 0.001 * y as f32,
+                    0.40 + 0.001 * x as f32 + 0.002 * y as f32,
+                    0.20 + 0.0015 * x as f32 + 0.0005 * y as f32,
+                ];
+                let channel = match cfa.color_at(x, y).unwrap() {
+                    CfaColor::Red => 0,
+                    CfaColor::Green => 1,
+                    CfaColor::Blue => 2,
+                    _ => unreachable!(),
+                };
+                samples.push((rgb[channel] * 1000.0).round() as u16);
+            }
+        }
+        source.samples = samples;
+        let image = demosaic_malvar_he_cutler(&source).unwrap();
+
+        // The source is quantized to u16, so bound the error by the
+        // quantization noise propagated through the small integer kernels.
+        for y in 2..height - 2 {
+            for x in 2..width - 2 {
+                let actual = image.pixel(x, y).unwrap();
+                for channel in 0..3 {
+                    let expected = match channel {
+                        0 => 0.30 + 0.002 * x as f32 + 0.001 * y as f32,
+                        1 => 0.40 + 0.001 * x as f32 + 0.002 * y as f32,
+                        _ => 0.20 + 0.0015 * x as f32 + 0.0005 * y as f32,
+                    };
+                    assert!(
+                        (actual[channel] - expected).abs() < 0.002,
+                        "pixel ({x},{y}) channel {channel}: got {}, expected {expected}",
+                        actual[channel]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn malvar_he_cutler_reconstructs_constant_color_for_all_bayer_phases() {
         let patterns = [
             rggb(),
