@@ -61,12 +61,79 @@ pub mod raw {
     use std::fmt;
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CfaPattern { Rggb, Bggr, Grbg, Gbrg, XTrans, Monochrome, Unknown }
+    pub enum CfaColor { Red, Green, Blue, Extra, Monochrome }
+
+    /// Repeating sensor mosaic. The pattern is stored in row-major order and may
+    /// represent Bayer, X-Trans or other repeating mosaics without special cases.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct CfaPattern {
+        pub width: u8,
+        pub height: u8,
+        pub cells: Vec<CfaColor>,
+    }
+
+    impl CfaPattern {
+        pub fn color_at(&self, x: u32, y: u32) -> Option<CfaColor> {
+            if self.width == 0 || self.height == 0
+                || self.cells.len() != usize::from(self.width) * usize::from(self.height) {
+                return None;
+            }
+            let index = (y as usize % usize::from(self.height)) * usize::from(self.width)
+                + (x as usize % usize::from(self.width));
+            self.cells.get(index).copied()
+        }
+
+        pub fn shifted(&self, x: u32, y: u32) -> Option<Self> {
+            if self.color_at(0, 0).is_none() { return None; }
+            let mut cells = Vec::with_capacity(self.cells.len());
+            for row in 0..u32::from(self.height) {
+                for col in 0..u32::from(self.width) {
+                    cells.push(self.color_at(col + x, row + y)?);
+                }
+            }
+            Some(Self { width: self.width, height: self.height, cells })
+        }
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub struct SensorLevels {
-        pub black: u16,
-        pub white: u16,
+    pub struct RawRect { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Orientation {
+        Normal, MirrorHorizontal, Rotate180, MirrorVertical,
+        Transpose, Rotate90, Transverse, Rotate270,
+    }
+
+    /// A repeating level grid. width × height describes its spatial period;
+    /// components describes values stored at each grid position.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct LevelMap {
+        pub width: u8,
+        pub height: u8,
+        pub components: u8,
+        pub values: Vec<f32>,
+    }
+
+    impl LevelMap {
+        pub fn value_at(&self, x: u32, y: u32, component: u8) -> Option<f32> {
+            if self.width == 0 || self.height == 0 || self.components == 0
+                || component >= self.components
+                || self.values.len() != usize::from(self.width) * usize::from(self.height)
+                    * usize::from(self.components) {
+                return None;
+            }
+            let i = ((y as usize % usize::from(self.height)) * usize::from(self.width)
+                + (x as usize % usize::from(self.width))) * usize::from(self.components)
+                + usize::from(component);
+            self.values.get(i).copied()
+        }
+
+        fn validate(&self) -> bool {
+            self.width > 0 && self.height > 0 && self.components > 0
+                && self.values.len() == usize::from(self.width) * usize::from(self.height)
+                    * usize::from(self.components)
+                && self.values.iter().all(|v| v.is_finite())
+        }
     }
 
     #[derive(Debug, Clone, PartialEq)]
@@ -76,26 +143,33 @@ pub mod raw {
         pub width: u32,
         pub height: u32,
         pub bits_per_sample: u8,
-        pub cfa: CfaPattern,
-        pub levels: SensorLevels,
-        /// Camera white-balance multipliers in the decoder's documented channel order.
+        pub components_per_pixel: u8,
+        pub cfa: Option<CfaPattern>,
+        pub black_levels: LevelMap,
+        pub white_levels: LevelMap,
         pub camera_white_balance: Option<[f32; 4]>,
+        pub active_area: Option<RawRect>,
+        pub recommended_crop: Option<RawRect>,
+        pub masked_areas: Vec<RawRect>,
+        pub orientation: Orientation,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum RawError {
         InvalidDimensions,
         InvalidBitDepth(u8),
+        InvalidComponentCount(u8),
         InvalidLevels,
+        InvalidLevelMap,
+        InvalidCfa,
+        InvalidArea,
+        InvalidWhiteBalance,
         InvalidBufferLength { expected: usize, actual: usize },
-        UnsupportedCfa,
         Decoder(String),
     }
 
     impl fmt::Display for RawError {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "{self:?}")
-        }
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
     }
     impl std::error::Error for RawError {}
 
@@ -114,11 +188,41 @@ pub mod raw {
             if !(1..=16).contains(&m.bits_per_sample) {
                 return Err(RawError::InvalidBitDepth(m.bits_per_sample));
             }
-            if m.levels.white <= m.levels.black { return Err(RawError::InvalidLevels); }
+            if m.components_per_pixel == 0 { return Err(RawError::InvalidComponentCount(0)); }
             let expected = (m.width as usize).checked_mul(m.height as usize)
+                .and_then(|n| n.checked_mul(usize::from(m.components_per_pixel)))
                 .ok_or(RawError::InvalidDimensions)?;
             if self.samples.len() != expected {
                 return Err(RawError::InvalidBufferLength { expected, actual: self.samples.len() });
+            }
+            if !m.black_levels.validate() || !m.white_levels.validate()
+                || m.black_levels.width != m.white_levels.width
+                || m.black_levels.height != m.white_levels.height
+                || m.black_levels.components != m.white_levels.components {
+                return Err(RawError::InvalidLevelMap);
+            }
+            if m.black_levels.values.iter().zip(&m.white_levels.values)
+                .any(|(black, white)| white <= black) {
+                return Err(RawError::InvalidLevels);
+            }
+            if let Some(cfa) = &m.cfa {
+                if cfa.width == 0 || cfa.height == 0
+                    || cfa.cells.len() != usize::from(cfa.width) * usize::from(cfa.height) {
+                    return Err(RawError::InvalidCfa);
+                }
+            }
+            if let Some(wb) = m.camera_white_balance {
+                if wb.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+                    return Err(RawError::InvalidWhiteBalance);
+                }
+            }
+            let valid_area = |a: RawRect| a.width > 0 && a.height > 0
+                && u64::from(a.x) + u64::from(a.width) <= u64::from(m.width)
+                && u64::from(a.y) + u64::from(a.height) <= u64::from(m.height);
+            if m.active_area.is_some_and(|a| !valid_area(a))
+                || m.recommended_crop.is_some_and(|a| !valid_area(a))
+                || m.masked_areas.iter().any(|&a| !valid_area(a)) {
+                return Err(RawError::InvalidArea);
             }
             Ok(())
         }
@@ -139,18 +243,55 @@ pub mod raw {
             RawFrame {
                 metadata: RawMetadata {
                     make: "Nikon".into(), model: "NIKON D850".into(),
-                    width: 2, height: 2, bits_per_sample: 14,
-                    cfa: CfaPattern::Rggb,
-                    levels: SensorLevels { black: 256, white: 16383 },
-                    camera_white_balance: None,
+                    width: 2, height: 2, bits_per_sample: 14, components_per_pixel: 1,
+                    cfa: Some(CfaPattern { width: 2, height: 2,
+                        cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue] }),
+                    black_levels: LevelMap { width: 2, height: 2, components: 1,
+                        values: vec![256.0, 256.0, 256.0, 256.0] },
+                    white_levels: LevelMap { width: 2, height: 2, components: 1,
+                        values: vec![16383.0, 16383.0, 16383.0, 16383.0] },
+                    camera_white_balance: None, active_area: None, recommended_crop: None,
+                    masked_areas: vec![], orientation: Orientation::Normal,
                 },
                 samples: vec![256, 1024, 4096, 16000],
             }
         }
 
         #[test]
-        fn accepts_well_formed_d850_like_sensor_frame() {
-            assert!(frame().validate().is_ok());
+        fn validates_spatially_varying_levels_and_cfa() {
+            let mut f = frame();
+            f.metadata.black_levels.values = vec![250.0, 251.0, 252.0, 253.0];
+            assert!(f.validate().is_ok());
+            assert_eq!(f.metadata.black_levels.value_at(1, 0, 0), Some(251.0));
+            assert_eq!(f.metadata.cfa.as_ref().unwrap().shifted(1, 1).unwrap().cells,
+                vec![CfaColor::Blue, CfaColor::Green, CfaColor::Green, CfaColor::Red]);
+        }
+
+        #[test]
+        fn sample_count_includes_components_per_pixel() {
+            let mut f = frame();
+            f.metadata.components_per_pixel = 3;
+            assert!(matches!(f.validate(), Err(RawError::InvalidBufferLength { expected: 12, actual: 4 })));
+        }
+
+        #[test]
+        fn rejects_mismatched_level_map_and_invalid_crop() {
+            let mut f = frame();
+            f.metadata.white_levels.width = 1;
+            assert_eq!(f.validate(), Err(RawError::InvalidLevelMap));
+            let mut f = frame();
+            f.metadata.active_area = Some(RawRect { x: 1, y: 1, width: 2, height: 2 });
+            assert_eq!(f.validate(), Err(RawError::InvalidArea));
+        }
+
+        #[test]
+        fn rejects_invalid_levels_and_white_balance() {
+            let mut f = frame();
+            f.metadata.white_levels.values[0] = 100.0;
+            assert_eq!(f.validate(), Err(RawError::InvalidLevels));
+            let mut f = frame();
+            f.metadata.camera_white_balance = Some([1.0, 0.0, 1.0, 1.0]);
+            assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
         }
 
         #[test]
@@ -158,13 +299,6 @@ pub mod raw {
             let mut f = frame();
             f.samples.pop();
             assert!(matches!(f.validate(), Err(RawError::InvalidBufferLength { .. })));
-        }
-
-        #[test]
-        fn rejects_invalid_levels() {
-            let mut f = frame();
-            f.metadata.levels.white = f.metadata.levels.black;
-            assert_eq!(f.validate(), Err(RawError::InvalidLevels));
         }
     }
 }
