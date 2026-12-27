@@ -1124,5 +1124,8 @@ pub mod graph {
 #[cfg(feature = "rawler-decoder")]
 pub mod rawler_adapter;
 
+#[cfg(feature = "icc-lcms2")]
+pub mod icc;
+
 pub mod demosaic;
 pub mod engine;
