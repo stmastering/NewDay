@@ -69,7 +69,7 @@ pub mod raw {
         pub white: u16,
     }
 
-    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[derive(Debug, Clone, PartialEq)]
     pub struct RawMetadata {
         pub make: String,
         pub model: String,
@@ -178,7 +178,7 @@ pub mod graph {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum Quality { Thumbnail, Preview, Interactive, Viewport, Full, Export }
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Roi { pub x: u32, pub y: u32, pub width: u32, pub height: u32, pub scale_milli: u32 }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
