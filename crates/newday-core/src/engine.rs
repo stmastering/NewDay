@@ -132,12 +132,14 @@ pub mod cache {
         }
 
         pub fn remove(&mut self, key: &CacheKey) -> bool {
-            if let Some(entry) = self.entries.remove(key) {
+            let removed = if let Some(entry) = self.entries.remove(key) {
                 self.resident_bytes = self.resident_bytes.saturating_sub(entry.bytes.len());
                 true
             } else {
                 false
-            }
+            };
+            self.compact_lru_if_needed();
+            removed
         }
 
         pub fn clear(&mut self) {
@@ -226,6 +228,17 @@ pub mod cache {
             let mut cache = TileCache::new(0);
             cache.insert(key(1), Arc::from([1_u8]));
             assert_eq!(cache.stats().entries, 0);
+            assert_eq!(cache.stats().resident_bytes, 0);
+        }
+
+        #[test]
+        fn repeated_removal_does_not_accumulate_stale_lru_records() {
+            let mut cache = TileCache::new(1_000_000);
+            for id in 0..10_000 {
+                cache.insert(key(id), Arc::from([1_u8]));
+                assert!(cache.remove(&key(id)));
+            }
+            assert!(cache.lru.len() <= cache.entries.len() * 4 + 64);
             assert_eq!(cache.stats().resident_bytes, 0);
         }
 
