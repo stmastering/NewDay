@@ -10,6 +10,21 @@
 - A missing/invalid profile follows a documented fallback policy and is surfaced to the caller; it is never silently treated as a known embedded profile.
 - Histograms declare their measurement domain (sensor, scene-linear, working RGB, or display RGB).
 
+## Implemented pipeline adapter
+
+The optional `icc-lcms2` feature provides a context-owned Little CMS RGB-float transform. `color_pipeline` makes the additional stages explicit:
+
+- `TransferFunction` distinguishes linear samples from sRGB-encoded samples.
+- `SceneReference` distinguishes scene-referred data from display-referred coordinates.
+- `SCENE_LINEAR_SRGB` and `ENCODED_SRGB` identify named pipeline boundaries.
+- `decode_srgb` and `encode_srgb` convert only the sRGB transfer function and preserve extended-range values.
+- `transform_icc` delegates profile-encoded RGB conversion to Little CMS into a separate destination buffer.
+- `build_icc_transform` constructs a reusable transform for a chosen rendering intent.
+
+The stages deliberately remain separate. A raster decoder must identify or assign a source profile and decode the file transfer curve before scene-linear processing. Display/export must perform the inverse sequence deliberately. Camera characterization (DCP/matrix and illuminant interpolation) is not an ICC display conversion.
+
+Not yet implemented: production working-profile selection, persistent profile identities, complete black-point compensation policy, transform cache, embedded raster ICC parsing, and monitor/output integration.
+
 ## Intended pipeline
 
 ```text
@@ -19,14 +34,6 @@ scene-linear working RGB -> display transform -> monitor ICC -> display
 scene-linear working RGB -> output transform -> embedded/export ICC -> file
 ```
 
-The exact working primaries and white point are still to be fixed before the full color pipeline. The core provides linear-sRGB and encoded-sRGB types plus the IEC sRGB transfer functions. These types do not by themselves define conversion from arbitrary camera or embedded ICC profiles.
+No AgX or implicit tone mapper is used. Scene-linear values are not clamped.
 
-## Implementation boundary
-
-Little CMS is integrated behind the optional `icc-lcms2` Cargo feature using the pinned `lcms2` 6.3.0 Rust wrapper and Little CMS 2.19.1. The adapter owns its thread context, source/destination RGB ICC profile handles and reusable RGB float transform. It validates that both profiles are RGB, supports perceptual, relative-colorimetric, saturation and absolute-colorimetric intents, and applies transforms transactionally without clamping the result. The context-aware transform can move to a worker thread; its cache is not shared concurrently.
-
-**Important input contract:** `RgbFloatTransform::apply` expects RGB values expressed in the *source profile's device coordinates*, including that profile's transfer characteristics. It does not automatically decode sRGB, convert scene-linear sRGB, or choose a working space. Do not feed `LinearRgbImage` into this adapter as if its values were encoded profile values. The caller must explicitly prepare pixels in the source profile domain and explicitly handle the output domain. This prevents accidental double transfer decoding or hidden tone changes.
-
-Remaining work: declare and generate the scene-linear working profile; add explicit raster decode/encode stages; decide black-point compensation and adaptation flags; key a transform cache by profile-byte fingerprints, intent, flags and pixel format; handle malformed/missing embedded profiles through a surfaced fallback policy. The adapter is the CMM integration boundary, not the complete color-management pipeline.
-
-No AgX or implicit tone mapper is part of this design.
+See `docs/THIRD_PARTY.md` for dependency provenance and licensing.
