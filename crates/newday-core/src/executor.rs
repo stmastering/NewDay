@@ -428,13 +428,20 @@ mod tests {
 
     #[test]
     fn auto_falls_back_when_gpu_lacks_f32_storage_or_capacity() {
-        for gpu in [MockGpu::new(false, 1024), MockGpu::new(true, 16)] {
+        for (gpu, expected_device) in [
+            (MockGpu::new(false, 1024), "f32 storage"),
+            (MockGpu::new(true, 16), "storage capacity"),
+        ] {
             let executor = ImageExecutor::with_gpu(gpu);
             let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
             let report = executor
                 .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
                 .unwrap();
-            assert_eq!(report.device, ExecutionDevice::Cpu);
+            assert_eq!(
+                report.device,
+                ExecutionDevice::Cpu,
+                "Auto should fall back when GPU lacks {expected_device}"
+            );
             assert_eq!(pixels[0], [0.2, 0.4, 0.6, 0.4]);
         }
     }
