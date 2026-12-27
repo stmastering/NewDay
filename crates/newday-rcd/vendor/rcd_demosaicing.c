@@ -45,10 +45,7 @@ static int rcd_demosaicing(
     //Directional discrimination
     float V_Stat, H_Stat, P_Stat, Q_Stat;
     float VH_Central_Value, VH_Neighbourhood_Value, PQ_Central_Value, PQ_Neighbourhood_Value;
-    float ( *VH_Dir ), VH_Disc, ( *PQ_Dir ), PQ_Disc;
-
-    //Low pass filter
-    float ( *lpf );
+    float VH_Disc, PQ_Disc;
 
 
     //Convert the CFA to floating point buffers
