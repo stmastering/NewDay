@@ -68,6 +68,6 @@ CC0 D850 NEF samples are listed by the raw.pixls.us archive and can be used as c
 
 Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA model; spatial/component level maps; sensor areas/orientation; sample layout and validation tests; unclipped sensor normalization.
 
-Implemented demosaic baseline: conservative bilinear interpolation for standard 2×2 Bayer phase arrangements, after unclipped black/white normalization. It does not apply white balance, camera matrices, tone mapping or clipping. It is not an edge-aware quality algorithm.
+Implemented demosaic modes: conservative bilinear interpolation and Malvar-He-Cutler 5×5 linear filters for all four standard 2×2 Bayer phases, after unclipped black/white normalization. MHC uses a two-pixel interior halo and falls back to bilinear at the outer two pixel rows/columns. Neither mode applies white balance, camera matrices, tone mapping or clipping. MHC is a higher-quality linear filter, not an edge-aware AHD method.
 
-Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
+Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; edge-aware/AHD Bayer demosaic; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
