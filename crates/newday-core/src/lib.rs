@@ -475,7 +475,7 @@ pub mod graph {
         pub source_fingerprint: [u8; 32],
         pub node: NodeId,
         pub upstream_fingerprint: [u8; 32],
-        pub parameter_fingerprint: u64,
+        pub parameter_fingerprint: [u8; 32],
         pub algorithm_version: u32,
         pub roi: Roi,
         pub quality: Quality,
