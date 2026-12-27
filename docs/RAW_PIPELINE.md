@@ -6,7 +6,7 @@
 2. Sensor sample unpacking with original bit depth and decoder provenance.
 3. Black/white level normalization, preserving per-channel/per-row/per-tile metadata where present.
 4. Sensor-domain corrections (masked pixels, bad pixels, linearization and camera-specific corrections as applicable).
-5. Demosaic selected by CFA and quality tier (CPU reference modes: bilinear Bayer and Malvar-He-Cutler 5×5 Bayer).
+5. Demosaic selected by CFA and quality tier (CPU modes: bilinear Bayer, Malvar-He-Cutler 5×5 Bayer, and optional RCD Bayer).
 6. Camera white balance in the correct sensor/channel domain.
 7. Camera characterization (DCP or validated matrix/profile path).
 8. Conversion into the declared scene-linear working space.
@@ -68,6 +68,6 @@ CC0 D850 NEF samples are listed by the raw.pixls.us archive and can be used as c
 
 Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA model; spatial/component level maps; sensor areas/orientation; sample layout and validation tests; unclipped sensor normalization.
 
-Implemented demosaic modes: conservative bilinear interpolation and Malvar-He-Cutler (MHC) 5×5 linear filters for all four standard 2×2 Bayer phases, after unclipped black/white normalization. MHC uses a two-pixel interior halo and falls back to bilinear at the outer two pixel rows/columns. Neither mode applies white balance, camera matrices, tone mapping or clipping. MHC is a gradient-corrected linear filter, not an edge-adaptive AHD method. Reference: Malvar, He and Cutler, “High-quality linear interpolation for demosaicing of Bayer-patterned color images”, ICASSP 2004, DOI: 10.1109/ICASSP.2004.1326587 (https://doi.org/10.1109/ICASSP.2004.1326587).
+Implemented demosaic modes: conservative bilinear interpolation and Malvar-He-Cutler (MHC) 5×5 linear filters for all four standard 2×2 Bayer phases, after unclipped black/white normalization. MHC uses a two-pixel interior halo and falls back to bilinear at the outer two pixel rows/columns. The optional RCD mode uses Luis Sanz Rodríguez's GPL-3.0-only RCD 2.3 implementation through a separate C/Rust crate; it accepts scene-linear float mosaics, preserves values above 1.0, and retains bilinear edge pixels outside its four-pixel support. Enable it with the `rawtherapee-rcd` Cargo feature. No demosaic mode applies white balance, camera matrices or tone mapping. RCD provenance and modifications are recorded in `crates/newday-rcd/UPSTREAM.md` and `docs/THIRD_PARTY.md`. MHC is a gradient-corrected linear filter, not an edge-adaptive AHD method. Reference: Malvar, He and Cutler, “High-quality linear interpolation for demosaicing of Bayer-patterned color images”, ICASSP 2004, DOI: 10.1109/ICASSP.2004.1326587 (https://doi.org/10.1109/ICASSP.2004.1326587).
 
-Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; edge-aware/AHD Bayer demosaic; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
+Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; AHD/AMaZE/LMMSE Bayer demosaic; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.

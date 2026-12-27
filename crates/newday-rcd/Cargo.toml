@@ -1,0 +1,14 @@
+[package]
+name = "newday-rcd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-only"
+description = "Optional Ratio-Corrected Demosaicing (RCD) adapter for NewDay"
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1.0"
