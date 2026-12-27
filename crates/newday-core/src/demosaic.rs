@@ -36,11 +36,18 @@ fn is_bayer(frame: &RawFrame) -> bool {
             CfaColor::Extra | CfaColor::Monochrome => return false,
         }
     }
-    red == 1 && green == 2 && blue == 1
-        && cfa.cells[0] == cfa.cells[3]
-        && cfa.cells[1] == CfaColor::Green
-        && cfa.cells[2] == CfaColor::Green
-        && cfa.cells[0] != cfa.cells[1]
+    let diagonal_rb = matches!(
+        (cfa.cells[0], cfa.cells[3]),
+        (CfaColor::Red, CfaColor::Blue) | (CfaColor::Blue, CfaColor::Red)
+    ) && cfa.cells[1] == CfaColor::Green
+        && cfa.cells[2] == CfaColor::Green;
+    let off_diagonal_rb = cfa.cells[0] == CfaColor::Green
+        && cfa.cells[3] == CfaColor::Green
+        && matches!(
+            (cfa.cells[1], cfa.cells[2]),
+            (CfaColor::Red, CfaColor::Blue) | (CfaColor::Blue, CfaColor::Red)
+        );
+    red == 1 && green == 2 && blue == 1 && (diagonal_rb || off_diagonal_rb)
 }
 
 fn channel(color: CfaColor) -> usize {
