@@ -22,7 +22,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [ ] Implement ICC transforms through Little CMS.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
 - [x] Add deterministic ROI tile planning with clipped operation halos.
-- [ ] Add graph-level backward ROI propagation and bounded CPU tile scheduler/cache storage.
+- [x] Add graph-level backward ROI propagation for same-scale, spatially aligned nodes.
+- [ ] Add bounded CPU tile scheduler/cache storage.
 - [ ] Add wgpu backend and CPU/GPU parity tests.
 
 ## Application
