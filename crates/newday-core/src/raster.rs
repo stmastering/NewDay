@@ -241,8 +241,9 @@ impl RasterImage {
         let format = map_format(format)?;
 
         let mut image_limits = Limits::default();
-        image_limits.max_image_width = Some(limits.max_width);
-        image_limits.max_image_height = Some(limits.max_height);
+        // Width and height are checked directly against the decoder header below,
+        // before any pixel allocation. Keep max_alloc as a second guard for decoders
+        // that can account for their intermediate/output allocations.
         image_limits.max_alloc = Some(limits.max_decoded_bytes);
         reader.limits(image_limits);
 
