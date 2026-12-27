@@ -480,7 +480,7 @@ mod tests {
         // quantization noise propagated through the small integer kernels.
         for y in 2..height - 2 {
             for x in 2..width - 2 {
-                let actual = image.pixel(x, y).unwrap();
+                let actual = image.pixels()[(y * width + x) as usize];
                 for channel in 0..3 {
                     let expected = match channel {
                         0 => 0.30 + 0.002 * x as f32 + 0.001 * y as f32,
