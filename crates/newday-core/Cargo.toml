@@ -1,0 +1,13 @@
+[package]
+name = "newday-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Typed image-pipeline contracts and deterministic processing graph for NewDay"
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
