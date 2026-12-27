@@ -7,11 +7,11 @@ NewDay is a native Windows-first, non-destructive photo editor. The engineering 
 The Rust core includes:
 - optional Rawler 0.8.0 integer RAW decoding, with eight public Nikon D850 NEF fixtures validated in Windows CI;
 - bilinear and Malvar-He-Cutler Bayer demosaic reference modes;
-- an optional Little CMS RGB-float ICC adapter and graph-facing tile operation;
-- optional JPEG/PNG/TIFF/WebP raster decoding that preserves supported pixel precision, alpha and embedded metadata;
+- an optional Little CMS RGB-float ICC adapter, graph-facing tile node and explicit linear-sRGB working profile;
+- optional JPEG/PNG/TIFF/WebP raster decoding that preserves supported pixel precision, alpha and embedded metadata, with explicit embedded-ICC-to-linear-sRGB conversion;
 - scene-linear CPU image primitives, a deterministic DAG/ROI planner and bounded tile cache.
 
-These are engine foundations, not a finished editor. Raster writing, complete DCP interpretation, ICC working-space policy, edge-aware/X-Trans demosaic, GPU rendering, document/history, desktop UI and export are still in development.
+These are engine foundations, not a finished editor. Raster writing/ICC embedding, transform caching, grayscale/CMYK color transforms, complete DCP interpretation, edge-aware/X-Trans demosaic, GPU rendering, document/history, desktop UI and export are still in development.
 
 ## Architecture direction
 
@@ -31,8 +31,8 @@ The default build stays lightweight. Enable a component only when needed:
 | Feature | Purpose |
 | --- | --- |
 | `rawler-decoder` | RAW sensor decoding through Rawler (LGPL-2.1). |
-| `icc-lcms2` | RGB-float ICC transforms through Little CMS (MIT). |
-| `raster-image` | JPEG, PNG, TIFF and WebP decoding through image-rs (MIT OR Apache-2.0). |
+| `icc-lcms2` | RGB-float ICC transforms and a linear-sRGB working profile through Little CMS (MIT). |
+| `raster-image` | JPEG, PNG, TIFF and WebP decoding through image-rs (MIT OR Apache-2.0). Combine with `icc-lcms2` for explicit raster ICC-to-linear-sRGB conversion. |
 
 The project targets Rust 1.89 or newer.
 
