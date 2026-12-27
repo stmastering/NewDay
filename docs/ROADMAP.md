@@ -41,7 +41,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
 - [x] Add an optional wgpu backend with explicit buffer uploads/readbacks and an RGBA32F exposure compute kernel with CPU parity coverage; Windows GPU-feature CI passes.
 - [x] Define a backend-neutral compute-dispatch contract for RGBA32F exposure.
-- [ ] Add CPU/GPU-selectable RGBA32F image execution with explicit transfers and transactional host readback.
+- [x] Add an operation-level CPU/GPU exposure executor for packed RGBA32F images, with explicit transfers and transactional host readback.
+- [ ] Integrate graph-node execution with ROI tile planning and the CPU scheduler, retaining intermediate GPU residency.
 
 ## Application
 
