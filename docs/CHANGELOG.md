@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added a fixed-size CPU worker scheduler with preview/interactive/export/background priorities, FIFO ordering, cooperative cancellation, panic isolation and task-owned resource lifetimes.
+- Documented scheduler semantics and marked the CPU scheduling milestone complete.
+
 ## Unreleased — 2026-12-27
 
 - Bootstrapped the Rust workspace and Windows CI workflow.
