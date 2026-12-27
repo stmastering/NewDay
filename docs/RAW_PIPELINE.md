@@ -1,0 +1,40 @@
+# RAW pipeline contract
+
+## Required stages
+
+1. Container parsing and metadata extraction.
+2. Sensor sample unpacking with original bit depth and decoder provenance.
+3. Black/white level normalization, preserving per-channel/per-row/per-tile metadata where present.
+4. Sensor-domain corrections (masked pixels, bad pixels, linearization and camera-specific corrections as applicable).
+5. Demosaic selected by CFA and quality tier.
+6. Camera white balance in the correct sensor/channel domain.
+7. Camera characterization (DCP or validated matrix/profile path).
+8. Conversion into the declared scene-linear working space.
+9. Shared image graph for exposure, tone, color, local adjustments and output rendering.
+
+Do not apply display gamma, creative tone curves or output ICC conversion to sensor samples. Do not silently clamp highlights during normalization.
+
+## Decoder adapter
+
+The `RawDecoder` trait returns unpacked sensor samples and metadata only. An implementation must state whether samples are cropped, whether optical-black margins are included, how CFA phase is represented, how black/white levels are sourced, and how orientation is represented. Decoder warnings must remain observable.
+
+The first core crate validates dimensions, bit depth, sensor levels and sample-buffer length. It does not yet decode NEF or demosaic.
+
+## Nikon D850 validation matrix
+
+A future fixture corpus must include, where legally available:
+
+- 12-bit and 14-bit NEF;
+- uncompressed and lossless-compressed variants;
+- high-ISO and low-ISO scenes;
+- saturated highlights and deep shadows;
+- neutral/color chart and fine repeating detail;
+- embedded preview and EXIF metadata.
+
+Compare sensor metadata and unpacked sample statistics separately from rendered RGB. Then compare demosaic, white balance, camera profile, tone curve and output transform independently. The in-camera JPEG is a useful appearance reference, not a linear sensor ground truth.
+
+## Current implementation status
+
+Implemented: decoder trait, sensor metadata/sample model, validation and unit tests.
+
+Not implemented: LibRaw/rawler adapter, NEF decoding, CFA unpacking, demosaic, DCP parsing, camera matrix interpolation, D850 fixture tests or rendering.
