@@ -17,7 +17,7 @@
 #define FC(row, col) (cfa_pattern[(((row) & 1) << 1) | ((col) & 1)])
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 /* Keep scene-linear headroom; the upstream dcraw integration capped at 1.0. */
-#define LIM(value, low, high) ((value) < (low) ? (low) : (value))
+#define LIM(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
 #define FORC3 for (c = 0; c < 3; ++c)
 
 static int rcd_demosaicing(
@@ -230,10 +230,11 @@ static int rcd_demosaicing(
     }
 
 
-    /* Write only the valid RCD interior; bilinear edge pixels stay untouched. */
+    /* Preserve the measured CFA sample at every photosite. */
     for (row = 4; row < height - 4; ++row) {
         for (col = 4, indx = row * width + col; col < width - 4; ++col, ++indx) {
             FORC3 image[indx][c] = rgb[indx][c];
+            image[indx][FC(row, col)] = raw[indx];
         }
     }
 

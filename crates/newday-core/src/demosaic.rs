@@ -292,32 +292,20 @@ pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
         return Err(DemosaicError::UnsupportedCfa);
     }
 
-    let pattern = [
-        match cfa.cells[0] {
-            CfaColor::Red => 0,
-            CfaColor::Green => 1,
-            CfaColor::Blue => 2,
-            _ => 3,
-        },
-        match cfa.cells[1] {
-            CfaColor::Red => 0,
-            CfaColor::Green => 1,
-            CfaColor::Blue => 2,
-            _ => 3,
-        },
-        match cfa.cells[2] {
-            CfaColor::Red => 0,
-            CfaColor::Green => 1,
-            CfaColor::Blue => 2,
-            _ => 3,
-        },
-        match cfa.cells[3] {
-            CfaColor::Red => 0,
-            CfaColor::Green => 1,
-            CfaColor::Blue => 2,
-            _ => 3,
-        },
-    ];
+    // Upstream RCD 2.3's interpolation schedule is written for RGGB.
+    // Other Bayer phases retain the native bilinear implementation until a
+    // phase-normalization adapter with dedicated parity tests is added.
+    if cfa.cells
+        != [
+            CfaColor::Red,
+            CfaColor::Green,
+            CfaColor::Green,
+            CfaColor::Blue,
+        ]
+    {
+        return demosaic_bilinear(frame);
+    }
+    let pattern = [0, 1, 1, 2];
 
     let normalized = frame
         .normalized_samples()
