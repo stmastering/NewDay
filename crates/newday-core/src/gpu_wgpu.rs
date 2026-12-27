@@ -263,6 +263,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 "#;
 
 fn workgroups_per_row(width: u32, max_workgroups: u32) -> Result<u32, GpuError> {
+    if width == 0 {
+        return Err(GpuError::EmptyBuffer);
+    }
     if max_workgroups == 0 {
         return Err(GpuError::InvalidCapabilities);
     }
