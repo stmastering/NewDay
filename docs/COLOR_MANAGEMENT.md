@@ -19,10 +19,14 @@ scene-linear working RGB -> display transform -> monitor ICC -> display
 scene-linear working RGB -> output transform -> embedded/export ICC -> file
 ```
 
-The exact working primaries and white point will be fixed before the first full color pipeline implementation. The initial Rust core only provides strongly named linear-sRGB and encoded-sRGB types plus the IEC sRGB transfer functions. These are not a replacement for ICC transforms or camera profiles.
+The exact working primaries and white point are still to be fixed before the full color pipeline. The core provides linear-sRGB and encoded-sRGB types plus the IEC sRGB transfer functions. These types do not by themselves define conversion from arbitrary camera or embedded ICC profiles.
 
 ## Implementation boundary
 
-Little CMS is the preferred ICC CMM candidate. Keep it behind a narrow adapter so profile handles and native resources do not leak into graph nodes. Cache transforms by source/destination profile fingerprints, intent, flags and pixel format. Profile bytes, not pointer addresses, define persistent cache identity.
+Little CMS is integrated behind the optional `icc-lcms2` Cargo feature using the pinned `lcms2` 6.3.0 Rust wrapper and Little CMS 2.19.1. The adapter owns its thread context, source/destination RGB ICC profile handles and reusable RGB float transform. It validates that both profiles are RGB, supports perceptual, relative-colorimetric, saturation and absolute-colorimetric intents, and applies transforms transactionally without clamping the result. The context-aware transform can move to a worker thread; its cache is not shared concurrently.
+
+**Important input contract:** `RgbFloatTransform::apply` expects RGB values expressed in the *source profile's device coordinates*, including that profile's transfer characteristics. It does not automatically decode sRGB, convert scene-linear sRGB, or choose a working space. Do not feed `LinearRgbImage` into this adapter as if its values were encoded profile values. The caller must explicitly prepare pixels in the source profile domain and explicitly handle the output domain. This prevents accidental double transfer decoding or hidden tone changes.
+
+Remaining work: declare and generate the scene-linear working profile; add explicit raster decode/encode stages; decide black-point compensation and adaptation flags; key a transform cache by profile-byte fingerprints, intent, flags and pixel format; handle malformed/missing embedded profiles through a surfaced fallback policy. The adapter is the CMM integration boundary, not the complete color-management pipeline.
 
 No AgX or implicit tone mapper is part of this design.
