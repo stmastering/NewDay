@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn linear_srgb_working_profile_decodes_srgb_transfer_curve() {
-        let source = srgb_profile_bytes().unwrap();
+        let source = super::srgb_profile_bytes().unwrap();
         let destination = linear_srgb_profile_bytes().unwrap();
         let transform = RgbFloatTransform::from_icc(
             &source,
