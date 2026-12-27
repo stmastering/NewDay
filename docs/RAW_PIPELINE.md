@@ -29,7 +29,7 @@ have already been validated. See `docs/THIRD_PARTY.md`.
 
 The `RawDecoder` trait returns unpacked sensor samples and metadata only. An implementation must state whether samples are cropped, whether optical-black margins are included, how CFA phase is represented, how black/white levels are sourced, and how orientation is represented. Decoder warnings must remain observable.
 
-The first core crate validates dimensions, bit depth, sensor levels and sample-buffer length. It does not yet decode NEF or demosaic.
+The core validates dimensions, bit depth, interleaved sample count, repeating CFA geometry, spatial black/white level maps, white-balance values, active/recommended areas and masked sensor areas. Level maps retain their own repeating width, height and component count; no assumption is made that black level is one scalar or four Bayer values. It does not yet decode NEF or demosaic.
 
 ## Nikon D850 validation matrix
 
@@ -46,6 +46,6 @@ Compare sensor metadata and unpacked sample statistics separately from rendered 
 
 ## Current implementation status
 
-Implemented: decoder trait, sensor metadata/sample model, validation and unit tests.
+Implemented: decoder trait, general repeating CFA model, spatial/component level maps, sensor areas/orientation, sample layout and validation tests.
 
 Not implemented: LibRaw/rawler adapter, NEF decoding, CFA unpacking, demosaic, DCP parsing, camera matrix interpolation, D850 fixture tests or rendering.
