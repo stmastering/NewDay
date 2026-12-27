@@ -385,20 +385,18 @@ impl RasterImage {
                 RasterUnprofiledPolicy::Reject => {
                     return Err(RasterColorError::MissingIccProfile);
                 }
-                RasterUnprofiledPolicy::AssumeSrgb => crate::icc::srgb_profile_bytes()
-                    .map_err(RasterColorError::Icc)?,
+                RasterUnprofiledPolicy::AssumeSrgb => {
+                    crate::icc::srgb_profile_bytes().map_err(RasterColorError::Icc)?
+                }
             },
         };
 
         let (encoded_rgb, alpha) = self.encoded_rgb_alpha()?;
         let linear_profile =
             crate::icc::linear_srgb_profile_bytes().map_err(RasterColorError::Icc)?;
-        let transform = crate::icc::RgbFloatTransform::from_icc(
-            &source_profile,
-            &linear_profile,
-            intent,
-        )
-        .map_err(RasterColorError::Icc)?;
+        let transform =
+            crate::icc::RgbFloatTransform::from_icc(&source_profile, &linear_profile, intent)
+                .map_err(RasterColorError::Icc)?;
 
         let mut linear_rgb = vec![[0.0; 3]; encoded_rgb.len()];
         transform
@@ -478,9 +476,7 @@ impl RasterImage {
                 }
             }
             other => {
-                return Err(RasterColorError::UnsupportedPixelFormat(
-                    other.format(),
-                ));
+                return Err(RasterColorError::UnsupportedPixelFormat(other.format()));
             }
         }
 
@@ -521,7 +517,10 @@ pub enum RasterColorError {
         declared: RasterPixelFormat,
         actual: RasterPixelFormat,
     },
-    InvalidPixelBuffer { expected: u64, actual: u64 },
+    InvalidPixelBuffer {
+        expected: u64,
+        actual: u64,
+    },
     UnsupportedSourceColorType(RasterSourceColorType),
     UnsupportedPixelFormat(RasterPixelFormat),
     NonFiniteAlpha,
@@ -703,8 +702,7 @@ mod tests {
     #[cfg(feature = "icc-lcms2")]
     #[test]
     fn raster_to_linear_srgb_requires_explicit_unprofiled_policy() {
-        let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(1, 1, vec![0, 128, 255])
-            .unwrap();
+        let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(1, 1, vec![0, 128, 255]).unwrap();
         let bytes = encode_png(DynamicImage::ImageRgb8(source));
         let raster = RasterImage::decode_bytes(&bytes, RasterDecodeLimits::default()).unwrap();
 
@@ -720,12 +718,8 @@ mod tests {
     #[cfg(feature = "icc-lcms2")]
     #[test]
     fn raster_to_linear_srgb_decodes_transfer_curve_and_preserves_alpha() {
-        let source = ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(
-            1,
-            1,
-            vec![0, 128, 255, 64],
-        )
-        .unwrap();
+        let source =
+            ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(1, 1, vec![0, 128, 255, 64]).unwrap();
         let bytes = encode_png(DynamicImage::ImageRgba8(source));
         let raster = RasterImage::decode_bytes(&bytes, RasterDecodeLimits::default()).unwrap();
 
@@ -746,9 +740,7 @@ mod tests {
     #[test]
     fn raster_to_linear_srgb_uses_embedded_profile_and_preserves_hdr_headroom() {
         let context = lcms2::ThreadContext::new();
-        let profile = lcms2::Profile::new_srgb_context(&context)
-            .icc()
-            .unwrap();
+        let profile = lcms2::Profile::new_srgb_context(&context).icc().unwrap();
         let raster = RasterImage {
             width: 1,
             height: 1,
