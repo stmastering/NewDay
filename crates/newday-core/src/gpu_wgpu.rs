@@ -298,7 +298,10 @@ impl GpuBackend for WgpuBackend {
 
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
-        if !layout.bytes_per_row.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT) {
+        if !layout
+            .bytes_per_row
+            .is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT)
+        {
             return Err(GpuError::Backend(
                 "GPU row stride must satisfy copy/write alignment".into(),
             ));
