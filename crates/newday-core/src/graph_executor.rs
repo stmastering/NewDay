@@ -648,7 +648,7 @@ impl GpuResidentTile {
         Ok(())
     }
 
-    pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
+    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
         if let Some(submission) = self.last_submission {
             self.backend.synchronize(submission)?;
         }
