@@ -228,6 +228,40 @@ pub mod raw {
         }
     }
 
+    impl RawFrame {
+        /// Convert unpacked sensor integers to black-subtracted, white-normalized
+        /// floating-point samples. Values are deliberately not clipped, so negative
+        /// offsets and highlight headroom remain available to later processing.
+        pub fn normalized_samples(&self) -> Result<Vec<f32>, RawError> {
+            self.validate()?;
+            let level_components = usize::from(self.metadata.black_levels.components);
+            let pixel_components = usize::from(self.metadata.components_per_pixel);
+            if level_components != 1 && level_components != pixel_components {
+                return Err(RawError::InvalidLevelMap);
+            }
+
+            let width = self.metadata.width as usize;
+            let height = self.metadata.height as usize;
+            let mut normalized = Vec::with_capacity(self.samples.len());
+            for y in 0..height {
+                for x in 0..width {
+                    for component in 0..pixel_components {
+                        let level_component = if level_components == 1 { 0 } else { component as u8 };
+                        let black = self.metadata.black_levels
+                            .value_at(x as u32, y as u32, level_component)
+                            .ok_or(RawError::InvalidLevelMap)?;
+                        let white = self.metadata.white_levels
+                            .value_at(x as u32, y as u32, level_component)
+                            .ok_or(RawError::InvalidLevelMap)?;
+                        let sample = self.samples[(y * width + x) * pixel_components + component];
+                        normalized.push((f32::from(sample) - black) / (white - black));
+                    }
+                }
+            }
+            Ok(normalized)
+        }
+    }
+
     /// Adapter boundary for LibRaw, rawler or another independently evaluated decoder.
     /// Implementations must document unpacking, orientation, CFA and level semantics.
     pub trait RawDecoder: Send + Sync {
@@ -292,6 +326,32 @@ pub mod raw {
             let mut f = frame();
             f.metadata.camera_white_balance = Some([1.0, 0.0, 1.0, 1.0]);
             assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
+        }
+
+        #[test]
+        fn normalizes_sensor_samples_without_clipping() {
+            let mut f = frame();
+            f.samples = vec![0, 256, 16383, 20000];
+            let normalized = f.normalized_samples().unwrap();
+            assert!(normalized[0] < 0.0);
+            assert_eq!(normalized[1], 0.0);
+            assert_eq!(normalized[2], 1.0);
+            assert!(normalized[3] > 1.0);
+        }
+
+        #[test]
+        fn normalization_supports_component_specific_levels() {
+            let mut f = frame();
+            f.metadata.components_per_pixel = 3;
+            f.samples = vec![256, 512, 768, 16383, 8192, 4096,
+                256, 512, 768, 16383, 8192, 4096];
+            f.metadata.black_levels = LevelMap { width: 1, height: 1, components: 3,
+                values: vec![256.0, 512.0, 768.0] };
+            f.metadata.white_levels = LevelMap { width: 1, height: 1, components: 3,
+                values: vec![16383.0, 8192.0, 4096.0] };
+            let normalized = f.normalized_samples().unwrap();
+            assert_eq!(&normalized[..3], &[0.0, 0.0, 0.0]);
+            assert_eq!(&normalized[3..6], &[1.0, 1.0, 1.0]);
         }
 
         #[test]
