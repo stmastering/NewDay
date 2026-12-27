@@ -297,17 +297,23 @@ mod tests {
         fail_at: Mutex<Option<&'static str>>,
         supports_f32_storage: bool,
         max_storage: u64,
+        max_workgroups: u32,
         releases: Mutex<usize>,
     }
 
     impl MockGpu {
-        fn new(supports_f32_storage: bool, max_storage: u64) -> Arc<Self> {
+        fn new(
+            supports_f32_storage: bool,
+            max_storage: u64,
+            max_workgroups: u32,
+        ) -> Arc<Self> {
             Arc::new(Self {
                 buffers: Mutex::new(BTreeMap::new()),
                 next_id: Mutex::new(0),
                 fail_at: Mutex::new(None),
                 supports_f32_storage,
                 max_storage,
+                max_workgroups,
                 releases: Mutex::new(0),
             })
         }
@@ -329,7 +335,7 @@ mod tests {
             GpuCapabilities {
                 max_buffer_size: 4096,
                 max_storage_buffer_binding_size: self.max_storage.max(16),
-                max_workgroups_per_dimension: 65_535,
+                max_workgroups_per_dimension: self.max_workgroups,
                 supports_f32_storage: self.supports_f32_storage,
             }
         }
@@ -429,8 +435,8 @@ mod tests {
     #[test]
     fn auto_falls_back_when_gpu_lacks_f32_storage_or_capacity() {
         for (gpu, expected_device) in [
-            (MockGpu::new(false, 1024), "f32 storage"),
-            (MockGpu::new(true, 16), "storage capacity"),
+            (MockGpu::new(false, 1024, 65_535), "f32 storage"),
+            (MockGpu::new(true, 16, 65_535), "storage capacity"),
         ] {
             let executor = ImageExecutor::with_gpu(gpu);
             let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
@@ -446,6 +452,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn auto_falls_back_when_dispatch_exceeds_workgroup_limits() {
+        let gpu = MockGpu::new(true, 4096, 1);
+        let executor = ImageExecutor::with_gpu(gpu);
+        let mut pixels = vec![[0.1, 0.2, 0.3, 0.4]; 129];
+        let report = executor
+            .apply_exposure_rgba32f(129, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
+            .unwrap();
+        assert_eq!(report.device, ExecutionDevice::Cpu);
+    }
     #[test]
     fn forced_gpu_reports_unsupported_capabilities_without_mutating_pixels() {
         let gpu = MockGpu::new(false, 1024);
