@@ -27,7 +27,7 @@ The adapter currently transfers integer sample buffers, dimensions, bit depth, c
 Known limitations are explicit:
 
 - Float DNG buffers return `UnsupportedSampleFormat`; they are not coerced to integers.
-- For a single-plane mosaic, non-uniform white-level vectors are rejected because the adapter does not infer a CFA-to-level mapping.
+- For a single-plane mosaic, Rawler's RGBE plane black/white levels are expanded into a repeating spatial map using the CFA pattern and the least-common-multiple of spatial/CFA periods. This preserves per-color levels without changing the one-sample-per-pixel buffer.
 - CFA colors other than red, green (including Fuji green) and blue are represented as `Extra`; richer sensor color labels are not yet retained.
 - Rawler's dual-illuminant `color_matrix` map and DNG profile/tag data are not yet preserved. The transferred XYZ-to-camera matrix is not a substitute for complete DCP support.
 - The adapter does not yet expose decoder warnings or a verified statement about optical-black margin inclusion/cropping semantics.
