@@ -9,15 +9,18 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Define explicit linear/encoded sRGB types and transfer functions.
 - [x] Define deterministic DAG ordering, descendant invalidation and cache identity.
 - [x] Add Windows CI workflow for format, test and clippy checks.
-- [ ] Obtain and license a Nikon D850 NEF fixture corpus.
-- [x] Run the first Windows CI workflow; format, tests and Clippy passed.
+- [x] Add optional rawler 0.8.0 integer-sample decoder adapter (LGPL-2.1).
+- [ ] Obtain, checksum and validate a Nikon D850 NEF fixture corpus.
+- [x] Run Windows CI with all features; format, tests and Clippy passed.
 
 ## Image engine
 
 - [ ] Implement raster IO and metadata/orientation handling.
-- [x] Add optional rawler 0.8.0 (LGPL-2.1) decoder adapter preserving sensor samples and metadata.
-- [ ] Validate decoder metadata and image output against licensed D850 NEF fixtures.
+- [x] Preserve integer RAW samples and supported metadata through the rawler adapter.
+- [ ] Validate adapter metadata and sample buffers against real D850 NEF variants.
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
+- [ ] Preserve Rawler dual-illuminant matrices and relevant DNG profile tags.
+- [ ] Support float DNG buffers and richer CFA sensor color labels.
 - [ ] Implement CFA-aware demosaic.
 - [ ] Add camera characterization and DCP support.
 - [ ] Implement ICC transforms through Little CMS.
