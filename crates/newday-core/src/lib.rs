@@ -1121,6 +1121,8 @@ pub mod graph {
         }
     }
 }
+pub mod color_pipeline;
+
 #[cfg(feature = "rawler-decoder")]
 pub mod rawler_adapter;
 
