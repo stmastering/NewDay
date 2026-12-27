@@ -51,7 +51,12 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             path.display(),
             metadata.bits_per_sample
         );
-        assert_eq!(metadata.components_per_pixel, 1, "{}: expected mosaic data", path.display());
+        assert_eq!(
+            metadata.components_per_pixel,
+            1,
+            "{}: expected mosaic data",
+            path.display()
+        );
         assert!(metadata.cfa.is_some(), "{}: missing CFA", path.display());
         assert_eq!(
             frame.samples.len(),
