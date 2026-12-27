@@ -660,14 +660,14 @@ mod tests {
     #[test]
     fn one_pixel_mosaic_is_rejected_when_missing_color_samples_cannot_be_interpolated() {
         let source = frame(rggb(), 1, 1);
-        assert_eq!(
+        assert!(matches!(
             demosaic_malvar_he_cutler(&source),
             Err(DemosaicError::MissingNeighbor {
                 x: 0,
                 y: 0,
                 channel: 1,
             })
-        );
+        ));
     }
 
     #[test]
