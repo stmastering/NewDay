@@ -62,6 +62,18 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             path.display()
         );
         assert!(metadata.cfa.is_some(), "{}: missing CFA", path.display());
+        assert!(
+            metadata.color_matrices.windows(2).all(|pair| {
+                pair[0].illuminant < pair[1].illuminant
+            }),
+            "{}: camera matrices are not in deterministic illuminant order",
+            path.display()
+        );
+        assert!(
+            metadata.dng_tags.windows(2).all(|pair| pair[0].tag < pair[1].tag),
+            "{}: DNG tags are not in deterministic tag order",
+            path.display()
+        );
         assert_eq!(
             frame.samples.len(),
             metadata.width as usize * metadata.height as usize,
@@ -88,7 +100,7 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
         );
 
         println!(
-            "{}: {}x{} Rawler-bps={} samples={} min={} max={} black={:?} white={:?}",
+            "{}: {}x{} Rawler-bps={} samples={} min={} max={} matrices={} dng_tags={} black={:?} white={:?}",
             path.file_name().unwrap_or_default().to_string_lossy(),
             metadata.width,
             metadata.height,
@@ -96,6 +108,8 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             frame.samples.len(),
             frame.samples.iter().copied().min().unwrap_or_default(),
             actual_max,
+            metadata.color_matrices.len(),
+            metadata.dng_tags.len(),
             metadata.black_levels.values,
             metadata.white_levels.values
         );
