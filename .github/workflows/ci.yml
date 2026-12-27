@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # Serialize auto-format commits per branch. A queued run is refreshed to the latest
 # branch head before formatting, preventing stale event SHAs from racing each other.
