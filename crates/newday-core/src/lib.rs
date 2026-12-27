@@ -84,7 +84,7 @@ pub mod raw {
         }
 
         pub fn shifted(&self, x: u32, y: u32) -> Option<Self> {
-            if self.color_at(0, 0).is_none() { return None; }
+            self.color_at(0, 0)?;
             let mut cells = Vec::with_capacity(self.cells.len());
             for row in 0..u32::from(self.height) {
                 for col in 0..u32::from(self.width) {
