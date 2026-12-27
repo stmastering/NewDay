@@ -69,16 +69,11 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             path.display()
         );
 
+        let actual_min = frame.samples.iter().copied().min().unwrap_or_default();
         let actual_max = frame.samples.iter().copied().max().unwrap_or_default();
-        let declared_white = metadata
-            .white_levels
-            .values
-            .iter()
-            .copied()
-            .fold(0.0_f32, f32::max);
         assert!(
-            f32::from(actual_max) <= declared_white.max(65535.0),
-            "{}: sample {actual_max} exceeds decoded u16 sample container",
+            actual_max > actual_min,
+            "{}: decoded sensor buffer contains no sample variation",
             path.display()
         );
         let normalized = frame
@@ -86,6 +81,11 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             .unwrap_or_else(|error| panic!("{}: normalization failed: {error}", path.display()));
         assert_eq!(normalized.len(), frame.samples.len());
         assert!(normalized.iter().all(|sample| sample.is_finite()));
+        assert!(
+            normalized.iter().any(|sample| *sample > 0.0),
+            "{}: normalized sensor buffer contains no positive signal",
+            path.display()
+        );
 
         println!(
             "{}: {}x{} Rawler-bps={} samples={} min={} max={} black={:?} white={:?}",
