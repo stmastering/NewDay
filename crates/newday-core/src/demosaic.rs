@@ -481,16 +481,15 @@ mod tests {
         for y in 2..height - 2 {
             for x in 2..width - 2 {
                 let actual = image.pixels()[(y * width + x) as usize];
-                for channel in 0..3 {
+                for (channel, actual_value) in actual.iter().enumerate() {
                     let expected = match channel {
                         0 => 0.30 + 0.002 * x as f32 + 0.001 * y as f32,
                         1 => 0.40 + 0.001 * x as f32 + 0.002 * y as f32,
                         _ => 0.20 + 0.0015 * x as f32 + 0.0005 * y as f32,
                     };
                     assert!(
-                        (actual[channel] - expected).abs() < 0.002,
-                        "pixel ({x},{y}) channel {channel}: got {}, expected {expected}",
-                        actual[channel]
+                        (*actual_value - expected).abs() < 0.002,
+                        "pixel ({x},{y}) channel {channel}: got {actual_value}, expected {expected}"
                     );
                 }
             }
