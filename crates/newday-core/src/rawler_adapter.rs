@@ -84,11 +84,12 @@ impl RawDecoder for RawlerDecoder {
     fn decode_sensor(&self, path: &std::path::Path) -> Result<RawFrame, RawError> {
         let image = rawler::decode_file(path)
             .map_err(|error| RawError::Decoder(error.to_string()))?;
+        let cfa = Self::cfa(&image)?;
+        let (black_levels, white_levels) = Self::level_maps(&image)?;
         let samples = match image.data {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
         };
-        let (black_levels, white_levels) = Self::level_maps(&image)?;
         let camera_white_balance = image.wb_coeffs;
         let camera_white_balance = camera_white_balance
             .iter()
@@ -113,7 +114,7 @@ impl RawDecoder for RawlerDecoder {
             bits_per_sample: u8::try_from(image.bps).map_err(|_| RawError::InvalidBitDepth(0))?,
             components_per_pixel: u8::try_from(image.cpp)
                 .map_err(|_| RawError::InvalidComponentCount(0))?,
-            cfa: Self::cfa(&image)?,
+            cfa,
             black_levels,
             white_levels,
             camera_white_balance,
