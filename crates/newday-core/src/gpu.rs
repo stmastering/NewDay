@@ -77,7 +77,12 @@ impl GpuBufferLayout {
         let bytes_per_row = u64::from(width)
             .checked_mul(format.bytes_per_pixel())
             .ok_or(GpuError::SizeOverflow)?;
-        let layout = Self { width, height, bytes_per_row, format };
+        let layout = Self {
+            width,
+            height,
+            bytes_per_row,
+            format,
+        };
         layout.validate()?;
         Ok(layout)
     }
@@ -90,7 +95,10 @@ impl GpuBufferLayout {
             .checked_mul(self.format.bytes_per_pixel())
             .ok_or(GpuError::SizeOverflow)?;
         if self.bytes_per_row < minimum {
-            return Err(GpuError::InvalidRowStride { minimum, actual: self.bytes_per_row });
+            return Err(GpuError::InvalidRowStride {
+                minimum,
+                actual: self.bytes_per_row,
+            });
         }
         self.byte_len_checked()?;
         Ok(())
@@ -139,9 +147,13 @@ pub struct GpuReadback {
 impl GpuReadback {
     pub fn new(layout: GpuBufferLayout, bytes: Arc<[u8]>) -> Result<Self, GpuError> {
         layout.validate()?;
-        let expected = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+        let expected = usize::try_from(layout.tight_byte_len()?)
+            .map_err(|_| GpuError::SizeOverflow)?;
         if bytes.len() != expected {
-            return Err(GpuError::InvalidReadbackLength { expected, actual: bytes.len() });
+            return Err(GpuError::InvalidReadbackLength {
+                expected,
+                actual: bytes.len(),
+            });
         }
         Ok(Self { layout, bytes })
     }
@@ -157,9 +169,19 @@ pub enum GpuError {
     InvalidCapabilities,
     EmptyBuffer,
     SizeOverflow,
-    BufferTooLarge { requested: u64, max_buffer: u64, max_storage_binding: u64 },
-    InvalidRowStride { minimum: u64, actual: u64 },
-    InvalidReadbackLength { expected: usize, actual: usize },
+    BufferTooLarge {
+        requested: u64,
+        max_buffer: u64,
+        max_storage_binding: u64,
+    },
+    InvalidRowStride {
+        minimum: u64,
+        actual: u64,
+    },
+    InvalidReadbackLength {
+        expected: usize,
+        actual: usize,
+    },
     AdapterUnavailable,
     DeviceRequestFailed(String),
     Backend(String),
@@ -170,6 +192,7 @@ impl fmt::Display for GpuError {
         write!(f, "{self:?}")
     }
 }
+
 impl std::error::Error for GpuError {}
 
 /// The backend owns native buffers and must return errors after device loss.
@@ -178,7 +201,11 @@ pub trait GpuBackend: Send + Sync {
     fn capabilities(&self) -> GpuCapabilities;
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError>;
     fn release(&self, buffer: GpuBufferId) -> Result<(), GpuError>;
-    fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<GpuBufferDescriptor, GpuError>;
+    fn upload(
+        &self,
+        layout: GpuBufferLayout,
+        bytes: &[u8],
+    ) -> Result<GpuBufferDescriptor, GpuError>;
     fn readback(&self, buffer: GpuBufferId) -> Result<GpuReadback, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;
 }
@@ -188,35 +215,68 @@ mod tests {
     use super::*;
 
     fn capabilities() -> GpuCapabilities {
-        GpuCapabilities { max_buffer_size: 1 << 30, max_storage_buffer_binding_size: 1 << 28, max_workgroups_per_dimension: 65_535, supports_f32_storage: true }
+        GpuCapabilities {
+            max_buffer_size: 1 << 30,
+            max_storage_buffer_binding_size: 1 << 28,
+            max_workgroups_per_dimension: 65_535,
+            supports_f32_storage: true,
+        }
     }
 
     #[test]
     fn validates_tight_and_padded_float_layouts() {
         let tight = GpuBufferLayout::tight(128, 64, GpuPixelFormat::Rgba32Float).unwrap();
         assert_eq!(tight.byte_len().unwrap(), 128 * 64 * 16);
-        let padded = GpuBufferLayout { width: 10, height: 4, bytes_per_row: 256, format: GpuPixelFormat::Rgba32Float };
+        let padded = GpuBufferLayout {
+            width: 10,
+            height: 4,
+            bytes_per_row: 256,
+            format: GpuPixelFormat::Rgba32Float,
+        };
         assert_eq!(padded.byte_len().unwrap(), 1024);
         assert_eq!(padded.tight_byte_len().unwrap(), 640);
     }
 
     #[test]
     fn rejects_empty_or_undersized_layouts() {
-        assert_eq!(GpuBufferLayout::tight(0, 4, GpuPixelFormat::R32Float).err(), Some(GpuError::EmptyBuffer));
-        let invalid = GpuBufferLayout { width: 10, height: 2, bytes_per_row: 39, format: GpuPixelFormat::Rgba32Float };
-        assert!(matches!(invalid.validate(), Err(GpuError::InvalidRowStride { .. })));
+        assert_eq!(
+            GpuBufferLayout::tight(0, 4, GpuPixelFormat::R32Float).err(),
+            Some(GpuError::EmptyBuffer)
+        );
+        let invalid = GpuBufferLayout {
+            width: 10,
+            height: 2,
+            bytes_per_row: 39,
+            format: GpuPixelFormat::Rgba32Float,
+        };
+        assert!(matches!(
+            invalid.validate(),
+            Err(GpuError::InvalidRowStride { .. })
+        ));
     }
 
     #[test]
     fn enforces_storage_binding_limit() {
         capabilities().validate_storage_bytes(1024).unwrap();
-        assert!(matches!(capabilities().validate_storage_bytes(1 << 29), Err(GpuError::BufferTooLarge { .. })));
-        assert_eq!(capabilities().validate_storage_bytes(0), Err(GpuError::EmptyBuffer));
+        assert!(matches!(
+            capabilities().validate_storage_bytes(1 << 29),
+            Err(GpuError::BufferTooLarge { .. })
+        ));
+        assert_eq!(
+            capabilities().validate_storage_bytes(0),
+            Err(GpuError::EmptyBuffer)
+        );
     }
 
     #[test]
     fn readback_requires_exact_tight_payload_size() {
         let layout = GpuBufferLayout::tight(2, 2, GpuPixelFormat::R32Float).unwrap();
-        assert!(matches!(GpuReadback::new(layout, Arc::from([0_u8; 15])), Err(GpuError::InvalidReadbackLength { expected: 16, actual: 15 })));
+        assert!(matches!(
+            GpuReadback::new(layout, Arc::from([0_u8; 15])),
+            Err(GpuError::InvalidReadbackLength {
+                expected: 16,
+                actual: 15
+            })
+        ));
     }
 }
