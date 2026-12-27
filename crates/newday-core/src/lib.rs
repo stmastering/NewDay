@@ -101,7 +101,7 @@ pub mod raw {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Orientation {
         Normal, MirrorHorizontal, Rotate180, MirrorVertical,
-        Transpose, Rotate90, Transverse, Rotate270,
+        Transpose, Rotate90, Transverse, Rotate270, Unknown,
     }
 
     /// A repeating level grid. width × height describes its spatial period;
