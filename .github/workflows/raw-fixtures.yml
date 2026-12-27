@@ -2,6 +2,13 @@ name: Nikon D850 RAW fixtures
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/raw-fixtures.yml"
+      - "scripts/validate-d850-fixtures.ps1"
+      - "crates/newday-core/src/rawler_adapter.rs"
+      - "crates/newday-core/tests/rawler_fixtures.rs"
   schedule:
     - cron: "23 4 * * 1"
 
