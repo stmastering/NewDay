@@ -4,9 +4,10 @@
 //! Sensor integers and black/white metadata cross the boundary independently.
 
 use crate::raw::{
-    CfaColor, CfaPattern, LevelMap, Orientation, RawColorMatrix, RawDecoder, RawError, RawFrame,
-    RawMetadata, RawRect,
+    CfaColor, CfaPattern, LevelMap, Orientation, RawColorMatrix, RawDecoder, RawDngTag,
+    RawDngTagValue, RawFrame, RawMetadata, RawRational, RawRect, RawSignedRational,
 };
+use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
 fn gcd(mut a: usize, mut b: usize) -> usize {
@@ -81,6 +82,46 @@ fn expand_mosaic_levels(levels: &LevelMap, cfa: &CfaPattern) -> Result<LevelMap,
 pub struct RawlerDecoder;
 
 impl RawlerDecoder {
+    fn dng_tag_value(value: &TiffValue) -> RawDngTagValue {
+        match value {
+            TiffValue::Byte(values) => RawDngTagValue::Byte(values.clone()),
+            TiffValue::Ascii(value) => RawDngTagValue::Ascii {
+                strings: value.strings().clone(),
+                raw_bytes: value.as_bytes().clone(),
+            },
+            TiffValue::Short(values) => RawDngTagValue::Short(values.clone()),
+            TiffValue::Long(values) => RawDngTagValue::Long(values.clone()),
+            TiffValue::Rational(values) => RawDngTagValue::Rational(
+                values
+                    .iter()
+                    .map(|value| RawRational {
+                        numerator: value.n,
+                        denominator: value.d,
+                    })
+                    .collect(),
+            ),
+            TiffValue::SByte(values) => RawDngTagValue::SignedByte(values.clone()),
+            TiffValue::Undefined(values) => RawDngTagValue::Undefined(values.clone()),
+            TiffValue::SShort(values) => RawDngTagValue::SignedShort(values.clone()),
+            TiffValue::SLong(values) => RawDngTagValue::SignedLong(values.clone()),
+            TiffValue::SRational(values) => RawDngTagValue::SignedRational(
+                values
+                    .iter()
+                    .map(|value| RawSignedRational {
+                        numerator: value.n,
+                        denominator: value.d,
+                    })
+                    .collect(),
+            ),
+            TiffValue::Float(values) => RawDngTagValue::Float(values.clone()),
+            TiffValue::Double(values) => RawDngTagValue::Double(values.clone()),
+            TiffValue::Unknown(type_id, bytes) => RawDngTagValue::Unknown {
+                type_id: *type_id,
+                raw_bytes: bytes.clone(),
+            },
+        }
+    }
+
     fn rect(value: rawler::imgop::Rect) -> Result<RawRect, RawError> {
         let x = u32::try_from(value.x()).map_err(|_| RawError::InvalidArea)?;
         let y = u32::try_from(value.y()).map_err(|_| RawError::InvalidArea)?;
@@ -186,6 +227,15 @@ impl RawDecoder for RawlerDecoder {
             })
             .collect::<Vec<_>>();
         color_matrices.sort_by_key(|matrix| matrix.illuminant);
+        let mut dng_tags = image
+            .dng_tags
+            .iter()
+            .map(|(tag, value)| RawDngTag {
+                tag: *tag,
+                value: Self::dng_tag_value(value),
+            })
+            .collect::<Vec<_>>();
+        dng_tags.sort_by_key(|tag| tag.tag);
         let samples = match image.data {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
@@ -220,6 +270,7 @@ impl RawDecoder for RawlerDecoder {
             camera_white_balance,
             xyz_to_camera: image.xyz_to_cam,
             color_matrices,
+            dng_tags,
             active_area: image.active_area.map(Self::rect).transpose()?,
             recommended_crop: image.crop_area.map(Self::rect).transpose()?,
             masked_areas: image
