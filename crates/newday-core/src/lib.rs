@@ -643,6 +643,68 @@ pub mod raw {
         }
 
         #[test]
+        fn preserves_typed_dng_tags_and_exact_rationals() {
+            let mut f = frame();
+            f.metadata.dng_tags = vec![
+                RawDngTag {
+                    tag: 50708,
+                    value: RawDngTagValue::Float(vec![0.1, 0.2, 0.3]),
+                },
+                RawDngTag {
+                    tag: 50709,
+                    value: RawDngTagValue::Rational(vec![
+                        RawRational {
+                            numerator: 1,
+                            denominator: 0,
+                        },
+                        RawRational {
+                            numerator: 3,
+                            denominator: 2,
+                        },
+                    ]),
+                },
+                RawDngTag {
+                    tag: 50964,
+                    value: RawDngTagValue::Undefined(vec![0, 1, 2, 255]),
+                },
+            ];
+            assert!(f.validate().is_ok());
+            assert_eq!(
+                f.metadata.dng_tags[1].value,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 0,
+                    },
+                    RawRational {
+                        numerator: 3,
+                        denominator: 2,
+                    },
+                ])
+            );
+            assert_eq!(
+                f.metadata.dng_tags[2].value,
+                RawDngTagValue::Undefined(vec![0, 1, 2, 255])
+            );
+        }
+
+        #[test]
+        fn rejects_duplicate_dng_tag_ids() {
+            let mut f = frame();
+            f.metadata.dng_tags = vec![
+                RawDngTag {
+                    tag: 50708,
+                    value: RawDngTagValue::Byte(vec![1]),
+                },
+                RawDngTag {
+                    tag: 50708,
+                    value: RawDngTagValue::Byte(vec![2]),
+                },
+            ];
+            assert_eq!(f.validate(), Err(RawError::InvalidDngTag));
+        }
+
+        #[test]
         fn rejects_mismatched_sensor_buffer() {
             let mut f = frame();
             f.samples.pop();
