@@ -2,11 +2,15 @@
 
 ## Unreleased — 2026-12-27
 
-- Bootstrapped an empty repository as a Rust workspace.
-- Added CPU-side contracts for RAW sensor frames and decoder adapters.
-- Added explicit linear-sRGB / encoded-sRGB types and transfer functions.
-- Added deterministic processing DAG ordering, descendant invalidation and cache-key fields.
-- Documented architecture, upstream research, RAW pipeline, color management, performance and GPU direction.
-- Added a Windows GitHub Actions workflow for formatting, tests and clippy.
+- Bootstrapped the Rust workspace and Windows CI workflow.
+- Added explicit linear-sRGB / encoded-sRGB types and unclipped scene-linear RGB buffers.
+- Added RAW sensor metadata validation, spatial/component black and white level maps, repeating CFA patterns, and unclipped sensor normalization.
+- Integrated optional rawler 0.8.0 integer-sample decoding behind the LGPL-2.1 `rawler-decoder` feature; float DNG remains unsupported.
+- Added CFA-aware expansion of Rawler's RGBE plane black/white levels into repeating mosaic level maps.
+- Added conservative bilinear CPU demosaicing for the four standard Bayer phase arrangements. This is a reference baseline, not an edge-aware quality demosaicer; X-Trans is not supported.
+- Added deterministic processing-graph ordering, descendant invalidation, 256-bit cache fingerprints and backward ROI propagation.
+- Added a byte-budgeted LRU tile cache with bounded recency metadata and immutable shared payload handles.
+- Added an opt-in Nikon D850 CC0 fixture download/manifest/integration-test harness. Real NEF fixture validation has not yet been executed.
+- Documented architecture, third-party licensing, RAW pipeline, color management, performance and GPU direction.
 
-No RAW file decoding, demosaicing, ICC profile conversion, GPU execution, desktop UI or MSI installer is implemented in this initial package.
+Not yet implemented: verified real-camera fixture results; float DNG; complete DNG/DCP profile preservation; camera characterization and color transforms; edge-aware/X-Trans demosaicing; priority-aware tile scheduling; GPU execution; raster import/export; desktop UI; MSI installer.
