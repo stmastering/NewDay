@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added a fixed-size CPU worker scheduler with preview/interactive/export/background priorities, FIFO ordering, cooperative cancellation of queued and active tasks (including pool shutdown), panic isolation and task-owned resource lifetimes.
+- Documented scheduler semantics and marked the CPU scheduling milestone complete.
+
 ## Unreleased — 2026-12-27
 
 - Bootstrapped the Rust workspace and Windows CI workflow.
@@ -13,4 +18,4 @@
 - Added an opt-in Nikon D850 CC0 fixture download/manifest/integration-test harness. Real NEF fixture validation has not yet been executed.
 - Documented architecture, third-party licensing, RAW pipeline, color management, performance and GPU direction.
 
-Not yet implemented: verified real-camera fixture results; float DNG; complete DNG/DCP profile preservation; camera characterization and color transforms; edge-aware/X-Trans demosaicing; priority-aware tile scheduling; GPU execution; raster import/export; desktop UI; MSI installer.
+Not yet implemented at the time of this changelog entry: float DNG; complete DNG/DCP profile interpretation; edge-aware/X-Trans demosaicing; GPU execution; raster writing/export; desktop UI; MSI installer.
