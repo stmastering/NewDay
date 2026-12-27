@@ -579,6 +579,39 @@ mod tests {
     }
 
     #[test]
+    fn malvar_he_cutler_falls_back_to_bilinear_when_image_has_no_filter_interior() {
+        for (width, height) in [(1, 1), (2, 8), (8, 2), (3, 3), (4, 4)] {
+            let source = frame(rggb(), width, height);
+            let mhc = demosaic_malvar_he_cutler(&source).unwrap();
+            let bilinear = demosaic_bilinear(&source).unwrap();
+            assert_eq!(mhc, bilinear, "fallback mismatch for {width}x{height}");
+        }
+    }
+
+    #[test]
+    fn malvar_he_cutler_preserves_observed_mosaic_samples() {
+        let source = frame(rggb(), 12, 12);
+        let image = demosaic_malvar_he_cutler(&source).unwrap();
+        let normalized = source.normalized_samples().unwrap();
+        for y in 0..source.metadata.height {
+            for x in 0..source.metadata.width {
+                let channel = match source.metadata.cfa.as_ref().unwrap().color_at(x, y).unwrap() {
+                    CfaColor::Red => 0,
+                    CfaColor::Green => 1,
+                    CfaColor::Blue => 2,
+                    _ => unreachable!(),
+                };
+                let expected = normalized[(y * source.metadata.width + x) as usize];
+                let actual = image.pixels()[(y * source.metadata.width + x) as usize][channel];
+                assert!(
+                    (actual - expected).abs() < 1e-6,
+                    "mosaic sample mismatch at ({x},{y}) channel {channel}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn malvar_he_cutler_reconstructs_constant_color_for_all_bayer_phases() {
         let patterns = [
             rggb(),
