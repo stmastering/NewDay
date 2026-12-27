@@ -71,6 +71,24 @@ struct MosaicView<'a> {
 }
 
 impl MosaicView<'_> {
+    fn filter_mhc(&self, x: u32, y: u32, kernel: &[i32; 25]) -> f32 {
+        debug_assert!(x >= 2 && y >= 2 && x + 2 < self.width && y + 2 < self.height);
+        let mut sum = 0.0_f64;
+        for ky in 0..5 {
+            for kx in 0..5 {
+                let weight = kernel[ky * 5 + kx];
+                if weight == 0 {
+                    continue;
+                }
+                let sx = (x as usize) + kx - 2;
+                let sy = (y as usize) + ky - 2;
+                sum += f64::from(self.samples[sy * self.width as usize + sx])
+                    * f64::from(weight);
+            }
+        }
+        (sum / 16.0) as f32
+    }
+
     fn average_neighbors(
         &self,
         x: u32,
@@ -110,6 +128,83 @@ const DIAGONAL: [(i32, i32); 4] = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
 const HORIZONTAL: [(i32, i32); 2] = [(-1, 0), (1, 0)];
 const VERTICAL: [(i32, i32); 2] = [(0, -1), (0, 1)];
 
+/// Malvar-He-Cutler 5x5 kernels. Coefficients are doubled integer weights;
+/// every kernel sums to 16, so the filtered value is divided by 16.
+const MHC_GREEN: [i32; 25] = [
+    0, 0, -2, 0, 0,
+    0, 0, 4, 0, 0,
+    -2, 4, 8, 4, -2,
+    0, 0, 4, 0, 0,
+    0, 0, -2, 0, 0,
+];
+const MHC_HORIZONTAL: [i32; 25] = [
+    0, 0, 1, 0, 0,
+    0, -2, 0, -2, 0,
+    -2, 8, 10, 8, -2,
+    0, -2, 0, -2, 0,
+    0, 0, 1, 0, 0,
+];
+const MHC_DIAGONAL: [i32; 25] = [
+    0, 0, -3, 0, 0,
+    0, 4, 0, 4, 0,
+    -3, 0, 12, 0, -3,
+    0, 4, 0, 4, 0,
+    0, 0, -3, 0, 0,
+];
+
+fn transpose_kernel(kernel: &[i32; 25]) -> [i32; 25] {
+    let mut transposed = [0; 25];
+    for y in 0..5 {
+        for x in 0..5 {
+            transposed[y * 5 + x] = kernel[x * 5 + y];
+        }
+    }
+    transposed
+}
+
+fn bilinear_pixel(
+    view: &MosaicView<'_>,
+    x: u32,
+    y: u32,
+) -> Result<[f32; 3], DemosaicError> {
+    let site = view.cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)?;
+    let own = view.samples[y as usize * view.width as usize + x as usize];
+    let mut rgb = [0.0; 3];
+    match site {
+        CfaColor::Red => {
+            rgb[0] = own;
+            rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
+            rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, &DIAGONAL)?;
+        }
+        CfaColor::Blue => {
+            rgb[2] = own;
+            rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
+            rgb[0] = view.average_neighbors(x, y, CfaColor::Red, &DIAGONAL)?;
+        }
+        CfaColor::Green => {
+            rgb[1] = own;
+            let left = view.cfa.color_at(x.saturating_sub(1), y);
+            let right = view.cfa.color_at(x.saturating_add(1), y);
+            let red_offsets = if left == Some(CfaColor::Red) || right == Some(CfaColor::Red) {
+                &HORIZONTAL
+            } else {
+                &VERTICAL
+            };
+            let blue_offsets = if left == Some(CfaColor::Blue) || right == Some(CfaColor::Blue) {
+                &HORIZONTAL
+            } else {
+                &VERTICAL
+            };
+            rgb[0] = view.average_neighbors(x, y, CfaColor::Red, red_offsets)?;
+            rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, blue_offsets)?;
+        }
+        CfaColor::Extra | CfaColor::Monochrome => {
+            return Err(DemosaicError::UnsupportedCfa)
+        }
+    }
+    Ok(rgb)
+}
+
 /// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
 ///
 /// Black/white normalization is delegated to RawFrame::normalized_samples.
@@ -139,47 +234,89 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
 
     for y in 0..height {
         for x in 0..width {
-            let site = cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)?;
+            pixels.push(bilinear_pixel(&view, x, y)?);
+        }
+    }
+    LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image)
+}
+
+
+/// Demosaic a normalized Bayer sensor frame with the Malvar-He-Cutler 5x5 filters.
+///
+/// A two-pixel interior halo is required by the filters. The outer two pixel rows
+/// and columns use the bilinear reference to avoid synthetic edge extension.
+/// No white balance, camera matrix, tone curve, display gamma or clipping is applied.
+pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
+    if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
+        return Err(DemosaicError::UnsupportedCfa);
+    }
+    let width = frame.metadata.width;
+    let height = frame.metadata.height;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    let view = MosaicView {
+        samples: &normalized,
+        width,
+        height,
+        cfa,
+    };
+    let vertical_kernel = transpose_kernel(&MHC_HORIZONTAL);
+    let mut pixels = Vec::with_capacity(normalized.len());
+
+    for y in 0..height {
+        for x in 0..width {
+            if x < 2 || y < 2 || x.saturating_add(2) >= width || y.saturating_add(2) >= height {
+                pixels.push(bilinear_pixel(&view, x, y)?);
+                continue;
+            }
+
             let own = normalized[y as usize * width as usize + x as usize];
-            let mut rgb = [0.0; 3];
-            match site {
-                CfaColor::Red => {
-                    rgb[0] = own;
-                    rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
-                    rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, &DIAGONAL)?;
-                }
-                CfaColor::Blue => {
-                    rgb[2] = own;
-                    rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
-                    rgb[0] = view.average_neighbors(x, y, CfaColor::Red, &DIAGONAL)?;
-                }
+            let pixel = match cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)? {
+                CfaColor::Red => [
+                    own,
+                    view.filter_mhc(x, y, &MHC_GREEN),
+                    view.filter_mhc(x, y, &MHC_DIAGONAL),
+                ],
+                CfaColor::Blue => [
+                    view.filter_mhc(x, y, &MHC_DIAGONAL),
+                    view.filter_mhc(x, y, &MHC_GREEN),
+                    own,
+                ],
                 CfaColor::Green => {
-                    rgb[1] = own;
-                    let red_offsets = if cfa.color_at(x.saturating_sub(1), y) == Some(CfaColor::Red)
-                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Red)
-                    {
-                        &HORIZONTAL
+                    let horizontal_color = cfa
+                        .color_at(x - 1, y)
+                        .ok_or(DemosaicError::UnsupportedCfa)?;
+                    if horizontal_color == CfaColor::Red {
+                        [
+                            view.filter_mhc(x, y, &MHC_HORIZONTAL),
+                            own,
+                            view.filter_mhc(x, y, &vertical_kernel),
+                        ]
+                    } else if horizontal_color == CfaColor::Blue {
+                        [
+                            view.filter_mhc(x, y, &vertical_kernel),
+                            own,
+                            view.filter_mhc(x, y, &MHC_HORIZONTAL),
+                        ]
                     } else {
-                        &VERTICAL
-                    };
-                    let blue_offsets = if cfa.color_at(x.saturating_sub(1), y)
-                        == Some(CfaColor::Blue)
-                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Blue)
-                    {
-                        &HORIZONTAL
-                    } else {
-                        &VERTICAL
-                    };
-                    rgb[0] = view.average_neighbors(x, y, CfaColor::Red, red_offsets)?;
-                    rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, blue_offsets)?;
+                        return Err(DemosaicError::UnsupportedCfa);
+                    }
                 }
                 CfaColor::Extra | CfaColor::Monochrome => {
                     return Err(DemosaicError::UnsupportedCfa)
                 }
-            }
-            pixels.push(rgb);
+            };
+            pixels.push(pixel);
         }
     }
+
     LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image)
 }
 
@@ -314,6 +451,59 @@ mod tests {
             demosaic_bilinear(&frame(xtrans, 8, 8)).unwrap_err(),
             DemosaicError::UnsupportedCfa
         );
+    }
+
+    #[test]
+    fn malvar_he_cutler_reconstructs_constant_color_for_all_bayer_phases() {
+        let patterns = [
+            rggb(),
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Red,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Red,
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Blue,
+                    CfaColor::Red,
+                    CfaColor::Green,
+                ],
+            },
+        ];
+        for pattern in patterns {
+            let image = demosaic_malvar_he_cutler(&frame(pattern, 12, 12)).unwrap();
+            assert!(image.pixels().iter().all(|pixel| {
+                (pixel[0] - 0.8).abs() < 1e-6
+                    && (pixel[1] - 0.4).abs() < 1e-6
+                    && (pixel[2] - 0.2).abs() < 1e-6
+            }));
+        }
+    }
+
+    #[test]
+    fn malvar_he_cutler_preserves_values_above_one() {
+        let mut source = frame(rggb(), 12, 12);
+        source.metadata.white_levels.values[0] = 500.0;
+        let image = demosaic_malvar_he_cutler(&source).unwrap();
+        assert!(image.pixels().iter().any(|pixel| pixel[0] > 1.0));
     }
 
     #[test]
