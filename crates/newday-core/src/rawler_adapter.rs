@@ -358,9 +358,8 @@ mod tests {
             ])
         );
 
-        let signed = TiffValue::SRational(vec![
-            rawler::formats::tiff::value::SRational::new(-1, 3),
-        ]);
+        let signed =
+            TiffValue::SRational(vec![rawler::formats::tiff::value::SRational::new(-1, 3)]);
         assert_eq!(
             RawlerDecoder::dng_tag_value(&signed),
             RawDngTagValue::SignedRational(vec![RawSignedRational {

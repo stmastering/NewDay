@@ -63,14 +63,18 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
         );
         assert!(metadata.cfa.is_some(), "{}: missing CFA", path.display());
         assert!(
-            metadata.color_matrices.windows(2).all(|pair| {
-                pair[0].illuminant < pair[1].illuminant
-            }),
+            metadata
+                .color_matrices
+                .windows(2)
+                .all(|pair| { pair[0].illuminant < pair[1].illuminant }),
             "{}: camera matrices are not in deterministic illuminant order",
             path.display()
         );
         assert!(
-            metadata.dng_tags.windows(2).all(|pair| pair[0].tag < pair[1].tag),
+            metadata
+                .dng_tags
+                .windows(2)
+                .all(|pair| pair[0].tag < pair[1].tag),
             "{}: DNG tags are not in deterministic tag order",
             path.display()
         );
