@@ -68,7 +68,7 @@ impl WgpuBackend {
         let info = adapter.get_info();
         let capabilities = GpuCapabilities {
             max_buffer_size: limits.max_buffer_size,
-            max_storage_buffer_binding_size: u64::from(limits.max_storage_buffer_binding_size),
+            max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
             max_workgroups_per_dimension: limits.max_compute_workgroups_per_dimension,
             supports_f32_storage: true,
         };
@@ -298,7 +298,7 @@ impl GpuBackend for WgpuBackend {
 
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
-        if layout.bytes_per_row % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
+        if !layout.bytes_per_row.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT) {
             return Err(GpuError::Backend(
                 "GPU row stride must satisfy copy/write alignment".into(),
             ));
@@ -489,8 +489,8 @@ mod tests {
         let mut cpu = LinearRgbImage::new(65, 2, cpu_pixels).unwrap();
         cpu.apply_exposure(1.0).unwrap();
 
-        for (index, chunk) in output.bytes.chunks_exact(4).enumerate() {
-            let actual = f32::from_le_bytes(chunk.try_into().unwrap());
+        for (index, chunk) in output.bytes.as_chunks::<4>().0.iter().enumerate() {
+            let actual = f32::from_le_bytes(*chunk);
             let pixel_index = index / 4;
             let channel = index % 4;
             let expected = if channel == 3 {
