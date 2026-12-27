@@ -18,7 +18,7 @@ Do not apply display gamma, creative tone curves or output ICC conversion to sen
 
 `rawler` 0.8.0 is integrated behind the optional `rawler-decoder` Cargo feature. The adapter calls `decode_file` and intentionally does not call `apply_scaling` or `develop`: integer sensor samples and level metadata are passed to NewDay's RAW contract separately. The dependency is LGPL-2.1 and requires Rust 1.89; see `docs/THIRD_PARTY.md`.
 
-Rawler's published camera support lists the Nikon D850 for 12-bit and 14-bit NEF. This is upstream support information, not validation of NewDay's adapter. No real D850 NEF fixture has yet been decoded in this repository.
+Rawler's published camera support lists the Nikon D850 for 12-bit and 14-bit NEF. NewDay's adapter has also been exercised against eight public D850 NEF samples across compressed, lossless, lossy and uncompressed variants.
 
 ## Adapter coverage and known limits
 
@@ -32,7 +32,7 @@ Known limitations are explicit:
 
 - Float DNG buffers return `UnsupportedSampleFormat`; they are not coerced to integers.
 - CFA colors other than red, green (including Fuji green) and blue are represented as `Extra`; richer sensor color labels are not yet retained.
-- DNG profile/tag data (including profile hue/sat maps, look tables and calibration metadata) are not yet preserved. Per-illuminant color matrices are retained as illuminant-code plus flattened coefficients; matrix interpolation and complete DCP interpretation are not yet implemented. The transferred XYZ-to-camera matrix is not a substitute for complete DCP support.
+- All DNG/TIFF tag entries exposed by Rawler are retained by numeric tag ID and typed payload. Integer/floating values remain typed, rationals retain exact numerator/denominator pairs, ASCII retains parsed strings plus source bytes, and undefined/unknown values retain their byte payloads. The adapter does not yet interpret profile hue/sat maps, look tables, calibration semantics or other tags as a complete DCP; the transferred matrices are data, not a fully calibrated camera profile.
 - The adapter does not yet expose decoder warnings or a verified statement about optical-black margin inclusion/cropping semantics.
 
 The core validates dimensions, bit depth, interleaved sample count, repeating CFA geometry, spatial black/white level maps, white-balance values, active/recommended areas and masked sensor areas. Level maps retain their own repeating width, height and component count. The core also provides an unclipped black-subtracted/white-normalized float conversion.
@@ -43,7 +43,7 @@ An opt-in fixture validator is provided:
 
 `scripts/validate-d850-fixtures.ps1`
 
-It downloads the eight public D850 NEF samples indexed by raw.pixls.us, records byte sizes and SHA-256 hashes in a local CSV manifest, then runs the ignored integration test with the optional Rawler adapter. The test verifies camera identity, 12/14-bit sample depth, CFA presence, unpacked sample count/range, metadata validation and finite unclipped normalization.
+It downloads the eight public D850 NEF samples indexed by raw.pixls.us, records byte sizes and SHA-256 hashes in a local CSV manifest, then runs the ignored integration test with the optional Rawler adapter. The test verifies camera identity, the 12/14-bit fixture variants, CFA presence, unpacked sample count, non-constant sensor signal, metadata validation and finite unclipped normalization. It also checks deterministic ordering of preserved illuminant matrices and DNG tag IDs.
 
 Run it from a PowerShell terminal with Rust 1.89+ and network access. The files are stored under the system temporary directory and are not added to Git. The archive describes these D850 originals as CC0; retain the generated source/hash manifest and re-check each item's archive metadata before redistributing fixtures.
 
@@ -70,4 +70,4 @@ Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA mod
 
 Implemented demosaic baseline: conservative bilinear interpolation for standard 2×2 Bayer phase arrangements, after unclipped black/white normalization. It does not apply white balance, camera matrices, tone mapping or clipping. It is not an edge-aware quality algorithm.
 
-Not implemented: float DNG support; complete CFA color labels; DNG tag/DCP profile preservation; camera-matrix interpolation; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
+Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
