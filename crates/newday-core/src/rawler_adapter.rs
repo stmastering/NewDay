@@ -5,7 +5,7 @@
 
 use crate::raw::{
     CfaColor, CfaPattern, LevelMap, Orientation, RawColorMatrix, RawDecoder, RawDngTag,
-    RawDngTagValue, RawFrame, RawMetadata, RawRational, RawRect, RawSignedRational,
+    RawDngTagValue, RawError, RawFrame, RawMetadata, RawRational, RawRect, RawSignedRational,
 };
 use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
