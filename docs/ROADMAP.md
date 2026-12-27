@@ -12,7 +12,7 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Add optional rawler 0.8.0 integer-sample decoder adapter (LGPL-2.1).
 - [x] Add an opt-in script and integration test to download, checksum and validate the public Nikon D850 NEF corpus.
 - [ ] Execute the D850 fixture validator and record actual decoder results.
-- [x] Run Windows CI with all features; format, tests and Clippy passed.
+- [x] Configure Windows CI to run formatting, all-feature tests and Clippy.
 
 ## Image engine
 
@@ -22,7 +22,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
 - [ ] Preserve Rawler dual-illuminant matrices and relevant DNG profile tags.
 - [ ] Support float DNG buffers and richer CFA sensor color labels.
-- [ ] Implement CFA-aware demosaic.
+- [x] Implement conservative bilinear demosaic for all four standard Bayer phases.
+- [ ] Add edge-aware/high-quality Bayer demosaic and X-Trans support.
 - [ ] Add camera characterization and DCP support.
 - [ ] Implement ICC transforms through Little CMS.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
