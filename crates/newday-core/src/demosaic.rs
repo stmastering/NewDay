@@ -437,6 +437,23 @@ mod tests {
     }
 
     #[test]
+    fn mhc_filter_kernels_have_zero_dc_response_for_channel_difference_terms() {
+        assert_eq!(MHC_GREEN.iter().sum::<i32>(), 16);
+        assert_eq!(MHC_HORIZONTAL.iter().sum::<i32>(), 16);
+        assert_eq!(MHC_DIAGONAL.iter().sum::<i32>(), 16);
+        assert_eq!(
+            transpose_kernel(&MHC_HORIZONTAL),
+            [
+                0, 0, -2, 0, 0,
+                0, -2, 8, -2, 0,
+                1, 0, 10, 0, 1,
+                0, -2, 8, -2, 0,
+                0, 0, -2, 0, 0,
+            ]
+        );
+    }
+
+    #[test]
     fn malvar_he_cutler_reconstructs_constant_color_for_all_bayer_phases() {
         let patterns = [
             rggb(),
