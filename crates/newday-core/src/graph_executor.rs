@@ -725,24 +725,33 @@ mod tests {
 
     fn test_graph() -> Arc<ProcessingGraph> {
         let mut graph = ProcessingGraph::default();
-        graph.insert(Node {
-            id: NodeId(1),
-            inputs: vec![],
-            operation: "source".into(),
-            parameter_fingerprint: [1; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: RoiHalo::default(),
-        }).unwrap();
-        graph.insert(Node {
-            id: NodeId(2),
-            inputs: vec![NodeId(1)],
-            operation: "double-rgb".into(),
-            parameter_fingerprint: [2; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: RoiHalo { left: 1, top: 1, right: 1, bottom: 1 },
-        }).unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(1),
+                inputs: vec![],
+                operation: "source".into(),
+                parameter_fingerprint: [1; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo::default(),
+            })
+            .unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(2),
+                inputs: vec![NodeId(1)],
+                operation: "double-rgb".into(),
+                parameter_fingerprint: [2; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo {
+                    left: 1,
+                    top: 1,
+                    right: 1,
+                    bottom: 1,
+                },
+            })
+            .unwrap();
         Arc::new(graph)
     }
 
