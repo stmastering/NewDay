@@ -334,6 +334,7 @@ pub enum RasterError {
     Image(image::ImageError),
     UnknownFormat,
     UnsupportedFormat(String),
+    UnsupportedPixelFormat(String),
     InvalidLimits,
     InvalidDimensions,
     ImageDimensionsExceeded {
@@ -419,6 +420,7 @@ fn into_pixels(image: DynamicImage) -> Result<(RasterPixelFormat, RasterPixels),
             RasterPixelFormat::Rgba32F,
             RasterPixels::Rgba32F(v.into_raw()),
         ),
+        other => return Err(RasterError::UnsupportedPixelFormat(format!("{other:?}"))),
     })
 }
 
