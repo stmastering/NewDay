@@ -12,8 +12,8 @@ use std::{
 use wgpu::util::DeviceExt;
 
 use crate::gpu::{
-    AdapterId, GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout,
-    GpuCapabilities, GpuError, GpuPixelFormat, GpuReadback, GpuSubmission,
+    AdapterId, GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
+    GpuError, GpuPixelFormat, GpuReadback, GpuSubmission,
 };
 
 struct BufferEntry {
@@ -105,8 +105,7 @@ impl WgpuBackend {
                 .get(&buffer_id)
                 .ok_or_else(|| GpuError::Backend("unknown GPU buffer".into()))?;
             if entry.layout.format != GpuPixelFormat::Rgba32Float
-                || u64::from(entry.layout.width).checked_mul(16)
-                    != Some(entry.layout.bytes_per_row)
+                || u64::from(entry.layout.width).checked_mul(16) != Some(entry.layout.bytes_per_row)
             {
                 return Err(GpuError::Backend(
                     "exposure requires tightly packed Rgba32Float rows".into(),
@@ -119,13 +118,9 @@ impl WgpuBackend {
             .width
             .checked_mul(layout.height)
             .ok_or(GpuError::SizeOverflow)?;
-        let workgroups_x = workgroups_per_row(
-            layout.width,
-            self.capabilities.max_workgroups_per_dimension,
-        )?;
-        let pixels_per_dispatch_row = workgroups_x
-            .checked_mul(64)
-            .ok_or(GpuError::SizeOverflow)?;
+        let workgroups_x =
+            workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?;
+        let pixels_per_dispatch_row = workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
         let workgroups_y = pixel_count.div_ceil(pixels_per_dispatch_row);
         if workgroups_y > self.capabilities.max_workgroups_per_dimension {
             return Err(GpuError::Backend(
@@ -145,10 +140,12 @@ impl WgpuBackend {
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
-        let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("NewDay exposure shader"),
-            source: wgpu::ShaderSource::Wgsl(EXPOSURE_WGSL.into()),
-        });
+        let shader = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("NewDay exposure shader"),
+                source: wgpu::ShaderSource::Wgsl(EXPOSURE_WGSL.into()),
+            });
         let bind_group_layout = self
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -176,13 +173,13 @@ impl WgpuBackend {
                     },
                 ],
             });
-        let pipeline_layout =
-            self.device
-                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("NewDay exposure pipeline layout"),
-                    bind_group_layouts: &[Some(&bind_group_layout)],
-                    push_constant_ranges: &[],
-                });
+        let pipeline_layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("NewDay exposure pipeline layout"),
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                push_constant_ranges: &[],
+            });
         let pipeline = self
             .device
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -208,11 +205,11 @@ impl WgpuBackend {
             ],
         });
 
-        let mut encoder =
-            self.device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("NewDay exposure encoder"),
-                });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("NewDay exposure encoder"),
+            });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("NewDay exposure pass"),
@@ -361,12 +358,9 @@ impl GpuBackend for WgpuBackend {
         }
 
         let descriptor = self.allocate(layout)?;
-        let row_bytes = usize::try_from(
-            u64::from(layout.width) * layout.format.bytes_per_pixel(),
-        )
-        .map_err(|_| GpuError::SizeOverflow)?;
-        let stride =
-            usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
+        let row_bytes = usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
+            .map_err(|_| GpuError::SizeOverflow)?;
+        let stride = usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
         let allocation_len =
             usize::try_from(layout.byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
         let mut padded = vec![0_u8; allocation_len];
@@ -404,11 +398,11 @@ impl GpuBackend for WgpuBackend {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder =
-            self.device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("NewDay readback encoder"),
-                });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("NewDay readback encoder"),
+            });
         encoder.copy_buffer_to_buffer(source.as_ref(), 0, &staging, 0, size);
         self.queue.submit([encoder.finish()]);
 
@@ -427,12 +421,9 @@ impl GpuBackend for WgpuBackend {
             .map_err(|error| GpuError::Backend(error.to_string()))?;
 
         let mapped = slice.get_mapped_range();
-        let tight_row = usize::try_from(
-            u64::from(layout.width) * layout.format.bytes_per_pixel(),
-        )
-        .map_err(|_| GpuError::SizeOverflow)?;
-        let stride =
-            usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
+        let tight_row = usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
+            .map_err(|_| GpuError::SizeOverflow)?;
+        let stride = usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
         let total =
             usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
         let mut packed = vec![0_u8; total];
