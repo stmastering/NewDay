@@ -1133,4 +1133,6 @@ pub mod raster;
 pub mod demosaic;
 pub mod engine;
 pub mod gpu;
+#[cfg(feature = "gpu-wgpu")]
+pub mod gpu_wgpu;
 pub mod scheduler;
