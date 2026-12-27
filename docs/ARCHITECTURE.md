@@ -2,7 +2,7 @@
 
 ## Current state
 
-The repository started empty on 2026-12-27. The Rust core crate contains explicit color types, RAW sensor contracts, an optional Rawler decoder adapter, an optional Little CMS ICC adapter and a deterministic processing-graph model. The default build stays lightweight; `rawler-decoder` and `icc-lcms2` are separate opt-in features. It is not yet a complete photo editor.
+The repository started empty on 2026-12-27. The Rust core crate contains explicit color types, RAW sensor contracts, an optional Rawler decoder adapter, an optional Little CMS ICC adapter and a deterministic processing-graph model. The default build stays lightweight; `rawler-decoder`, `icc-lcms2` and `raster-image` are separate opt-in features. It is not yet a complete photo editor.
 
 ## Target module boundaries
 
