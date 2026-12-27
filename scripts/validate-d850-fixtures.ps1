@@ -1,0 +1,53 @@
+$ErrorActionPreference = "Stop"
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$fixtureDir = Join-Path $env:TEMP "newday-d850-cc0"
+New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null
+
+# Public-domain (CC0) original NEFs listed by the raw.pixls.us archive.
+# IDs and camera/settings are cross-referenced by the RAWSnap D850 sample index.
+$samples = @(
+    @{ Id = 1842; Name = "d850-14bit-uncompressed.nef" },
+    @{ Id = 1840; Name = "d850-14bit-lossless.nef" },
+    @{ Id = 1841; Name = "d850-14bit-lossy-type2.nef" },
+    @{ Id = 1838; Name = "d850-12bit-compressed.nef" },
+    @{ Id = 1837; Name = "d850-12bit-lossless.nef" },
+    @{ Id = 1839; Name = "d850-12bit-lossy-type2.nef" },
+    @{ Id = 1836; Name = "d850-12bit-medium.nef" },
+    @{ Id = 1835; Name = "d850-12bit-small.nef" }
+)
+
+foreach ($sample in $samples) {
+    $destination = Join-Path $fixtureDir $sample.Name
+    if (-not (Test-Path $destination)) {
+        $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/"
+        Write-Host "Downloading $($sample.Name)"
+        Invoke-WebRequest -Uri $url -OutFile $destination
+    }
+}
+
+$manifest = foreach ($sample in $samples) {
+    $path = Join-Path $fixtureDir $sample.Name
+    $hash = Get-FileHash -Algorithm SHA256 -Path $path
+    [PSCustomObject]@{
+        File = $sample.Name
+        Bytes = (Get-Item $path).Length
+        SHA256 = $hash.Hash.ToLowerInvariant()
+        Source = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/"
+        License = "CC0 (archive declaration; verify item metadata before redistribution)"
+    }
+}
+$manifestPath = Join-Path $fixtureDir "SHA256SUMS.csv"
+$manifest | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $manifestPath
+Write-Host "Fixture manifest: $manifestPath"
+
+Push-Location $repoRoot
+try {
+    $env:NEWDAY_D850_FIXTURES = $fixtureDir
+    cargo test -p newday-core --features rawler-decoder --test rawler_fixtures -- --ignored --nocapture
+    if ($LASTEXITCODE -ne 0) { throw "D850 fixture validation failed with exit code $LASTEXITCODE" }
+}
+finally {
+    Remove-Item Env:NEWDAY_D850_FIXTURES -ErrorAction SilentlyContinue
+    Pop-Location
+}
