@@ -134,6 +134,10 @@ fn worker_loop(shared: Arc<SharedQueue>) {
 }
 
 /// Fixed-size CPU worker pool with priority ordering and cooperative cancellation.
+///
+/// Dropping the pool cancels queued and running tasks, then joins all workers.
+/// Running closures must observe their token regularly; otherwise shutdown waits
+/// for that closure to return. Captured task resources remain alive until exit.
 pub struct CpuScheduler {
     shared: Arc<SharedQueue>,
     workers: Vec<JoinHandle<()>>,
