@@ -1,8 +1,8 @@
 //! NewDay's CPU-side image-engine contracts.
 //!
-//! This crate intentionally has no third-party dependencies yet. It establishes
-//! deterministic, testable boundaries before platform-specific RAW/GPU adapters
-//! are introduced.
+//! The default build stays lightweight; the optional `rawler-decoder` feature
+//! provides a sensor-only RAW adapter. CPU contracts remain deterministic and
+//! testable independently of the desktop shell and GPU backend.
 
 pub mod color {
     /// Linear-light RGB in the sRGB primaries. Values are not clamped: scene data
