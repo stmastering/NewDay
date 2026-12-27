@@ -24,7 +24,7 @@ unclear provenance. Keep upstream changes isolated behind narrow adapters.
 |---|---:|---|---|
 | rawler | 0.8.0 | LGPL-2.1 | Integrated as optional `rawler-decoder` feature. Rust MSRV 1.89. Adapter accepts integer sample buffers and preserves CFA, levels, orientation, camera matrices and typed DNG tags; eight public Nikon D850 NEF fixtures pass on Windows CI. |
 | LibRaw | To be pinned | LGPL-2.1 OR CDDL-1.0 | Alternative decoder/reference for differential testing; native build and packaging costs need evaluation. |
-| `lcms2` Rust wrapper + Little CMS (`lcms2-sys`) | `lcms2` 6.3.0 / `lcms2-sys` 4.2.0 / LCMS 2.19.1 | MIT | Integrated behind optional `icc-lcms2`; context-owned RGB float ICC transform adapter, four rendering intents, RGB profile validation and transactional buffer writes. Windows can build bundled LCMS when pkg-config is unavailable. Full working-space policy, transform cache and raster integration remain pending. |
+| `lcms2` Rust wrapper + Little CMS (`lcms2-sys`) | `lcms2` 6.3.0 / `lcms2-sys` 4.2.0 / LCMS 2.19.1 | MIT | Integrated behind optional `icc-lcms2`; context-owned RGB float ICC transform adapter, four rendering intents, RGB profile validation, transactional in-place writes and out-of-place graph-tile transforms. Windows can build bundled LCMS when pkg-config is unavailable. Full working-space policy, transform cache and raster integration remain pending. |
 | wgpu | To be pinned | MIT OR Apache-2.0 | Candidate GPU abstraction after CPU reference behavior and parity tests exist. |
 
 ## Model and profile assets
