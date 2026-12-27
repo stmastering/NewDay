@@ -1055,7 +1055,9 @@ mod tests {
 
     #[test]
     fn rejects_missing_canonical_fingerprints_before_scheduling() {
-        let source = Arc::new(ConstantSource { calls: AtomicUsize::new(0) });
+        let source = Arc::new(ConstantSource {
+            calls: AtomicUsize::new(0),
+        });
         let executor = executor(Arc::clone(&source));
         let mut req = request();
         req.upstream_fingerprints.remove(&NodeId(1));
