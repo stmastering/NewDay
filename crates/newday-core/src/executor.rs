@@ -222,7 +222,12 @@ fn ensure_gpu_supported(
     if !capabilities.supports_f32_storage {
         return Err(ExecutionError::UnsupportedGpuCapabilities);
     }
-    capabilities.validate_storage_bytes(layout.tight_byte_len()?)?;
+    let storage_bytes = layout.tight_byte_len()?;
+    if storage_bytes > capabilities.max_buffer_size
+        || storage_bytes > capabilities.max_storage_buffer_binding_size
+    {
+        return Err(ExecutionError::UnsupportedGpuCapabilities);
+    }
     let groups_x = layout.width.div_ceil(64);
     let groups_y = layout.height.div_ceil(1);
     if groups_x > capabilities.max_workgroups_per_dimension
@@ -322,7 +327,7 @@ mod tests {
         }
         fn capabilities(&self) -> GpuCapabilities {
             GpuCapabilities {
-                max_buffer_size: self.max_storage.max(16),
+                max_buffer_size: 4096,
                 max_storage_buffer_binding_size: self.max_storage.max(16),
                 max_workgroups_per_dimension: 65_535,
                 supports_f32_storage: self.supports_f32_storage,
