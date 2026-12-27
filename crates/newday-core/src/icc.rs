@@ -34,6 +34,7 @@ pub enum IccError {
     Lcms(LcmsError),
     SourceProfileIsNotRgb(ColorSpaceSignature),
     DestinationProfileIsNotRgb(ColorSpaceSignature),
+    BufferLengthMismatch { source: usize, destination: usize },
     NonFiniteInput { pixel: usize, channel: usize },
     NonFiniteOutput { pixel: usize, channel: usize },
 }
@@ -112,14 +113,26 @@ impl RgbFloatTransform {
         })
     }
 
-    /// Convert a complete image buffer in place.
+    /// Convert between separate RGB-float buffers.
     ///
-    /// Inputs are fully validated before processing. Work is performed on a
-    /// temporary copy and only committed after Little CMS returns finite output,
-    /// so invalid input or output cannot leave a partially transformed image.
-    /// No clipping is applied: valid transforms may produce values outside 0..=1.
-    pub fn apply(&self, pixels: &mut [[f32; 3]]) -> Result<(), IccError> {
-        for (pixel, channels) in pixels.iter().enumerate() {
+    /// The output slice must have the same number of pixels as the input. All
+    /// input channels are validated before any destination write. If a non-finite
+    /// output is detected, the destination tile is invalid and must be discarded.
+    /// This out-of-place form lets graph nodes write into their output allocation
+    /// without cloning a full image.
+    pub fn transform_into(
+        &self,
+        source: &[[f32; 3]],
+        destination: &mut [[f32; 3]],
+    ) -> Result<(), IccError> {
+        if source.len() != destination.len() {
+            return Err(IccError::BufferLengthMismatch {
+                source: source.len(),
+                destination: destination.len(),
+            });
+        }
+
+        for (pixel, channels) in source.iter().enumerate() {
             for (channel, value) in channels.iter().enumerate() {
                 if !value.is_finite() {
                     return Err(IccError::NonFiniteInput { pixel, channel });
@@ -127,12 +140,15 @@ impl RgbFloatTransform {
             }
         }
 
-        let mut converted = pixels.to_vec();
-        for chunk in converted.chunks_mut(u32::MAX as usize) {
-            self.transform.transform_in_place(chunk);
+        for (source_chunk, destination_chunk) in source
+            .chunks(u32::MAX as usize)
+            .zip(destination.chunks_mut(u32::MAX as usize))
+        {
+            self.transform
+                .transform_pixels(source_chunk, destination_chunk);
         }
 
-        for (pixel, channels) in converted.iter().enumerate() {
+        for (pixel, channels) in destination.iter().enumerate() {
             for (channel, value) in channels.iter().enumerate() {
                 if !value.is_finite() {
                     return Err(IccError::NonFiniteOutput { pixel, channel });
@@ -140,6 +156,18 @@ impl RgbFloatTransform {
             }
         }
 
+        Ok(())
+    }
+
+    /// Convert a complete image buffer in place, committing only a valid result.
+    ///
+    /// This convenience method uses a temporary copy to preserve the original
+    /// image if validation fails. Tile-based graph execution should prefer
+    /// `transform_into` and discard its output tile if an error is returned.
+    /// No clipping is applied: valid transforms may produce values outside 0..=1.
+    pub fn apply(&self, pixels: &mut [[f32; 3]]) -> Result<(), IccError> {
+        let mut converted = vec![[0.0; 3]; pixels.len()];
+        self.transform_into(pixels, &mut converted)?;
         pixels.copy_from_slice(&converted);
         Ok(())
     }
@@ -185,6 +213,34 @@ mod tests {
                 ColorSpaceSignature::GrayData
             ))
         ));
+    }
+
+    #[test]
+    fn transform_into_writes_out_of_place_and_rejects_bad_lengths() {
+        let profile = srgb_profile_bytes();
+        let transform = RgbFloatTransform::from_icc(
+            &profile,
+            &profile,
+            RenderingIntent::Perceptual,
+        )
+        .unwrap();
+        let source = [[0.1, 0.3, 0.8], [1.2, 0.0, -0.1]];
+        let mut destination = [[9.0; 3]; 2];
+
+        transform.transform_into(&source, &mut destination).unwrap();
+        for (actual, expected) in destination.iter().flatten().zip(source.iter().flatten()) {
+            assert!((*actual - *expected).abs() < 1e-4);
+        }
+
+        let mut short_destination = [[7.0; 3]; 1];
+        assert!(matches!(
+            transform.transform_into(&source, &mut short_destination),
+            Err(IccError::BufferLengthMismatch {
+                source: 2,
+                destination: 1
+            })
+        ));
+        assert_eq!(short_destination, [[7.0; 3]]);
     }
 
     #[test]
