@@ -7,20 +7,20 @@ New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null
 # Public-domain (CC0) original NEFs listed by the raw.pixls.us archive.
 # IDs and camera/settings are cross-referenced by the RAWSnap D850 sample index.
 $samples = @(
-    @{ Id = 1842; Name = "d850-14bit-uncompressed.nef" },
-    @{ Id = 1840; Name = "d850-14bit-lossless.nef" },
-    @{ Id = 1841; Name = "d850-14bit-lossy-type2.nef" },
-    @{ Id = 1838; Name = "d850-12bit-compressed.nef" },
-    @{ Id = 1837; Name = "d850-12bit-lossless.nef" },
-    @{ Id = 1839; Name = "d850-12bit-lossy-type2.nef" },
-    @{ Id = 1836; Name = "d850-12bit-medium.nef" },
-    @{ Id = 1835; Name = "d850-12bit-small.nef" }
+    @{ Id = 1842; Name = "d850-14bit-uncompressed.nef"; RemoteName = "Nikon - D850 - 14bit 14bit uncompressed (3:2).NEF" },
+    @{ Id = 1840; Name = "d850-14bit-lossless.nef"; RemoteName = "Nikon - D850 - 14bit 14bit compressed (Lossless) (3:2).NEF" },
+    @{ Id = 1841; Name = "d850-14bit-lossy-type2.nef"; RemoteName = "Nikon - D850 - 14bit 14bit compressed (Lossy (type 2)) (3:2).NEF" },
+    @{ Id = 1838; Name = "d850-12bit-compressed.nef"; RemoteName = "Nikon - D850 - 12bit 12bit compressed ((6)) (3:2).NEF" },
+    @{ Id = 1837; Name = "d850-12bit-lossless.nef"; RemoteName = "Nikon - D850 - 12bit 12bit compressed (Lossless) (3:2).NEF" },
+    @{ Id = 1839; Name = "d850-12bit-lossy-type2.nef"; RemoteName = "Nikon - D850 - 12bit 12bit compressed (Lossy (type 2)) (3:2).NEF" },
+    @{ Id = 1836; Name = "d850-12bit-medium.nef"; RemoteName = "Nikon - D850 - 12bit 12bit compressed (Lossless) (3:2).NEF" },
+    @{ Id = 1835; Name = "d850-12bit-small.nef"; RemoteName = "Nikon - D850 - 12bit 12bit compressed (Lossless) (3:2).NEF" }
 )
 
 foreach ($sample in $samples) {
     $destination = Join-Path $fixtureDir $sample.Name
     if (-not (Test-Path $destination)) {
-        $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/"
+        $encodedName = [uri]::EscapeDataString($sample.RemoteName)`n        $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/$encodedName"
         Write-Host "Downloading $($sample.Name)"
         Invoke-WebRequest -Uri $url -OutFile $destination
     }
