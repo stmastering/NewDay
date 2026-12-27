@@ -495,7 +495,9 @@ mod tests {
             .collect();
         let layout = GpuBufferLayout::tight(65, 2, GpuPixelFormat::Rgba32Float).unwrap();
         let buffer = gpu.upload(layout, &source_bytes).unwrap();
-        let submission = gpu.dispatch(buffer.id, GpuKernelParameters::Exposure { stops: 1.0 }).unwrap();
+        let submission = gpu
+            .dispatch(buffer.id, GpuKernelParameters::Exposure { stops: 1.0 })
+            .unwrap();
         gpu.synchronize(submission).unwrap();
         let output = gpu.readback(buffer.id).unwrap();
 
