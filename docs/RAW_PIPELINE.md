@@ -39,6 +39,18 @@ The core validates dimensions, bit depth, interleaved sample count, repeating CF
 
 ## Nikon D850 validation matrix
 
+An opt-in fixture validator is provided:
+
+`scripts/validate-d850-fixtures.ps1`
+
+It downloads the eight public D850 NEF samples indexed by raw.pixls.us, records byte sizes and SHA-256 hashes in a local CSV manifest, then runs the ignored integration test with the optional Rawler adapter. The test verifies camera identity, 12/14-bit sample depth, CFA presence, unpacked sample count/range, metadata validation and finite unclipped normalization.
+
+Run it from a PowerShell terminal with Rust 1.89+ and network access. The files are stored under the system temporary directory and are not added to Git. The archive describes these D850 originals as CC0; retain the generated source/hash manifest and re-check each item's archive metadata before redistributing fixtures.
+
+This is a repeatable validation harness, not a claim that the samples have already passed. The fixture corpus remains unvalidated until the script has actually completed successfully.
+
+
+
 A fixture corpus should cover, where legally available:
 
 - 12-bit and 14-bit NEF;
