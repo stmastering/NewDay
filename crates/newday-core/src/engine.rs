@@ -433,6 +433,19 @@ impl LinearRgbImage {
         &mut self.pixels
     }
 
+    /// Convert this image from source-profile encoded RGB into a separate output buffer.
+    ///
+    /// Pixel values must already be in the source ICC profile's device coordinates.
+    /// This is deliberately separate from scene-linear exposure and tone operations.
+    #[cfg(feature = "icc-lcms2")]
+    pub fn transform_icc_into(
+        &self,
+        transform: &crate::icc::RgbFloatTransform,
+        destination: &mut [[f32; 3]],
+    ) -> Result<(), crate::icc::IccError> {
+        transform.transform_into(&self.pixels, destination)
+    }
+
     /// Scene-referred exposure adjustment. No display encoding, tone mapping or clipping.
     pub fn apply_exposure(&mut self, stops: f32) -> Result<(), EngineError> {
         if !stops.is_finite() {
@@ -550,6 +563,25 @@ mod tests {
             plan_tiles(10, 10, 0, 4, Halo::default()),
             Err(EngineError::ZeroTileSize)
         );
+    }
+
+    #[cfg(feature = "icc-lcms2")]
+    #[test]
+    fn image_icc_operation_writes_to_caller_owned_buffer() {
+        let context = crate::icc::tests::profile_context_for_engine_test();
+        let profile = crate::icc::tests::profile_bytes_for_engine_test(&context);
+        let transform = crate::icc::RgbFloatTransform::from_icc(
+            &profile,
+            &profile,
+            crate::icc::RenderingIntent::RelativeColorimetric,
+        )
+        .unwrap();
+        let image = LinearRgbImage::new(2, 1, vec![[0.1, 0.2, 0.3], [1.2, -0.1, 0.5]]).unwrap();
+        let mut output = [[0.0; 3]; 2];
+        image.transform_icc_into(&transform, &mut output).unwrap();
+        for (actual, expected) in output.iter().flatten().zip(image.pixels().iter().flatten()) {
+            assert!((*actual - *expected).abs() < 1e-4);
+        }
     }
 
     #[test]
