@@ -178,6 +178,14 @@ pub mod raw {
         }
     }
 
+    /// One camera color matrix, associated with a DNG calibration illuminant code.
+    /// The flattened coefficients are preserved without assuming a fixed matrix shape.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct RawColorMatrix {
+        pub illuminant: u16,
+        pub values: Vec<f32>,
+    }
+
     #[derive(Debug, Clone, PartialEq)]
     pub struct RawMetadata {
         pub make: String,
@@ -192,6 +200,8 @@ pub mod raw {
         pub camera_white_balance: Option<[f32; 4]>,
         /// Decoder-provided XYZ-to-camera matrix; not yet a complete camera profile.
         pub xyz_to_camera: [[f32; 3]; 4],
+        /// Per-illuminant camera matrices retained for dual-illuminant profiling.
+        pub color_matrices: Vec<RawColorMatrix>,
         pub active_area: Option<RawRect>,
         pub recommended_crop: Option<RawRect>,
         pub masked_areas: Vec<RawRect>,
@@ -308,6 +318,15 @@ pub mod raw {
             {
                 return Err(RawError::InvalidColorMatrix);
             }
+            let mut illuminants = std::collections::BTreeSet::new();
+            for matrix in &m.color_matrices {
+                if matrix.values.is_empty()
+                    || matrix.values.iter().any(|value| !value.is_finite())
+                    || !illuminants.insert(matrix.illuminant)
+                {
+                    return Err(RawError::InvalidColorMatrix);
+                }
+            }
             let valid_area = |a: RawRect| {
                 a.width > 0
                     && a.height > 0
@@ -421,6 +440,7 @@ pub mod raw {
                         [0.0, 0.0, 1.0],
                         [0.0, 0.0, 0.0],
                     ],
+                    color_matrices: vec![],
                     active_area: None,
                     recommended_crop: None,
                     masked_areas: vec![],
