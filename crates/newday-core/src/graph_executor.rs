@@ -78,17 +78,40 @@ impl TileRgba32f {
     /// Extract a rectangular region while preserving absolute image coordinates.
     pub fn crop_to(&self, roi: Roi) -> Result<Self, TileExecutionError> {
         if roi.scale_milli != self.roi.scale_milli {
-            return Err(TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi });
+            return Err(TileExecutionError::InvalidTileRegion {
+                expected: roi,
+                actual: self.roi,
+            });
         }
-        let right = roi.x.checked_add(roi.width).ok_or(TileExecutionError::SizeOverflow)?;
-        let bottom = roi.y.checked_add(roi.height).ok_or(TileExecutionError::SizeOverflow)?;
-        let source_right = self.roi.x.checked_add(self.roi.width).ok_or(TileExecutionError::SizeOverflow)?;
-        let source_bottom = self.roi.y.checked_add(self.roi.height).ok_or(TileExecutionError::SizeOverflow)?;
-        if roi.width == 0 || roi.height == 0
-            || roi.x < self.roi.x || roi.y < self.roi.y
-            || right > source_right || bottom > source_bottom
+        let right = roi
+            .x
+            .checked_add(roi.width)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let bottom = roi
+            .y
+            .checked_add(roi.height)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let source_right = self
+            .roi
+            .x
+            .checked_add(self.roi.width)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let source_bottom = self
+            .roi
+            .y
+            .checked_add(self.roi.height)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        if roi.width == 0
+            || roi.height == 0
+            || roi.x < self.roi.x
+            || roi.y < self.roi.y
+            || right > source_right
+            || bottom > source_bottom
         {
-            return Err(TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi });
+            return Err(TileExecutionError::InvalidTileRegion {
+                expected: roi,
+                actual: self.roi,
+            });
         }
         let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
         for y in roi.y..bottom {
@@ -288,7 +311,11 @@ impl GraphTileExecutor {
         graph: Arc<ProcessingGraph>,
         request: GraphTileRequest,
     ) -> Result<GraphTileResult, TileExecutionError> {
-        self.execute_cancellable(graph, request, crate::scheduler::CancellationToken::default())
+        self.execute_cancellable(
+            graph,
+            request,
+            crate::scheduler::CancellationToken::default(),
+        )
     }
 
     /// Execute a render generation with caller-owned cancellation.
@@ -328,9 +355,15 @@ impl GraphTileExecutor {
 
         for tile in relative_tiles {
             let tile_roi = Roi {
-                x: request.roi.x.checked_add(tile.output.x)
+                x: request
+                    .roi
+                    .x
+                    .checked_add(tile.output.x)
                     .ok_or(TileExecutionError::SizeOverflow)?,
-                y: request.roi.y.checked_add(tile.output.y)
+                y: request
+                    .roi
+                    .y
+                    .checked_add(tile.output.y)
                     .ok_or(TileExecutionError::SizeOverflow)?,
                 width: tile.output.width,
                 height: tile.output.height,
@@ -832,24 +865,33 @@ mod tests {
 
     fn neighborhood_graph() -> Arc<ProcessingGraph> {
         let mut graph = ProcessingGraph::default();
-        graph.insert(Node {
-            id: NodeId(10),
-            inputs: vec![],
-            operation: "gradient-source".into(),
-            parameter_fingerprint: [10; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: RoiHalo::default(),
-        }).unwrap();
-        graph.insert(Node {
-            id: NodeId(11),
-            inputs: vec![NodeId(10)],
-            operation: "mean-3x3".into(),
-            parameter_fingerprint: [11; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: RoiHalo { left: 1, top: 1, right: 1, bottom: 1 },
-        }).unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(10),
+                inputs: vec![],
+                operation: "gradient-source".into(),
+                parameter_fingerprint: [10; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo::default(),
+            })
+            .unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(11),
+                inputs: vec![NodeId(10)],
+                operation: "mean-3x3".into(),
+                parameter_fingerprint: [11; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo {
+                    left: 1,
+                    top: 1,
+                    right: 1,
+                    bottom: 1,
+                },
+            })
+            .unwrap();
         Arc::new(graph)
     }
 
@@ -858,22 +900,37 @@ mod tests {
             output: NodeId(11),
             image_width: 5,
             image_height: 4,
-            roi: Roi { x: 0, y: 0, width: 5, height: 4, scale_milli: 1000 },
+            roi: Roi {
+                x: 0,
+                y: 0,
+                width: 5,
+                height: 4,
+                scale_milli: 1000,
+            },
             tile_width,
             tile_height,
             quality: Quality::Preview,
             priority: TaskPriority::Interactive,
             source_fingerprint: [12; 32],
             color_context_fingerprint: [13; 32],
-            upstream_fingerprints: BTreeMap::from([(NodeId(10), [14; 32]), (NodeId(11), [15; 32])]),
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(10), [14; 32]),
+                (NodeId(11), [15; 32]),
+            ]),
         }
     }
 
-    fn collect_pixels(result: &GraphTileResult, width: u32, height: u32) -> Vec<[f32; 4]> {
+    fn collect_pixels(
+        result: &GraphTileResult,
+        width: u32,
+        height: u32,
+    ) -> Vec<[f32; 4]> {
         let mut pixels = Vec::with_capacity((width * height) as usize);
         for y in 0..height {
             for x in 0..width {
-                let pixel = result.tiles.iter()
+                let pixel = result
+                    .tiles
+                    .iter()
                     .find_map(|tile| tile.pixel_at(x, y))
                     .expect("rendered tiles cover the requested ROI exactly");
                 pixels.push(pixel);
@@ -884,21 +941,30 @@ mod tests {
 
     #[test]
     fn neighborhood_halos_produce_identical_pixels_across_tile_seams() {
-        let operation = Arc::new(Mean3x3 { saw_expanded_input: std::sync::atomic::AtomicBool::new(false) });
-        let operations = BTreeMap::from([("mean-3x3".into(), Arc::clone(&operation) as Arc<dyn TileOperation>)]);
+        let operation = Arc::new(Mean3x3 {
+            saw_expanded_input: std::sync::atomic::AtomicBool::new(false),
+        });
+        let operations = BTreeMap::from([(
+            "mean-3x3".into(),
+            Arc::clone(&operation) as Arc<dyn TileOperation>,
+        )]);
         let tiled = GraphTileExecutor::new(
             Arc::new(CpuScheduler::new(3).unwrap()),
             Arc::new(Mutex::new(TileCache::new(1_000_000))),
             Arc::new(GradientSource),
             operations.clone(),
-        ).execute(neighborhood_graph(), neighborhood_request(2, 2)).unwrap();
+        )
+        .execute(neighborhood_graph(), neighborhood_request(2, 2))
+        .unwrap();
 
         let full = GraphTileExecutor::new(
             Arc::new(CpuScheduler::new(1).unwrap()),
             Arc::new(Mutex::new(TileCache::new(1_000_000))),
             Arc::new(GradientSource),
             operations,
-        ).execute(neighborhood_graph(), neighborhood_request(5, 4)).unwrap();
+        )
+        .execute(neighborhood_graph(), neighborhood_request(5, 4))
+        .unwrap();
 
         assert_eq!(collect_pixels(&tiled, 5, 4), collect_pixels(&full, 5, 4));
         assert!(operation.saw_expanded_input.load(Ordering::Relaxed));
@@ -910,7 +976,9 @@ mod tests {
 
     #[test]
     fn cancelled_generation_is_not_reported_as_a_successful_render() {
-        let source = Arc::new(ConstantSource { calls: AtomicUsize::new(0) });
+        let source = Arc::new(ConstantSource {
+            calls: AtomicUsize::new(0),
+        });
         let executor = executor(source);
         let token = CancellationToken::default();
         token.cancel();
@@ -923,17 +991,44 @@ mod tests {
     #[test]
     fn crop_to_rejects_out_of_bounds_and_incompatible_scale() {
         let tile = TileRgba32f::new(
-            Roi { x: 5, y: 7, width: 3, height: 2, scale_milli: 1000 },
+            Roi {
+                x: 5,
+                y: 7,
+                width: 3,
+                height: 2,
+                scale_milli: 1000,
+            },
             vec![[1.0, 2.0, 3.0, 1.0]; 6],
-        ).unwrap();
-        let cropped = tile.crop_to(Roi { x: 6, y: 7, width: 2, height: 2, scale_milli: 1000 }).unwrap();
+        )
+        .unwrap();
+        let cropped = tile
+            .crop_to(Roi {
+                x: 6,
+                y: 7,
+                width: 2,
+                height: 2,
+                scale_milli: 1000,
+            })
+            .unwrap();
         assert_eq!(cropped.width(), 2);
         assert!(matches!(
-            tile.crop_to(Roi { x: 4, y: 7, width: 2, height: 1, scale_milli: 1000 }),
+            tile.crop_to(Roi {
+                x: 4,
+                y: 7,
+                width: 2,
+                height: 1,
+                scale_milli: 1000
+            }),
             Err(TileExecutionError::InvalidTileRegion { .. })
         ));
         assert!(matches!(
-            tile.crop_to(Roi { x: 5, y: 7, width: 1, height: 1, scale_milli: 500 }),
+            tile.crop_to(Roi {
+                x: 5,
+                y: 7,
+                width: 1,
+                height: 1,
+                scale_milli: 500
+            }),
             Err(TileExecutionError::InvalidTileRegion { .. })
         ));
     }
