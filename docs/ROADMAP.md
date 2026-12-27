@@ -11,15 +11,15 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Add Windows CI workflow for format, test and clippy checks.
 - [x] Add optional rawler 0.8.0 integer-sample decoder adapter (LGPL-2.1).
 - [x] Add an opt-in script and integration test to download, checksum and validate the public Nikon D850 NEF corpus.
-- [x] Add a scheduled and manually triggerable Windows workflow for real D850 fixture validation; execution remains pending.
-- [ ] Execute the D850 fixture validator and record actual decoder results.
+- [x] Add a scheduled and manually triggerable Windows workflow for real D850 fixture validation.
+- [x] Execute the D850 fixture validator against all eight public D850 NEF samples; record decoder results in CI logs.
 - [x] Configure Windows CI to run formatting, all-feature tests and Clippy.
 
 ## Image engine
 
 - [ ] Implement raster IO and metadata/orientation handling.
 - [x] Preserve integer RAW samples and supported metadata through the rawler adapter.
-- [ ] Validate adapter metadata and sample buffers against real D850 NEF variants.
+- [x] Validate adapter metadata and sample buffers against real D850 NEF variants (eight fixtures; Rawler reports a 16-bit output container for all tested modes).
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
 - [ ] Preserve Rawler dual-illuminant matrices and relevant DNG profile tags.
 - [ ] Support float DNG buffers and richer CFA sensor color labels.
