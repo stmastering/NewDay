@@ -66,7 +66,7 @@ impl RawlerDecoder {
             for x in 0..usize::from(width) {
                 cells.push(match config.cfa.cfa_color_at(y, x) {
                     rawler::cfa::CFAColor::RED => CfaColor::Red,
-                    rawler::cfa::CFAColor::GREEN => CfaColor::Green,
+                    rawler::cfa::CFAColor::GREEN | rawler::cfa::CFAColor::FUJI_GREEN => CfaColor::Green,
                     rawler::cfa::CFAColor::BLUE => CfaColor::Blue,
                     _ => CfaColor::Extra,
                 });
