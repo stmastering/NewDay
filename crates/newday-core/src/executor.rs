@@ -237,7 +237,10 @@ fn validate_rgba_pixels(pixels: &[[f32; 4]], multiplier: f32) -> Result<(), Exec
     for (index, pixel) in pixels.iter().enumerate() {
         for (channel, value) in pixel.iter().enumerate() {
             if !value.is_finite() || (channel < 3 && !(value * multiplier).is_finite()) {
-                return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
+                return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
+                    index,
+                    channel,
+                }));
             }
         }
     }
@@ -277,11 +280,11 @@ impl Drop for GpuBufferGuard<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gpu::{GpuBufferDescriptor, GpuBufferId, GpuCapabilities, GpuReadback};
     use std::{
         collections::BTreeMap,
         sync::{Arc, Mutex},
     };
-    use crate::gpu::{GpuBufferDescriptor, GpuBufferId, GpuCapabilities, GpuReadback};
 
     struct MockGpu {
         buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
@@ -352,7 +355,10 @@ mod tests {
             let mut next = self.next_id.lock().unwrap();
             let id = GpuBufferId(*next + 1);
             *next += 1;
-            self.buffers.lock().unwrap().insert(id, (layout, bytes.to_vec()));
+            self.buffers
+                .lock()
+                .unwrap()
+                .insert(id, (layout, bytes.to_vec()));
             Ok(GpuBufferDescriptor {
                 id,
                 adapter: self.adapter_id(),
@@ -389,9 +395,8 @@ mod tests {
             for chunk in bytes.chunks_exact_mut(16) {
                 for channel in 0..3 {
                     let offset = channel * 4;
-                    let value = f32::from_le_bytes(
-                        chunk[offset..offset + 4].try_into().unwrap(),
-                    ) * multiplier;
+                    let value = f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap())
+                        * multiplier;
                     chunk[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
                 }
             }
