@@ -211,10 +211,19 @@ pub struct RasterImage {
 }
 
 impl RasterImage {
-    /// Decode from a filesystem path. The file's stored orientation is not applied.
+    /// Decode from a filesystem path using the default resource limits.
+    /// The file's stored orientation is not applied.
     pub fn decode_path(path: impl AsRef<Path>) -> Result<Self, RasterError> {
+        Self::decode_path_with_limits(path, RasterDecodeLimits::default())
+    }
+
+    /// Decode from a filesystem path with caller-selected resource limits.
+    pub fn decode_path_with_limits(
+        path: impl AsRef<Path>,
+        limits: RasterDecodeLimits,
+    ) -> Result<Self, RasterError> {
         let reader = ImageReader::open(path).map_err(RasterError::Io)?;
-        Self::decode_reader(reader, RasterDecodeLimits::default())
+        Self::decode_reader(reader, limits)
     }
 
     /// Decode from an in-memory encoded image using content-based format detection.
@@ -453,6 +462,31 @@ mod tests {
             raster.pixels,
             RasterPixels::Rgb8(vec![255, 0, 0, 0, 255, 17])
         );
+    }
+
+    #[test]
+    fn decodes_the_other_enabled_raster_formats() {
+        let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(
+            3,
+            2,
+            vec![32, 64, 96, 128, 160, 192, 224, 240, 16, 48, 80, 112, 144, 176, 208, 240, 8, 24
+                , 40],
+        )
+        .unwrap();
+        for format in [ImageFormat::Jpeg, ImageFormat::Tiff, ImageFormat::WebP] {
+            let mut cursor = Cursor::new(Vec::new());
+            DynamicImage::ImageRgb8(source.clone())
+                .write_to(&mut cursor, format)
+                .unwrap();
+            let raster = RasterImage::decode_bytes(
+                &cursor.into_inner(),
+                RasterDecodeLimits::default(),
+            )
+            .unwrap();
+            assert_eq!(raster.format, map_format(format).unwrap());
+            assert_eq!((raster.width, raster.height), (3, 2));
+            assert_eq!(raster.pixel_format, RasterPixelFormat::Rgb8);
+        }
     }
 
     #[test]
