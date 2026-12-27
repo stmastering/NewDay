@@ -96,7 +96,7 @@ impl RgbFloatTransform {
             return Err(IccError::DestinationProfileIsNotRgb(destination_space));
         }
 
-        let transform = Transform::new_context(
+        let transform: RgbTransform = Transform::new_context(
             &context,
             &source,
             PixelFormat::RGB_FLT,
@@ -170,7 +170,7 @@ mod tests {
         transform.apply(&mut pixels).unwrap();
 
         for (actual, expected) in pixels.iter().flatten().zip(original.iter().flatten()) {
-            assert!((actual - expected).abs() < 1e-4, "{actual} != {expected}");
+            assert!((*actual - *expected).abs() < 1e-4, "{actual} != {expected}");
         }
     }
 
