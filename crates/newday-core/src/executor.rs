@@ -339,7 +339,7 @@ mod tests {
         fn capabilities(&self) -> GpuCapabilities {
             GpuCapabilities {
                 max_buffer_size: 4096,
-                max_storage_buffer_binding_size: self.max_storage.max(16),
+                max_storage_buffer_binding_size: self.max_storage.max(1),
                 max_workgroups_per_dimension: self.max_workgroups,
                 supports_f32_storage: self.supports_f32_storage,
             }
@@ -441,7 +441,7 @@ mod tests {
     fn auto_falls_back_when_gpu_lacks_f32_storage_or_capacity() {
         for (gpu, expected_device) in [
             (MockGpu::new(false, 1024, 65_535), "f32 storage"),
-            (MockGpu::new(true, 16, 65_535), "storage capacity"),
+            (MockGpu::new(true, 15, 65_535), "storage capacity"),
         ] {
             let executor = ImageExecutor::with_gpu(gpu);
             let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
