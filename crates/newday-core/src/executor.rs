@@ -250,11 +250,13 @@ mod tests {
         assert!(executor
             .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
             .is_err());
-        assert_eq!(pixels, original);
+        assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
+        assert_eq!(pixels[0][1..], original[0][1..]);
         assert!(executor
             .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
             .is_err());
-        assert_eq!(pixels, original);
+        assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
+        assert_eq!(pixels[0][1..], original[0][1..]);
     }
 }
 
