@@ -148,6 +148,8 @@ pub mod raw {
         pub black_levels: LevelMap,
         pub white_levels: LevelMap,
         pub camera_white_balance: Option<[f32; 4]>,
+        /// Decoder-provided XYZ-to-camera matrix; not yet a complete camera profile.
+        pub xyz_to_camera: [[f32; 3]; 4],
         pub active_area: Option<RawRect>,
         pub recommended_crop: Option<RawRect>,
         pub masked_areas: Vec<RawRect>,
@@ -164,6 +166,7 @@ pub mod raw {
         InvalidCfa,
         InvalidArea,
         InvalidWhiteBalance,
+        InvalidColorMatrix,
         InvalidBufferLength { expected: usize, actual: usize },
         Decoder(String),
         UnsupportedSampleFormat,
@@ -226,6 +229,9 @@ pub mod raw {
                 if wb.iter().any(|v| !v.is_finite() || *v <= 0.0) {
                     return Err(RawError::InvalidWhiteBalance);
                 }
+            }
+            if m.xyz_to_camera.iter().flatten().any(|value| !value.is_finite()) {
+                return Err(RawError::InvalidColorMatrix);
             }
             let valid_area = |a: RawRect| a.width > 0 && a.height > 0
                 && u64::from(a.x) + u64::from(a.width) <= u64::from(m.width)
@@ -297,7 +303,7 @@ pub mod raw {
                         values: vec![256.0, 256.0, 256.0, 256.0] },
                     white_levels: LevelMap { width: 2, height: 2, components: 1,
                         values: vec![16383.0, 16383.0, 16383.0, 16383.0] },
-                    camera_white_balance: None, active_area: None, recommended_crop: None,
+                    camera_white_balance: None, xyz_to_camera: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]], active_area: None, recommended_crop: None,
                     masked_areas: vec![], orientation: Orientation::Normal,
                 },
                 samples: vec![256, 1024, 4096, 16000],
