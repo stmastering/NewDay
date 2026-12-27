@@ -36,8 +36,11 @@ decision to the document/UI.
 budget. The decoder's reported decoded byte count is checked before materializing pixels,
 and image-rs receives allocation/dimension limits. The underlying image-rs allocation
 limit is best-effort for codecs that cannot account for every intermediate allocation;
-it is not a hard process-wide memory sandbox. Applications should additionally enforce
-document-level memory budgets and schedule large decodes off the UI thread.
+it is not a hard process-wide memory sandbox. The image-rs 0.25.10 release notes also
+warn that some decoders may panic on malicious input. Applications should treat files
+from untrusted sources as hostile: decode away from the UI thread, enforce document-level
+memory budgets, and use process isolation when a hard failure boundary is required.
+NewDay does not yet provide a separate decoder process or a process-wide memory sandbox.
 
 ## Current limits
 
