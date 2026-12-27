@@ -38,8 +38,9 @@ impl WgpuBackend {
 
     pub async fn request_async(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-        let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::HighPerformance,
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
                 force_fallback_adapter,
                 compatible_surface: None,
             })
@@ -47,14 +48,14 @@ impl WgpuBackend {
             .map_err(|_| GpuError::AdapterUnavailable)?;
 
         let limits = adapter.limits();
-        // Request the adapter's actual limits so capability reporting matches the device.
-        let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("NewDay GPU device"),
-            required_features: wgpu::Features::empty(),
-            required_limits: limits.clone(),
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            trace: wgpu::Trace::Off,
-        })
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("NewDay GPU device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: limits.clone(),
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                trace: wgpu::Trace::Off,
+            })
             .await
             .map_err(|error| GpuError::DeviceRequestFailed(error.to_string()))?;
 
@@ -118,9 +119,9 @@ impl WgpuBackend {
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("NewDay exposure parameters"),
                 contents: bytemuck::bytes_of(&ExposureParams {
-                multiplier,
-                pixel_count,
-            }),
+                    multiplier,
+                    pixel_count,
+                }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
         let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -135,39 +136,39 @@ impl WgpuBackend {
                     wgpu::BindGroupLayoutEntry {
                         binding: 0,
                         visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: NonZeroU64::new(layout.byte_len()?),
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: false },
+                            has_dynamic_offset: false,
+                            min_binding_size: NonZeroU64::new(layout.byte_len()?),
                         },
                         count: None,
                     },
                     wgpu::BindGroupLayoutEntry {
                         binding: 1,
                         visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: NonZeroU64::new(8),
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: NonZeroU64::new(8),
                         },
                         count: None,
                     },
                 ],
             });
-        let pipeline_layout = self
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("NewDay exposure pipeline layout"),
-                bind_group_layouts: &[Some(&bind_group_layout)],
-                push_constant_ranges: &[],
-            });
+        let pipeline_layout =
+            self.device
+                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("NewDay exposure pipeline layout"),
+                    bind_group_layouts: &[Some(&bind_group_layout)],
+                    push_constant_ranges: &[],
+                });
         let pipeline = self
             .device
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("NewDay exposure pipeline"),
                 layout: Some(&pipeline_layout),
                 module: &shader,
-            entry_point: Some("main"),
+                entry_point: Some("main"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 cache: None,
             });
@@ -186,9 +187,8 @@ impl WgpuBackend {
             ],
         });
 
-        const ROWS_PER_WORKGROUP: u32 = 1;
         let workgroups_x = layout.width.div_ceil(64);
-        let workgroups_y = layout.height.div_ceil(ROWS_PER_WORKGROUP);
+        let workgroups_y = layout.height;
         if workgroups_x > self.capabilities.max_workgroups_per_dimension
             || workgroups_y > self.capabilities.max_workgroups_per_dimension
         {
@@ -197,14 +197,15 @@ impl WgpuBackend {
             ));
         }
 
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("NewDay exposure encoder"),
-            });
+        let mut encoder =
+            self.device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("NewDay exposure encoder"),
+                });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("NewDay exposure pass"), timestamp_writes: None,
+                label: Some("NewDay exposure pass"),
+                timestamp_writes: None,
             });
             pass.set_pipeline(&pipeline);
             pass.set_bind_group(0, &bind_group, &[]);
@@ -234,7 +235,7 @@ struct Params { multiplier: f32, pixel_count: u32 };
 
 @compute @workgroup_size(64, 1, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let index = gid.x + gid.y * 64u * 1u;
+    let index = gid.x + gid.y * 64u;
     if (index < params.pixel_count) {
         let pixel = pixels.values[index];
         pixels.values[index] = vec4<f32>(pixel.rgb * params.multiplier, pixel.a);
