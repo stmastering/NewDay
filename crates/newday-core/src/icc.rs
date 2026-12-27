@@ -218,12 +218,8 @@ mod tests {
     #[test]
     fn transform_into_writes_out_of_place_and_rejects_bad_lengths() {
         let profile = srgb_profile_bytes();
-        let transform = RgbFloatTransform::from_icc(
-            &profile,
-            &profile,
-            RenderingIntent::Perceptual,
-        )
-        .unwrap();
+        let transform =
+            RgbFloatTransform::from_icc(&profile, &profile, RenderingIntent::Perceptual).unwrap();
         let source = [[0.1, 0.3, 0.8], [1.2, 0.0, -0.1]];
         let mut destination = [[9.0; 3]; 2];
 
