@@ -424,7 +424,7 @@ impl RasterImage {
 
         match &self.pixels {
             RasterPixels::Rgb8(values) => {
-                for pixel in values.chunks_exact(3) {
+                for pixel in values.as_chunks::<3>().0 {
                     rgb.push([
                         f32::from(pixel[0]) / 255.0,
                         f32::from(pixel[1]) / 255.0,
@@ -434,7 +434,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgba8(values) => {
-                for pixel in values.chunks_exact(4) {
+                for pixel in values.as_chunks::<4>().0 {
                     rgb.push([
                         f32::from(pixel[0]) / 255.0,
                         f32::from(pixel[1]) / 255.0,
@@ -444,7 +444,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgb16(values) => {
-                for pixel in values.chunks_exact(3) {
+                for pixel in values.as_chunks::<3>().0 {
                     rgb.push([
                         f32::from(pixel[0]) / 65_535.0,
                         f32::from(pixel[1]) / 65_535.0,
@@ -454,7 +454,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgba16(values) => {
-                for pixel in values.chunks_exact(4) {
+                for pixel in values.as_chunks::<4>().0 {
                     rgb.push([
                         f32::from(pixel[0]) / 65_535.0,
                         f32::from(pixel[1]) / 65_535.0,
@@ -464,13 +464,13 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgb32F(values) => {
-                for pixel in values.chunks_exact(3) {
+                for pixel in values.as_chunks::<3>().0 {
                     rgb.push([pixel[0], pixel[1], pixel[2]]);
                     alpha.push(1.0);
                 }
             }
             RasterPixels::Rgba32F(values) => {
-                for pixel in values.chunks_exact(4) {
+                for pixel in values.as_chunks::<4>().0 {
                     rgb.push([pixel[0], pixel[1], pixel[2]]);
                     alpha.push(pixel[3]);
                 }
