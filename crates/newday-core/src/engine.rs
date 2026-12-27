@@ -1,7 +1,222 @@
 //! Reference CPU image primitives. These contracts are deliberately independent
 //! of the eventual UI, RAW decoder and GPU backend.
 
-use std::fmt;
+use std::fmt;\n
+/// Bounded byte cache for rendered tiles. The cache owns immutable shared payloads;
+/// callers can keep an Arc alive after eviction without pinning the cache entry.
+pub mod cache {
+    use crate::graph::CacheKey;
+    use std::collections::{BTreeMap, VecDeque};
+    use std::sync::Arc;
+
+    #[derive(Debug, Clone)]
+    struct Entry {
+        bytes: Arc<[u8]>,
+        stamp: u64,
+    }
+
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct CacheStats {
+        pub capacity_bytes: usize,
+        pub resident_bytes: usize,
+        pub entries: usize,
+        pub hits: u64,
+        pub misses: u64,
+        pub evictions: u64,
+    }
+
+    /// Deterministic LRU cache with a strict resident-byte budget.
+    ///
+    /// Eviction removes cache ownership only; outstanding Arc handles remain valid.
+    /// Oversized entries are returned to the caller but are not retained.
+    #[derive(Debug)]
+    pub struct TileCache {
+        capacity_bytes: usize,
+        resident_bytes: usize,
+        clock: u64,
+        entries: BTreeMap<CacheKey, Entry>,
+        lru: VecDeque<(CacheKey, u64)>,
+        hits: u64,
+        misses: u64,
+        evictions: u64,
+    }
+
+    impl TileCache {
+        pub fn new(capacity_bytes: usize) -> Self {
+            Self {
+                capacity_bytes,
+                resident_bytes: 0,
+                clock: 0,
+                entries: BTreeMap::new(),
+                lru: VecDeque::new(),
+                hits: 0,
+                misses: 0,
+                evictions: 0,
+            }
+        }
+
+        fn next_stamp(&mut self) -> u64 {
+            self.clock = self.clock.saturating_add(1);
+            self.clock
+        }
+
+        pub fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>> {
+            let stamp = self.next_stamp();
+            match self.entries.get_mut(key) {
+                Some(entry) => {
+                    entry.stamp = stamp;
+                    let bytes = Arc::clone(&entry.bytes);
+                    self.lru.push_back((key.clone(), stamp));
+                    self.hits = self.hits.saturating_add(1);
+                    Some(bytes)
+                }
+                None => {
+                    self.misses = self.misses.saturating_add(1);
+                    None
+                }
+            }
+        }
+
+        pub fn insert(&mut self, key: CacheKey, bytes: Arc<[u8]>) {
+            if let Some(previous) = self.entries.remove(&key) {
+                self.resident_bytes = self.resident_bytes.saturating_sub(previous.bytes.len());
+            }
+            if bytes.len() > self.capacity_bytes || self.capacity_bytes == 0 {
+                return;
+            }
+
+            let stamp = self.next_stamp();
+            self.resident_bytes = self.resident_bytes.saturating_add(bytes.len());
+            self.entries.insert(
+                key.clone(),
+                Entry {
+                    bytes,
+                    stamp,
+                },
+            );
+            self.lru.push_back((key, stamp));
+            self.evict_to_budget();
+        }
+
+        fn evict_to_budget(&mut self) {
+            while self.resident_bytes > self.capacity_bytes {
+                let Some((key, stamp)) = self.lru.pop_front() else {
+                    break;
+                };
+                let is_current = self
+                    .entries
+                    .get(&key)
+                    .is_some_and(|entry| entry.stamp == stamp);
+                if is_current {
+                    if let Some(entry) = self.entries.remove(&key) {
+                        self.resident_bytes =
+                            self.resident_bytes.saturating_sub(entry.bytes.len());
+                        self.evictions = self.evictions.saturating_add(1);
+                    }
+                }
+            }
+        }
+
+        pub fn remove(&mut self, key: &CacheKey) -> bool {
+            if let Some(entry) = self.entries.remove(key) {
+                self.resident_bytes = self.resident_bytes.saturating_sub(entry.bytes.len());
+                true
+            } else {
+                false
+            }
+        }
+
+        pub fn clear(&mut self) {
+            self.entries.clear();
+            self.lru.clear();
+            self.resident_bytes = 0;
+        }
+
+        pub fn stats(&self) -> CacheStats {
+            CacheStats {
+                capacity_bytes: self.capacity_bytes,
+                resident_bytes: self.resident_bytes,
+                entries: self.entries.len(),
+                hits: self.hits,
+                misses: self.misses,
+                evictions: self.evictions,
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::graph::{NodeId, Quality, Roi};
+
+        fn key(id: u64) -> CacheKey {
+            CacheKey {
+                source_fingerprint: [1; 32],
+                node: NodeId(id),
+                upstream_fingerprint: [2; 32],
+                parameter_fingerprint: [3; 32],
+                algorithm_version: 1,
+                roi: Roi {
+                    x: 0,
+                    y: 0,
+                    width: 16,
+                    height: 16,
+                    scale_milli: 1000,
+                },
+                quality: Quality::Preview,
+                color_context_fingerprint: [4; 32],
+            }
+        }
+
+        #[test]
+        fn enforces_budget_with_least_recently_used_eviction() {
+            let mut cache = TileCache::new(6);
+            cache.insert(key(1), Arc::from([1_u8, 1, 1]));
+            cache.insert(key(2), Arc::from([2_u8, 2, 2]));
+            assert_eq!(cache.get(&key(1)).as_deref(), Some(&[1, 1, 1][..]));
+            cache.insert(key(3), Arc::from([3_u8, 3, 3]));
+            assert!(cache.get(&key(2)).is_none());
+            assert!(cache.get(&key(1)).is_some());
+            assert!(cache.get(&key(3)).is_some());
+            let stats = cache.stats();
+            assert_eq!(stats.resident_bytes, 6);
+            assert_eq!(stats.entries, 2);
+            assert_eq!(stats.evictions, 1);
+        }
+
+        #[test]
+        fn replacing_entry_updates_accounting_and_oversized_data_is_not_cached() {
+            let mut cache = TileCache::new(4);
+            cache.insert(key(1), Arc::from([1_u8, 2, 3]));
+            cache.insert(key(1), Arc::from([4_u8, 5]));
+            assert_eq!(cache.stats().resident_bytes, 2);
+            cache.insert(key(2), Arc::from([0_u8; 5]));
+            assert!(cache.get(&key(2)).is_none());
+            assert_eq!(cache.stats().resident_bytes, 2);
+        }
+
+        #[test]
+        fn outstanding_handles_survive_eviction_and_clear() {
+            let mut cache = TileCache::new(2);
+            cache.insert(key(1), Arc::from([7_u8, 8]));
+            let handle = cache.get(&key(1)).unwrap();
+            cache.insert(key(2), Arc::from([9_u8, 10]));
+            cache.clear();
+            assert_eq!(&*handle, &[7, 8]);
+            assert_eq!(cache.stats().resident_bytes, 0);
+            assert_eq!(cache.stats().entries, 0);
+        }
+
+        #[test]
+        fn zero_capacity_never_retains_entries() {
+            let mut cache = TileCache::new(0);
+            cache.insert(key(1), Arc::from([1_u8]));
+            assert_eq!(cache.stats().entries, 0);
+            assert_eq!(cache.stats().resident_bytes, 0);
+        }
+    }
+}
+
 
 /// Half-open image rectangle: [x, x + width) × [y, y + height).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
