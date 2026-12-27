@@ -130,12 +130,10 @@ impl ImageExecutor {
     ) -> Result<ExecutionReport, ExecutionError> {
         let parameters = GpuKernelParameters::Exposure { stops };
         parameters.validate()?;
+        let multiplier = 2.0_f32.powf(stops);
         for (index, pixel) in pixels.iter().enumerate() {
             for (channel, value) in pixel.iter().enumerate() {
-                if !value.is_finite() {
-                    return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
-                }
-                if !(value * 2.0_f32.powf(stops)).is_finite() && channel < 3 {
+                if !value.is_finite() || (channel < 3 && !(value * multiplier).is_finite()) {
                     return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
                 }
             }
@@ -179,7 +177,13 @@ impl ImageExecutor {
             Ok((submission, output))
         })();
         let release_result = gpu.release(descriptor.id);
-        let (submission, output) = execution?;
+        let (submission, output) = match execution {
+            Ok(value) => value,
+            Err(error) => {
+                let _ = release_result;
+                return Err(error);
+            }
+        };
         release_result?;
 
         pixels.copy_from_slice(&output);
