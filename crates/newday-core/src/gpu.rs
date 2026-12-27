@@ -164,6 +164,40 @@ pub struct GpuSubmission {
     pub sequence: u64,
 }
 
+/// Backend-neutral compute operation identifiers. Concrete shaders are selected
+/// by the backend, while the graph deals only in stable operation IDs and scalar
+/// parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GpuKernel {
+    ExposureRgba32Float,
+}
+
+/// Parameters supported by the initial kernel set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GpuKernelParameters {
+    Exposure { stops: f32 },
+}
+
+impl GpuKernelParameters {
+    pub fn kernel(self) -> GpuKernel {
+        match self {
+            Self::Exposure { .. } => GpuKernel::ExposureRgba32Float,
+        }
+    }
+
+    pub fn validate(self) -> Result<(), GpuError> {
+        match self {
+            Self::Exposure { stops } if !stops.is_finite() => {
+                Err(GpuError::Backend("exposure stops must be finite".into()))
+            }
+            Self::Exposure { stops } if !((2.0_f32).powf(stops)).is_finite() => {
+                Err(GpuError::Backend("exposure multiplier overflow".into()))
+            }
+            Self::Exposure { .. } => Ok(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuError {
     InvalidCapabilities,
@@ -207,6 +241,13 @@ pub trait GpuBackend: Send + Sync {
         bytes: &[u8],
     ) -> Result<GpuBufferDescriptor, GpuError>;
     fn readback(&self, buffer: GpuBufferId) -> Result<GpuReadback, GpuError>;
+    /// Dispatch a backend-supported kernel against an existing device buffer.
+    /// The buffer is modified in place; no host transfer is implied.
+    fn dispatch(
+        &self,
+        buffer: GpuBufferId,
+        parameters: GpuKernelParameters,
+    ) -> Result<GpuSubmission, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;
 }
 
