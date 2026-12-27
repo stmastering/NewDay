@@ -9,6 +9,12 @@ on:
 permissions:
   contents: write
 
+# Serialize auto-format commits per branch. A queued run is refreshed to the latest
+# branch head before formatting, preventing stale event SHAs from racing each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: windows-latest
@@ -17,6 +23,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Refresh branch head
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
       - name: Format Rust sources
         if: github.event_name == 'push'
         run: cargo fmt --all
