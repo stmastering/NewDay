@@ -40,12 +40,12 @@ pub struct CancellationToken(Arc<CancellationState>);
 
 impl CancellationToken {
     pub fn is_cancelled(&self) -> bool {
-        self.0.0.load(AtomicOrdering::Acquire)
+        self.0 .0.load(AtomicOrdering::Acquire)
     }
 
     /// Returns true only for the call that first requests cancellation.
     pub fn cancel(&self) -> bool {
-        !self.0.0.swap(true, AtomicOrdering::AcqRel)
+        !self.0 .0.swap(true, AtomicOrdering::AcqRel)
     }
 }
 
@@ -90,7 +90,9 @@ struct SharedQueue {
 
 impl SharedQueue {
     fn lock(&self) -> MutexGuard<'_, QueueState> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -266,7 +268,10 @@ mod tests {
 
     #[test]
     fn rejects_zero_workers() {
-        assert_eq!(CpuScheduler::new(0).err(), Some(SchedulerError::ZeroWorkers));
+        assert_eq!(
+            CpuScheduler::new(0).err(),
+            Some(SchedulerError::ZeroWorkers)
+        );
     }
 
     #[test]
