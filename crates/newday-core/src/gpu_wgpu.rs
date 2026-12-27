@@ -3,7 +3,11 @@
 //! The backend owns native storage buffers and exposes explicit transfer operations.
 //! It stays opt-in so systems without a suitable adapter retain the CPU path.
 
-use std::{collections::BTreeMap, num::NonZeroU64, sync::{Arc, Mutex}};
+use std::{
+    collections::BTreeMap,
+    num::NonZeroU64,
+    sync::{Arc, Mutex},
+};
 
 use wgpu::util::DeviceExt;
 
@@ -35,10 +39,12 @@ impl WgpuBackend {
     pub async fn request_async(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
         let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
+                    power_preference: wgpu::PowerPreference::HighPerformance,
                 force_fallback_adapter,
-            compatible_surface: None,
-        }).await.map_err(|_| GpuError::AdapterUnavailable)?;
+                compatible_surface: None,
+            })
+            .await
+            .map_err(|_| GpuError::AdapterUnavailable)?;
 
         let limits = adapter.limits();
         // Request the adapter's actual limits so capability reporting matches the device.
@@ -49,8 +55,8 @@ impl WgpuBackend {
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
         })
-        .await
-        .map_err(|error| GpuError::DeviceRequestFailed(error.to_string()))?;
+            .await
+            .map_err(|error| GpuError::DeviceRequestFailed(error.to_string()))?;
 
         let info = adapter.get_info();
         let capabilities = GpuCapabilities {
@@ -62,7 +68,10 @@ impl WgpuBackend {
         capabilities.validate()?;
 
         Ok(Arc::new(Self {
-            adapter_id: stable_adapter_id(&info), device, queue, capabilities,
+            adapter_id: stable_adapter_id(&info),
+            device,
+            queue,
+            capabilities,
             buffers: Mutex::new(BTreeMap::new()),
             next_buffer_id: Mutex::new(1),
             next_submission: Mutex::new(1),
@@ -71,7 +80,11 @@ impl WgpuBackend {
 
     /// Multiply RGB channels by 2^stops in-place. Alpha is preserved.
     /// The kernel accepts tightly packed RGBA32F rows only.
-    pub fn apply_exposure(&self, buffer_id: GpuBufferId, stops: f32) -> Result<GpuSubmission, GpuError> {
+    pub fn apply_exposure(
+        &self,
+        buffer_id: GpuBufferId,
+        stops: f32,
+    ) -> Result<GpuSubmission, GpuError> {
         if !stops.is_finite() {
             return Err(GpuError::Backend("exposure stops must be finite".into()));
         }
@@ -82,13 +95,16 @@ impl WgpuBackend {
 
         let (buffer, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
-            let entry = buffers.get(&buffer_id)
+            let entry = buffers
+                .get(&buffer_id)
                 .ok_or_else(|| GpuError::Backend("unknown GPU buffer".into()))?;
             if entry.layout.format != GpuPixelFormat::Rgba32Float
                 || u64::from(entry.layout.width).checked_mul(16)
                     != Some(entry.layout.bytes_per_row)
             {
-                return Err(GpuError::Backend("exposure requires tightly packed Rgba32Float rows".into()));
+                return Err(GpuError::Backend(
+                    "exposure requires tightly packed Rgba32Float rows".into(),
+                ));
             }
             (entry.buffer.clone(), entry.layout)
         };
@@ -100,9 +116,12 @@ impl WgpuBackend {
         let params = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("NewDay exposure parameters"),
-            contents: bytemuck::bytes_of(&ExposureParams { multiplier, pixel_count }),
-            usage: wgpu::BufferUsages::UNIFORM,
+                label: Some("NewDay exposure parameters"),
+                contents: bytemuck::bytes_of(&ExposureParams {
+                multiplier,
+                pixel_count,
+            }),
+                usage: wgpu::BufferUsages::UNIFORM,
             });
         let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("NewDay exposure shader"),
@@ -111,41 +130,46 @@ impl WgpuBackend {
         let bind_group_layout = self
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("NewDay exposure bindings"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0, visibility: wgpu::ShaderStages::COMPUTE,
+                label: Some("NewDay exposure bindings"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Storage { read_only: false },
                         has_dynamic_offset: false,
                         min_binding_size: NonZeroU64::new(layout.byte_len()?),
-                    }, count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1, visibility: wgpu::ShaderStages::COMPUTE,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: NonZeroU64::new(8),
-                    }, count: None,
-                },
-            ],
+                        },
+                        count: None,
+                    },
+                ],
             });
         let pipeline_layout = self
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("NewDay exposure pipeline layout"),
-            bind_group_layouts: &[Some(&bind_group_layout)],
-            push_constant_ranges: &[],
+                label: Some("NewDay exposure pipeline layout"),
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                push_constant_ranges: &[],
             });
         let pipeline = self
             .device
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("NewDay exposure pipeline"),
-            layout: Some(&pipeline_layout), module: &shader,
+                label: Some("NewDay exposure pipeline"),
+                layout: Some(&pipeline_layout),
+                module: &shader,
             entry_point: Some("main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            cache: None,
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                cache: None,
             });
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("NewDay exposure bind group"),
@@ -168,7 +192,9 @@ impl WgpuBackend {
         if workgroups_x > self.capabilities.max_workgroups_per_dimension
             || workgroups_y > self.capabilities.max_workgroups_per_dimension
         {
-            return Err(GpuError::Backend("exposure dispatch exceeds adapter workgroup limits".into()));
+            return Err(GpuError::Backend(
+                "exposure dispatch exceeds adapter workgroup limits".into(),
+            ));
         }
 
         let mut encoder = self
@@ -235,23 +261,36 @@ fn lock_error(_: std::sync::PoisonError<impl Sized>) -> GpuError {
 }
 
 impl GpuBackend for WgpuBackend {
-    fn adapter_id(&self) -> AdapterId { self.adapter_id }
-    fn capabilities(&self) -> GpuCapabilities { self.capabilities }
+    fn adapter_id(&self) -> AdapterId {
+        self.adapter_id
+    }
+    fn capabilities(&self) -> GpuCapabilities {
+        self.capabilities
+    }
 
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
         let allocation_bytes = layout.byte_len()?;
         self.capabilities.validate_storage_bytes(allocation_bytes)?;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("NewDay tile"), size: allocation_bytes,
+            label: Some("NewDay tile"),
+            size: allocation_bytes,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let mut next = self.next_buffer_id.lock().map_err(lock_error)?;
         let id = GpuBufferId(*next);
         *next = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
-        self.buffers.lock().map_err(lock_error)?.insert(id, BufferEntry { buffer, layout });
-        Ok(GpuBufferDescriptor { id, adapter: self.adapter_id, layout, allocation_bytes })
+        self.buffers
+            .lock()
+            .map_err(lock_error)?
+            .insert(id, BufferEntry { buffer, layout });
+        Ok(GpuBufferDescriptor {
+            id,
+            adapter: self.adapter_id,
+            layout,
+            allocation_bytes,
+        })
     }
 
     fn release(&self, id: GpuBufferId) -> Result<(), GpuError> {
@@ -301,7 +340,9 @@ impl GpuBackend for WgpuBackend {
     fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
         let (source, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
-            let entry = buffers.get(&id).ok_or_else(|| GpuError::Backend("unknown GPU buffer".into()))?;
+            let entry = buffers
+                .get(&id)
+                .ok_or_else(|| GpuError::Backend("unknown GPU buffer".into()))?;
             (entry.buffer.clone(), entry.layout)
         };
         let size = layout.byte_len()?;
@@ -329,8 +370,9 @@ impl GpuBackend for WgpuBackend {
             .map_err(|e| GpuError::Backend(e.to_string()))?
             .map_err(|e| GpuError::Backend(e.to_string()))?;
         let mapped = slice.get_mapped_range();
-        let tight_row =
-            usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
+        let tight_row = usize::try_from(
+            u64::from(layout.width) * layout.format.bytes_per_pixel(),
+        )
             .map_err(|_| GpuError::SizeOverflow)?;
         let stride =
             usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
@@ -365,7 +407,8 @@ mod tests {
             Err(error) => panic!("GPU initialization failed: {error}"),
         };
         let pixels = [[0.18_f32, 0.5, 2.0, 1.0], [-0.25, 1.25, 4.0, 0.5]];
-        let bytes: Vec<u8> = pixels.iter()
+        let bytes: Vec<u8> = pixels
+            .iter()
             .flat_map(|pixel| pixel.iter().flat_map(|value| value.to_ne_bytes()))
             .collect();
         let layout = GpuBufferLayout::tight(2, 1, GpuPixelFormat::Rgba32Float).unwrap();
