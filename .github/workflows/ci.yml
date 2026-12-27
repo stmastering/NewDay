@@ -28,6 +28,6 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: GPU feature check
-        run: cargo check -p newday-core --features gpu-wgpu
+        run: cargo check -p newday-core --features gpu-wgpu --locked
       - name: GPU feature tests
-        run: cargo test -p newday-core --features gpu-wgpu
+        run: cargo test -p newday-core --features gpu-wgpu --locked
