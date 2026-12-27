@@ -10,7 +10,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Define deterministic DAG ordering, descendant invalidation and cache identity.
 - [x] Add Windows CI workflow for format, test and clippy checks.
 - [x] Add optional rawler 0.8.0 integer-sample decoder adapter (LGPL-2.1).
-- [ ] Obtain, checksum and validate a Nikon D850 NEF fixture corpus.
+- [x] Add an opt-in script and integration test to download, checksum and validate the public Nikon D850 NEF corpus.
+- [ ] Execute the D850 fixture validator and record actual decoder results.
 - [x] Run Windows CI with all features; format, tests and Clippy passed.
 
 ## Image engine
