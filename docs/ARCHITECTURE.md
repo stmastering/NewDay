@@ -46,3 +46,38 @@ A production scheduler must additionally bound memory, pin in-flight resources, 
 - Full ICC/DCP profile pipeline and camera profile licensing.
 
 These are deliberately not represented as implemented features.
+
+## Reuse and upstream component strategy
+
+NewDay follows a reuse-first integration policy. Established open-source photo engines are evaluated as suppliers of bounded algorithms, reference implementations and design patterns; their entire application architectures are not copied wholesale.
+
+| Upstream | Candidate components | Integration direction |
+| --- | --- | --- |
+| darktable | Pixelpipe/IOP concepts, tiling, scene-referred operations and established color modules | Map suitable operations onto NewDay graph nodes; retain independent scheduler, document model and color-context contracts. |
+| RawTherapee | Bayer/X-Trans demosaic, RAW corrections, denoise/sharpen and camera-specific processing | Prefer standalone algorithms with narrow buffer/metadata adapters. |
+| ART | Selected RawTherapee-derived operations and simpler parameter workflows | Evaluate as a second source of mature algorithms; preserve original attribution and license provenance. |
+| vkdt | Vulkan compute graph, GPU scheduling patterns and shader implementations | Use as an implementation reference for a later wgpu backend; define CPU/GPU parity tests first. |
+| PhotoFlow | Modular image operations, high-precision pipeline and non-destructive processing patterns | Reuse selected standalone algorithms where source and dependencies are compatible. |
+| RapidRAW | Desktop editor workflow, preview/history interactions and application UX | Use as an application-level reference, not as the RAW engine or numerical reference. |
+
+### Integration rules
+
+1. Prefer maintained, standalone libraries or individual source modules over importing an entire application.
+2. Before copying or linking code, record exact upstream repository, commit/tag, file/module, author attribution, SPDX license, dependencies and any additional notices. A repository-level license is not automatically proof that every vendored file has the same terms.
+3. Isolate C/C++/GLSL/Vulkan modules behind a small adapter. Do not spread foreign types, global state, GUI/toolkit dependencies or threading assumptions into the Rust core.
+4. Keep NewDay's internal contracts authoritative: sensor-domain RAW metadata, float scene-linear buffers, explicit color context, DAG/ROI, cancellation and cache identity.
+5. Validation focuses on integration boundaries and representative golden fixtures: dimensions/stride, channel order, CFA phase, numeric precision, color space, threading, deterministic results and failure semantics. Do not re-implement an upstream algorithm merely to retest it from first principles.
+6. If license obligations conflict with the intended NewDay distribution, do not copy source code. First consider using the upstream application as an optional external process or selecting a permissively licensed alternative, subject to dependency review.
+
+### License planning
+
+Current top-level licenses for darktable, RawTherapee and ART are GPL-family; Rawler is already integrated as an optional LGPL-2.1 decoder dependency. GPL-derived modules may impose distribution and source-availability obligations on a combined work. Keep an auditable software bill of materials and get a deliberate distribution decision before adding GPL source or linking GPL libraries. vkdt, PhotoFlow and RapidRAW are not assumed permissive: verify the exact license and file-level notices at the pinned revision before importing code.
+
+### Current implementation priority
+
+1. Stabilize the MHC/Bilinear CPU demosaic contract and RAW sensor fixtures.
+2. Add raster import/export and explicit orientation handling.
+3. Integrate mature camera/DCP and ICC transforms through a maintained library, rather than inventing color management.
+4. Integrate high-quality noise reduction, sharpening and other photographic operations as graph nodes.
+5. Add a GPU backend by porting validated node kernels; do not make GPU the only execution path.
+6. Build the Windows shell, history and preview/export workflow over the existing graph/scheduler contracts.
