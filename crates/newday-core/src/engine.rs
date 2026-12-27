@@ -3,6 +3,69 @@
 
 use std::fmt;
 
+/// ICC node adapter for profile-encoded RGB tiles. It is intentionally separate
+/// from `LinearRgbImage`: ICC input values are in the source profile's device
+/// coordinates and are not assumed to be scene-linear sRGB.
+#[cfg(feature = "icc-lcms2")]
+pub mod icc {
+    use crate::icc::{IccError, RenderingIntent, RgbFloatTransform};
+
+    pub struct IccTransformNode {
+        transform: RgbFloatTransform,
+    }
+
+    impl IccTransformNode {
+        pub fn new(
+            source_profile: &[u8],
+            destination_profile: &[u8],
+            intent: RenderingIntent,
+        ) -> Result<Self, IccError> {
+            Ok(Self {
+                transform: RgbFloatTransform::from_icc(
+                    source_profile,
+                    destination_profile,
+                    intent,
+                )?,
+            })
+        }
+
+        /// Process one source-profile-encoded RGB tile into caller-owned output.
+        pub fn apply_tile(
+            &self,
+            source: &[[f32; 3]],
+            destination: &mut [[f32; 3]],
+        ) -> Result<(), IccError> {
+            self.transform.transform_into(source, destination)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn node_transforms_encoded_rgb_tiles_without_full_frame_clone() {
+            let context = lcms2::ThreadContext::new();
+            let profile = lcms2::Profile::new_srgb_context(&context)
+                .icc()
+                .unwrap();
+            let node = IccTransformNode::new(
+                &profile,
+                &profile,
+                RenderingIntent::RelativeColorimetric,
+            )
+            .unwrap();
+
+            let source = [[0.1, 0.2, 0.3], [1.2, -0.1, 0.5]];
+            let mut output = [[0.0; 3]; 2];
+            node.apply_tile(&source, &mut output).unwrap();
+            for (actual, expected) in output.iter().flatten().zip(source.iter().flatten()) {
+                assert!((*actual - *expected).abs() < 1e-4);
+            }
+        }
+    }
+}
+
 /// Bounded byte cache for rendered tiles. The cache owns immutable shared payloads;
 /// callers can keep an Arc alive after eviction without pinning the cache entry.
 pub mod cache {
@@ -433,18 +496,6 @@ impl LinearRgbImage {
         &mut self.pixels
     }
 
-    /// Convert this image from source-profile encoded RGB into a separate output buffer.
-    ///
-    /// Pixel values must already be in the source ICC profile's device coordinates.
-    /// This is deliberately separate from scene-linear exposure and tone operations.
-    #[cfg(feature = "icc-lcms2")]
-    pub fn transform_icc_into(
-        &self,
-        transform: &crate::icc::RgbFloatTransform,
-        destination: &mut [[f32; 3]],
-    ) -> Result<(), crate::icc::IccError> {
-        transform.transform_into(&self.pixels, destination)
-    }
 
     /// Scene-referred exposure adjustment. No display encoding, tone mapping or clipping.
     pub fn apply_exposure(&mut self, stops: f32) -> Result<(), EngineError> {
@@ -565,24 +616,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "icc-lcms2")]
-    #[test]
-    fn image_icc_operation_writes_to_caller_owned_buffer() {
-        let context = crate::icc::tests::profile_context_for_engine_test();
-        let profile = crate::icc::tests::profile_bytes_for_engine_test(&context);
-        let transform = crate::icc::RgbFloatTransform::from_icc(
-            &profile,
-            &profile,
-            crate::icc::RenderingIntent::RelativeColorimetric,
-        )
-        .unwrap();
-        let image = LinearRgbImage::new(2, 1, vec![[0.1, 0.2, 0.3], [1.2, -0.1, 0.5]]).unwrap();
-        let mut output = [[0.0; 3]; 2];
-        image.transform_icc_into(&transform, &mut output).unwrap();
-        for (actual, expected) in output.iter().flatten().zip(image.pixels().iter().flatten()) {
-            assert!((*actual - *expected).abs() < 1e-4);
-        }
-    }
 
     #[test]
     fn exposure_preserves_hdr_and_does_not_clamp() {
