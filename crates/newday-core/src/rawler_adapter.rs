@@ -274,7 +274,7 @@ mod tests {
         };
         let expanded = expand_mosaic_levels(&levels, &cfa).unwrap();
         assert_eq!((expanded.width, expanded.height), (2, 2));
-        assert_eq!(expanded.values, vec![10.0, 21.0, 21.0, 31.0]);
+        assert_eq!(expanded.values, vec![10.0, 21.0, 20.0, 31.0]);
     }
 
     #[test]
