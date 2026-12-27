@@ -4,7 +4,7 @@ NewDay is a native Windows-first, non-destructive photo editor. The initial engi
 
 ## Engineering status
 
-This repository is being bootstrapped. An optional rawler 0.8.0 sensor decoder is integrated, but camera fixture validation, demosaic, camera-profile processing, GPU rendering, desktop UI, and export are not production-ready. The current foundation defines contracts and testable CPU-side primitives before integrating platform-sensitive dependencies.
+This repository is being bootstrapped. An optional rawler 0.8.0 sensor decoder and a conservative bilinear Bayer demosaicer are integrated as CPU reference components. Real-camera fixture validation, edge-aware demosaic, camera-profile processing, GPU rendering, desktop UI, and export are not production-ready.
 
 ## Architecture direction
 
@@ -27,4 +27,4 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The Windows desktop shell and installer are intentionally deferred until the image-engine contracts are established and tested.
+For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell; it downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The samples have not yet been validated in CI.\n\nThe Windows desktop shell and installer are intentionally deferred until the image-engine contracts are established and tested.
