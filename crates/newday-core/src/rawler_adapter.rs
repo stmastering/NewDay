@@ -4,8 +4,8 @@
 //! Sensor integers and black/white metadata cross the boundary independently.
 
 use crate::raw::{
-    CfaColor, CfaPattern, LevelMap, Orientation, RawDecoder, RawError, RawFrame, RawMetadata,
-    RawRect,
+    CfaColor, CfaPattern, LevelMap, Orientation, RawColorMatrix, RawDecoder, RawError, RawFrame,
+    RawMetadata, RawRect,
 };
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
@@ -177,6 +177,15 @@ impl RawDecoder for RawlerDecoder {
             rawler::decode_file(path).map_err(|error| RawError::Decoder(error.to_string()))?;
         let cfa = Self::cfa(&image)?;
         let (black_levels, white_levels) = Self::level_maps(&image, cfa.as_ref())?;
+        let mut color_matrices = image
+            .color_matrix
+            .iter()
+            .map(|(illuminant, values)| RawColorMatrix {
+                illuminant: u16::from(*illuminant),
+                values: values.clone(),
+            })
+            .collect::<Vec<_>>();
+        color_matrices.sort_by_key(|matrix| matrix.illuminant);
         let samples = match image.data {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
@@ -210,6 +219,7 @@ impl RawDecoder for RawlerDecoder {
             white_levels,
             camera_white_balance,
             xyz_to_camera: image.xyz_to_cam,
+            color_matrices,
             active_area: image.active_area.map(Self::rect).transpose()?,
             recommended_crop: image.crop_area.map(Self::rect).transpose()?,
             masked_areas: image
