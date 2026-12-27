@@ -18,11 +18,11 @@ license obligations. Before adding code, data, model weights or other assets, re
 Do not infer model-weight terms from the source-code license. Do not copy assets with
 unclear provenance. Keep upstream changes isolated behind narrow adapters.
 
-## Evaluated candidates
+## Evaluated components
 
-| Component | Candidate version | License | Status / constraint |
+| Component | Version | License | Status / constraint |
 |---|---:|---|---|
-| rawler | 0.8.0 | LGPL-2.1 | Preferred first pure-Rust RAW-decoder candidate; requires Rust 1.89. DNG Lab's published camera matrix lists Nikon D850 12-bit and 14-bit as supported. Optional `rawler-decoder` feature now integrates the sensor-only API; verify real NEF variants and metadata semantics using fixtures. |
+| rawler | 0.8.0 | LGPL-2.1 | Integrated as optional `rawler-decoder` feature. Rust MSRV 1.89. Adapter accepts integer sample buffers and preserves selected sensor metadata; real camera fixtures remain unvalidated. |
 | LibRaw | To be pinned | LGPL-2.1 OR CDDL-1.0 | Alternative decoder/reference for differential testing; native build and packaging costs need evaluation. |
 | Little CMS | To be pinned | MIT | Preferred ICC color-management engine behind a narrow adapter. |
 | wgpu | To be pinned | MIT OR Apache-2.0 | Candidate GPU abstraction after CPU reference behavior and parity tests exist. |
