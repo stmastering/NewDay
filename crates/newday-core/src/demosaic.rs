@@ -311,6 +311,17 @@ pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, Dem
     let vertical_kernel = transpose_kernel(&MHC_HORIZONTAL);
     let mut pixels = Vec::with_capacity(normalized.len());
 
+    // Images smaller than the 5x5 filter support have no MHC interior.
+    // In that case the bilinear boundary policy becomes the entire image.
+    if width < 5 || height < 5 {
+        for y in 0..height {
+            for x in 0..width {
+                pixels.push(bilinear_pixel(&view, x, y)?);
+            }
+        }
+        return LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image);
+    }
+
     for y in 0..height {
         for x in 0..width {
             if x < 2 || y < 2 || x.saturating_add(2) >= width || y.saturating_add(2) >= height {
