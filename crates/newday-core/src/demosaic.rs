@@ -595,7 +595,14 @@ mod tests {
         let normalized = source.normalized_samples().unwrap();
         for y in 0..source.metadata.height {
             for x in 0..source.metadata.width {
-                let channel = match source.metadata.cfa.as_ref().unwrap().color_at(x, y).unwrap() {
+                let channel = match source
+                    .metadata
+                    .cfa
+                    .as_ref()
+                    .unwrap()
+                    .color_at(x, y)
+                    .unwrap()
+                {
                     CfaColor::Red => 0,
                     CfaColor::Green => 1,
                     CfaColor::Blue => 2,
