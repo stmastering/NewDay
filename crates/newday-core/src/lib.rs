@@ -547,6 +547,38 @@ pub mod raw {
         }
 
         #[test]
+        fn validates_illuminant_specific_camera_matrices() {
+            let mut f = frame();
+            f.metadata.color_matrices = vec![
+                RawColorMatrix {
+                    illuminant: 1,
+                    values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                },
+                RawColorMatrix {
+                    illuminant: 21,
+                    values: vec![0.9, 0.0, 0.1, 0.0, 1.0, 0.0, 0.1, 0.0, 0.9],
+                },
+            ];
+            assert!(f.validate().is_ok());
+
+            f.metadata.color_matrices.push(RawColorMatrix {
+                illuminant: 1,
+                values: vec![1.0],
+            });
+            assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
+        }
+
+        #[test]
+        fn rejects_non_finite_illuminant_camera_matrix_coefficients() {
+            let mut f = frame();
+            f.metadata.color_matrices = vec![RawColorMatrix {
+                illuminant: 1,
+                values: vec![1.0, f32::NAN],
+            }];
+            assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
+        }
+
+        #[test]
         fn rejects_non_finite_camera_matrix() {
             let mut f = frame();
             f.metadata.xyz_to_camera[0][0] = f32::NAN;
