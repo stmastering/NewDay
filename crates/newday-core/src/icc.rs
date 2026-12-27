@@ -176,12 +176,11 @@ mod tests {
 
     #[test]
     fn rejects_non_rgb_profiles() {
-        let context = ThreadContext::new();
-        let gray = Profile::new_gray(
-            &lcms2::CIExyY::D50,
-            &lcms2::ToneCurve::linear(&context).unwrap(),
-        );
-        let gray = gray.unwrap().icc().unwrap();
+        let gray_curve = lcms2::ToneCurve::new(1.0);
+        let gray = Profile::new_gray(lcms2::CIExyY::d50(), &gray_curve)
+            .unwrap()
+            .icc()
+            .unwrap();
         let rgb = srgb_profile_bytes();
 
         assert!(matches!(
