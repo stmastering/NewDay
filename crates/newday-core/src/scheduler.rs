@@ -4,7 +4,7 @@
 //! queued work is skipped, while running work must periodically inspect its token.
 
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
@@ -79,6 +79,7 @@ impl Ord for QueuedTask {
 #[derive(Default)]
 struct QueueState {
     queue: BinaryHeap<QueuedTask>,
+    active: HashMap<u64, CancellationToken>,
     next_sequence: u64,
     shutting_down: bool,
 }
@@ -98,10 +99,13 @@ impl SharedQueue {
 
 fn worker_loop(shared: Arc<SharedQueue>) {
     loop {
-        let mut task = {
+        let task = {
             let mut state = shared.lock();
             loop {
                 if let Some(task) = state.queue.pop() {
+                    // Register before releasing the queue lock so shutdown cannot
+                    // miss a task moving from queued to running.
+                    state.active.insert(task.sequence, task.token.clone());
                     break Some(task);
                 }
                 if state.shutting_down {
@@ -114,15 +118,18 @@ fn worker_loop(shared: Arc<SharedQueue>) {
             }
         };
 
-        let Some(mut task) = task.take() else {
+        let Some(mut task) = task else {
             return;
         };
-        if task.token.is_cancelled() {
-            continue;
+        if !task.token.is_cancelled() {
+            if let Some(run) = task.run.take() {
+                run();
+            }
         }
-        if let Some(run) = task.run.take() {
-            run();
-        }
+
+        // Always unregister, including the path where cancellation arrived
+        // immediately after the task was removed from the queue.
+        shared.lock().active.remove(&task.sequence);
     }
 }
 
@@ -211,6 +218,10 @@ impl Drop for CpuScheduler {
             state.shutting_down = true;
             for task in state.queue.drain() {
                 task.token.cancel();
+            }
+            // Running tasks are cooperatively cancelled as part of pool shutdown.
+            for token in state.active.values() {
+                token.cancel();
             }
         }
         self.shared.ready.notify_all();
@@ -355,6 +366,25 @@ mod tests {
         release_tx.send(()).unwrap();
         assert_eq!(job.wait(), Err(TaskError::Cancelled));
         assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn dropping_scheduler_cancels_running_tasks_before_joining_workers() {
+        let scheduler = CpuScheduler::new(1).unwrap();
+        let (started_tx, started_rx) = mpsc::channel();
+        let job = scheduler.schedule(TaskPriority::Interactive, move |token| {
+            started_tx.send(()).unwrap();
+            while !token.is_cancelled() {
+                thread::yield_now();
+            }
+            42
+        });
+        started_rx.recv().unwrap();
+
+        // Dropping the pool requests cancellation; the worker exits once the
+        // bounded/cooperative task observes its token and returns.
+        drop(scheduler);
+        assert_eq!(job.wait(), Err(TaskError::Cancelled));
     }
 
     #[test]
