@@ -27,7 +27,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [ ] Implement dual-illuminant camera-matrix interpolation and complete DCP interpretation.
 - [ ] Support float DNG buffers and richer CFA sensor color labels.
 - [x] Implement conservative bilinear demosaic for all four standard Bayer phases.
-- [ ] Add edge-aware/high-quality Bayer demosaic and X-Trans support.
+- [x] Implement Malvar-He-Cutler 5×5 linear Bayer demosaic for all four standard Bayer phases, with bilinear border fallback.
+- [ ] Add edge-aware/AHD Bayer demosaic and X-Trans support.
 - [ ] Add camera characterization and DCP support.
 - [ ] Implement ICC transforms through Little CMS.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
