@@ -453,7 +453,7 @@ pub mod graph {
         /// Stable operation identifier, not a display label.
         pub operation: String,
         /// Canonically serialized parameters must be hashed by the caller.
-        pub parameter_fingerprint: u64,
+        pub parameter_fingerprint: [u8; 32],
         pub algorithm_version: u32,
         pub enabled: bool,
         /// Extra source pixels required around each requested output region.
@@ -474,12 +474,12 @@ pub mod graph {
     pub struct CacheKey {
         pub source_fingerprint: [u8; 32],
         pub node: NodeId,
-        pub upstream_fingerprint: u64,
+        pub upstream_fingerprint: [u8; 32],
         pub parameter_fingerprint: u64,
         pub algorithm_version: u32,
         pub roi: Roi,
         pub quality: Quality,
-        pub color_context_fingerprint: u64,
+        pub color_context_fingerprint: [u8; 32],
     }
 
     #[derive(Debug, Default, Clone)]
@@ -587,8 +587,8 @@ pub mod graph {
         pub fn node(&self, id: NodeId) -> Option<&Node> { self.nodes.get(&id) }
     }
 
-    /// Stable FNV-1a helper for compact cache fingerprints. Production cache identity
-    /// should use a collision-resistant digest over canonical serialized inputs.
+    /// Small deterministic FNV-1a helper for tests and non-authoritative labels only.
+    /// Cache identity fields use 256-bit digests supplied by canonical serializers.
     pub fn stable_fingerprint(bytes: &[u8]) -> u64 {
         bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
             (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
@@ -601,7 +601,7 @@ pub mod graph {
 
         fn node(id: u64, inputs: &[u64]) -> Node {
             Node { id: NodeId(id), inputs: inputs.iter().copied().map(NodeId).collect(),
-                operation: "test".into(), parameter_fingerprint: id,
+                operation: "test".into(), parameter_fingerprint: [id as u8; 32],
                 algorithm_version: 1, enabled: true, input_halo: RoiHalo::default() }
         }
 
