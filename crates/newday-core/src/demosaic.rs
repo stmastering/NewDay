@@ -82,8 +82,7 @@ impl MosaicView<'_> {
                 }
                 let sx = (x as usize) + kx - 2;
                 let sy = (y as usize) + ky - 2;
-                sum += f64::from(self.samples[sy * self.width as usize + sx])
-                    * f64::from(weight);
+                sum += f64::from(self.samples[sy * self.width as usize + sx]) * f64::from(weight);
             }
         }
         (sum / 16.0) as f32
@@ -131,25 +130,13 @@ const VERTICAL: [(i32, i32); 2] = [(0, -1), (0, 1)];
 /// Malvar-He-Cutler 5x5 kernels. Coefficients are doubled integer weights;
 /// every kernel sums to 16, so the filtered value is divided by 16.
 const MHC_GREEN: [i32; 25] = [
-    0, 0, -2, 0, 0,
-    0, 0, 4, 0, 0,
-    -2, 4, 8, 4, -2,
-    0, 0, 4, 0, 0,
-    0, 0, -2, 0, 0,
+    0, 0, -2, 0, 0, 0, 0, 4, 0, 0, -2, 4, 8, 4, -2, 0, 0, 4, 0, 0, 0, 0, -2, 0, 0,
 ];
 const MHC_HORIZONTAL: [i32; 25] = [
-    0, 0, 1, 0, 0,
-    0, -2, 0, -2, 0,
-    -2, 8, 10, 8, -2,
-    0, -2, 0, -2, 0,
-    0, 0, 1, 0, 0,
+    0, 0, 1, 0, 0, 0, -2, 0, -2, 0, -2, 8, 10, 8, -2, 0, -2, 0, -2, 0, 0, 0, 1, 0, 0,
 ];
 const MHC_DIAGONAL: [i32; 25] = [
-    0, 0, -3, 0, 0,
-    0, 4, 0, 4, 0,
-    -3, 0, 12, 0, -3,
-    0, 4, 0, 4, 0,
-    0, 0, -3, 0, 0,
+    0, 0, -3, 0, 0, 0, 4, 0, 4, 0, -3, 0, 12, 0, -3, 0, 4, 0, 4, 0, 0, 0, -3, 0, 0,
 ];
 
 fn transpose_kernel(kernel: &[i32; 25]) -> [i32; 25] {
@@ -162,12 +149,11 @@ fn transpose_kernel(kernel: &[i32; 25]) -> [i32; 25] {
     transposed
 }
 
-fn bilinear_pixel(
-    view: &MosaicView<'_>,
-    x: u32,
-    y: u32,
-) -> Result<[f32; 3], DemosaicError> {
-    let site = view.cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)?;
+fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], DemosaicError> {
+    let site = view
+        .cfa
+        .color_at(x, y)
+        .ok_or(DemosaicError::UnsupportedCfa)?;
     let own = view.samples[y as usize * view.width as usize + x as usize];
     let mut rgb = [0.0; 3];
     match site {
@@ -198,9 +184,7 @@ fn bilinear_pixel(
             rgb[0] = view.average_neighbors(x, y, CfaColor::Red, red_offsets)?;
             rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, blue_offsets)?;
         }
-        CfaColor::Extra | CfaColor::Monochrome => {
-            return Err(DemosaicError::UnsupportedCfa)
-        }
+        CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
     }
     Ok(rgb)
 }
@@ -239,7 +223,6 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
     }
     LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image)
 }
-
 
 /// Demosaic a normalized Bayer sensor frame with the Malvar-He-Cutler 5x5 filters.
 ///
