@@ -45,10 +45,14 @@ impl fmt::Display for ExecutionError {
 }
 impl std::error::Error for ExecutionError {}
 impl From<EngineError> for ExecutionError {
-    fn from(value: EngineError) -> Self { Self::Cpu(value) }
+    fn from(value: EngineError) -> Self {
+        Self::Cpu(value)
+    }
 }
 impl From<GpuError> for ExecutionError {
-    fn from(value: GpuError) -> Self { Self::Gpu(value) }
+    fn from(value: GpuError) -> Self {
+        Self::Gpu(value)
+    }
 }
 
 /// Executes a small initial set of scene-linear operations on CPU or a GPU backend.
@@ -80,7 +84,10 @@ impl ImageExecutor {
     ) -> Result<ExecutionReport, ExecutionError> {
         let expected = checked_pixel_count(width, height)?;
         if pixels.len() != expected {
-            return Err(ExecutionError::InvalidRgbaBuffer { expected, actual: pixels.len() });
+            return Err(ExecutionError::InvalidRgbaBuffer {
+                expected,
+                actual: pixels.len(),
+            });
         }
 
         let layout = GpuBufferLayout::tight(width, height, GpuPixelFormat::Rgba32Float)?;
@@ -115,7 +122,10 @@ impl ImageExecutor {
         for (destination, source) in pixels.iter_mut().zip(image.pixels()) {
             destination[..3].copy_from_slice(source);
         }
-        Ok(ExecutionReport { device: ExecutionDevice::Cpu, submission: None })
+        Ok(ExecutionReport {
+            device: ExecutionDevice::Cpu,
+            submission: None,
+        })
     }
 
     fn apply_gpu(
@@ -198,7 +208,8 @@ fn checked_pixel_count(width: u32, height: u32) -> Result<usize, ExecutionError>
     if width == 0 || height == 0 {
         return Err(ExecutionError::Cpu(EngineError::EmptyImage));
     }
-    let count = u64::from(width).checked_mul(u64::from(height))
+    let count = u64::from(width)
+        .checked_mul(u64::from(height))
         .ok_or(ExecutionError::Gpu(GpuError::SizeOverflow))?;
     usize::try_from(count).map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))
 }
