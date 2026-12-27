@@ -400,8 +400,8 @@ impl RasterImage {
         // Keep only small conversion tiles in temporary memory. The source raster
         // and final linear buffer are the only full-frame allocations.
         const TILE_PIXELS: usize = 4096;
-        let pixel_count = usize::try_from(self.pixel_count())
-            .map_err(|_| RasterColorError::InvalidDimensions)?;
+        let pixel_count =
+            usize::try_from(self.pixel_count()).map_err(|_| RasterColorError::InvalidDimensions)?;
         let mut pixels = Vec::with_capacity(pixel_count);
 
         for start in (0..pixel_count).step_by(TILE_PIXELS) {
