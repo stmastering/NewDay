@@ -48,7 +48,7 @@ impl From<IccError> for ColorPipelineError {
 pub fn decode_srgb(pixels: &[[f32; 3]]) -> Vec<LinearSrgb> {
     pixels
         .iter()
-        .map(|p| LinearSrgb(EncodedSrgb(*p).into().0))
+        .map(|p| LinearSrgb(p.map(crate::color::srgb_decode)))
         .collect()
 }
 /// Encode only the sRGB transfer curve. No clipping or tone mapping is applied.
