@@ -121,6 +121,8 @@ impl WgpuBackend {
                 contents: bytemuck::bytes_of(&ExposureParams {
                     multiplier,
                     pixel_count,
+                    width: layout.width,
+                    _padding: 0,
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
@@ -318,9 +320,10 @@ impl GpuBackend for WgpuBackend {
             });
         }
         let descriptor = self.allocate(layout)?;
-        let row_bytes =
-            usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
-            .map_err(|_| GpuError::SizeOverflow)?;
+        let row_bytes = usize::try_from(
+            u64::from(layout.width) * layout.format.bytes_per_pixel(),
+        )
+        .map_err(|_| GpuError::SizeOverflow)?;
         let stride =
             usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
         let allocation_len =
@@ -347,6 +350,9 @@ impl GpuBackend for WgpuBackend {
             (entry.buffer.clone(), entry.layout)
         };
         let size = layout.byte_len()?;
+        if size % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
+            return Err(GpuError::Backend("GPU readback size must satisfy buffer copy alignment".into()));
+        }
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("NewDay readback"),
             size,
