@@ -97,6 +97,7 @@ impl MosaicView<'_> {
     ) -> Result<f32, DemosaicError> {
         let mut sum = 0.0_f64;
         let mut count = 0_u32;
+        let mut nearest: Option<(u64, f32)> = None;
         for &(dx, dy) in offsets {
             let nx = i64::from(x) + i64::from(dx);
             let ny = i64::from(y) + i64::from(dy);
@@ -108,8 +109,36 @@ impl MosaicView<'_> {
             if self.cfa.color_at(nx, ny) != Some(target) {
                 continue;
             }
-            sum += f64::from(self.samples[ny as usize * self.width as usize + nx as usize]);
+            let value = self.samples[ny as usize * self.width as usize + nx as usize];
+            sum += f64::from(value);
             count += 1;
+        }
+
+        // Tiny images may have no neighbor in a direction required by bilinear
+        // interpolation. Select the nearest available site of the requested CFA
+        // color across the full sensor rather than rejecting a valid 1–4 px image.
+        if count == 0 {
+            for sy in 0..self.height {
+                for sx in 0..self.width {
+                    if self.cfa.color_at(sx, sy) != Some(target) {
+                        continue;
+                    }
+                    let dx = i64::from(sx) - i64::from(x);
+                    let dy = i64::from(sy) - i64::from(y);
+                    let distance = (dx * dx + dy * dy) as u64;
+                    let value = self.samples[sy as usize * self.width as usize + sx as usize];
+                    if nearest.is_none_or(|(best, _)| distance < best) {
+                        nearest = Some((distance, f32::from(value)));
+                    }
+                }
+            }
+            return nearest
+                .map(|(_, value)| value)
+                .ok_or(DemosaicError::MissingNeighbor {
+                    x,
+                    y,
+                    channel: channel(target),
+                });
         }
         if count == 0 {
             return Err(DemosaicError::MissingNeighbor {
