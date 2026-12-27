@@ -1121,6 +1121,7 @@ pub mod graph {
         }
     }
 }
+#[cfg(feature = "icc-lcms2")]
 pub mod color_pipeline;
 
 #[cfg(feature = "rawler-decoder")]
