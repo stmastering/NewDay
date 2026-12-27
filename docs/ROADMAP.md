@@ -37,8 +37,9 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Add deterministic ROI tile planning with clipped operation halos.
 - [x] Add graph-level backward ROI propagation for same-scale, spatially aligned nodes.
 - [x] Add bounded byte-budgeted LRU tile cache for CPU tiles.
-- [ ] Add priority-aware CPU tile scheduler with cancellation and in-flight resource pinning.
-- [ ] Add wgpu backend and CPU/GPU parity tests.
+- [ ] Integrate priority-aware CPU tile scheduler with graph execution, cancellation generations and in-flight cache pinning.
+- [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
+- [ ] Add concrete wgpu device/backend and CPU/GPU parity tests.
 
 ## Application
 
