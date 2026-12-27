@@ -1132,3 +1132,4 @@ pub mod raster;
 
 pub mod demosaic;
 pub mod engine;
+pub mod scheduler;
