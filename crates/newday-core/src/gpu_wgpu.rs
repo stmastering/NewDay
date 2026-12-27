@@ -38,12 +38,13 @@ impl WgpuBackend {
     }
 
     pub async fn request_async(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 force_fallback_adapter,
                 compatible_surface: None,
+                apply_limit_buckets: false,
             })
             .await
             .map_err(|_| GpuError::AdapterUnavailable)?;
@@ -178,7 +179,7 @@ impl WgpuBackend {
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("NewDay exposure pipeline layout"),
                 bind_group_layouts: &[Some(&bind_group_layout)],
-                push_constant_ranges: &[],
+                immediate_size: 0,
             });
         let pipeline = self
             .device
@@ -420,7 +421,9 @@ impl GpuBackend for WgpuBackend {
             .map_err(|error| GpuError::Backend(error.to_string()))?
             .map_err(|error| GpuError::Backend(error.to_string()))?;
 
-        let mapped = slice.get_mapped_range();
+        let mapped = slice
+            .get_mapped_range()
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
         let tight_row = usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
             .map_err(|_| GpuError::SizeOverflow)?;
         let stride = usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
