@@ -11,6 +11,7 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Add Windows CI workflow for format, test and clippy checks.
 - [x] Add optional rawler 0.8.0 integer-sample decoder adapter (LGPL-2.1).
 - [x] Add an opt-in script and integration test to download, checksum and validate the public Nikon D850 NEF corpus.
+- [x] Add a scheduled and manually triggerable Windows workflow for real D850 fixture validation; execution remains pending.
 - [ ] Execute the D850 fixture validator and record actual decoder results.
 - [x] Configure Windows CI to run formatting, all-feature tests and Clippy.
 
