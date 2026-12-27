@@ -17,7 +17,7 @@ use crate::gpu::{
 };
 
 struct BufferEntry {
-    buffer: wgpu::Buffer,
+    buffer: Arc<wgpu::Buffer>,
     layout: GpuBufferLayout,
 }
 
@@ -32,6 +32,7 @@ pub struct WgpuBackend {
 }
 
 impl WgpuBackend {
+    /// Request a headless adapter and device. Missing adapters are recoverable.
     pub fn request(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         pollster::block_on(Self::request_async(force_fallback_adapter))
     }
@@ -53,6 +54,10 @@ impl WgpuBackend {
                 label: Some("NewDay GPU device"),
                 required_features: wgpu::Features::empty(),
                 required_limits: limits.clone(),
+                default_queue: wgpu::QueueDescriptor {
+                    label: Some("NewDay GPU queue"),
+                },
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 trace: wgpu::Trace::Off,
             })
@@ -107,13 +112,27 @@ impl WgpuBackend {
                     "exposure requires tightly packed Rgba32Float rows".into(),
                 ));
             }
-            (entry.buffer.clone(), entry.layout)
+            (Arc::clone(&entry.buffer), entry.layout)
         };
 
         let pixel_count = layout
             .width
             .checked_mul(layout.height)
             .ok_or(GpuError::SizeOverflow)?;
+        let workgroups_x = workgroups_per_row(
+            layout.width,
+            self.capabilities.max_workgroups_per_dimension,
+        )?;
+        let pixels_per_dispatch_row = workgroups_x
+            .checked_mul(64)
+            .ok_or(GpuError::SizeOverflow)?;
+        let workgroups_y = pixel_count.div_ceil(pixels_per_dispatch_row);
+        if workgroups_y > self.capabilities.max_workgroups_per_dimension {
+            return Err(GpuError::Backend(
+                "exposure dispatch exceeds adapter workgroup limits".into(),
+            ));
+        }
+
         let params = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -121,7 +140,8 @@ impl WgpuBackend {
                 contents: bytemuck::bytes_of(&ExposureParams {
                     multiplier,
                     pixel_count,
-                    workgroups_per_row: workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?,
+                    workgroups_per_row: workgroups_x,
+                    _padding: 0,
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
@@ -188,18 +208,6 @@ impl WgpuBackend {
             ],
         });
 
-        let total_pixels = pixel_count;
-        let workgroups_x = workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?;
-        let pixels_per_dispatch_row = workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
-        let workgroups_y = total_pixels.div_ceil(pixels_per_dispatch_row);
-        if workgroups_x > self.capabilities.max_workgroups_per_dimension
-            || workgroups_y > self.capabilities.max_workgroups_per_dimension
-        {
-            return Err(GpuError::Backend(
-                "exposure dispatch exceeds adapter workgroup limits".into(),
-            ));
-        }
-
         let mut encoder =
             self.device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -214,12 +222,15 @@ impl WgpuBackend {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
         }
-        self.queue.submit([encoder.finish()]);
 
+        // Serialize sequence assignment with queue submission, so sequence numbers
+        // follow submission order even when callers submit from multiple threads.
         let mut next = self.next_submission.lock().map_err(lock_error)?;
-        let submission = GpuSubmission { sequence: *next };
-        *next = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
-        Ok(submission)
+        let sequence = *next;
+        let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
+        self.queue.submit([encoder.finish()]);
+        *next = following;
+        Ok(GpuSubmission { sequence })
     }
 }
 
@@ -228,18 +239,25 @@ impl WgpuBackend {
 struct ExposureParams {
     multiplier: f32,
     pixel_count: u32,
+    workgroups_per_row: u32,
+    _padding: u32,
 }
 
 const EXPOSURE_WGSL: &str = r#"
 struct Pixels { values: array<vec4<f32>> };
-struct Params { multiplier: f32, pixel_count: u32 };
+struct Params {
+    multiplier: f32,
+    pixel_count: u32,
+    workgroups_per_row: u32,
+    _padding: u32,
+};
 @group(0) @binding(0) var<storage, read_write> pixels: Pixels;
 @group(0) @binding(1) var<uniform> params: Params;
 
 @compute @workgroup_size(64, 1, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let index = gid.x + gid.y * 64u;
-    if (gid.x < params.workgroups_per_row * 64u && index < params.pixel_count) {
+    let index = gid.y * params.workgroups_per_row * 64u + gid.x;
+    if (index < params.pixel_count) {
         let pixel = pixels.values[index];
         pixels.values[index] = vec4<f32>(pixel.rgb * params.multiplier, pixel.a);
     }
@@ -247,11 +265,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 "#;
 
 fn workgroups_per_row(width: u32, max_workgroups: u32) -> Result<u32, GpuError> {
-    let requested = width.div_ceil(64).max(1);
     if max_workgroups == 0 {
         return Err(GpuError::InvalidCapabilities);
     }
-    Ok(requested.min(max_workgroups))
+    Ok(width.div_ceil(64).max(1).min(max_workgroups))
 }
 
 fn stable_adapter_id(info: &wgpu::AdapterInfo) -> AdapterId {
@@ -276,6 +293,7 @@ impl GpuBackend for WgpuBackend {
     fn adapter_id(&self) -> AdapterId {
         self.adapter_id
     }
+
     fn capabilities(&self) -> GpuCapabilities {
         self.capabilities
     }
@@ -283,16 +301,21 @@ impl GpuBackend for WgpuBackend {
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
         if layout.bytes_per_row % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
-            return Err(GpuError::Backend("GPU row stride must satisfy copy/write alignment".into()));
+            return Err(GpuError::Backend(
+                "GPU row stride must satisfy copy/write alignment".into(),
+            ));
         }
         let allocation_bytes = layout.byte_len()?;
         self.capabilities.validate_storage_bytes(allocation_bytes)?;
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+        let buffer = Arc::new(self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("NewDay tile"),
             size: allocation_bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
+        }));
+
         let mut next = self.next_buffer_id.lock().map_err(lock_error)?;
         let id = GpuBufferId(*next);
         *next = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
@@ -324,7 +347,9 @@ impl GpuBackend for WgpuBackend {
     ) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
         if layout.bytes_per_row % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
-            return Err(GpuError::Backend("GPU row stride must satisfy copy/write alignment".into()));
+            return Err(GpuError::Backend(
+                "GPU row stride must satisfy copy/write alignment".into(),
+            ));
         }
         let expected =
             usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
@@ -334,6 +359,7 @@ impl GpuBackend for WgpuBackend {
                 actual: bytes.len(),
             });
         }
+
         let descriptor = self.allocate(layout)?;
         let row_bytes = usize::try_from(
             u64::from(layout.width) * layout.format.bytes_per_pixel(),
@@ -348,11 +374,12 @@ impl GpuBackend for WgpuBackend {
             padded[row * stride..row * stride + row_bytes]
                 .copy_from_slice(&bytes[row * row_bytes..(row + 1) * row_bytes]);
         }
+
         let buffers = self.buffers.lock().map_err(lock_error)?;
         let entry = buffers
             .get(&descriptor.id)
             .ok_or_else(|| GpuError::Backend("allocated GPU buffer disappeared".into()))?;
-        self.queue.write_buffer(&entry.buffer, 0, &padded);
+        self.queue.write_buffer(entry.buffer.as_ref(), 0, &padded);
         Ok(descriptor)
     }
 
@@ -362,40 +389,48 @@ impl GpuBackend for WgpuBackend {
             let entry = buffers
                 .get(&id)
                 .ok_or_else(|| GpuError::Backend("unknown GPU buffer".into()))?;
-            (entry.buffer.clone(), entry.layout)
+            (Arc::clone(&entry.buffer), entry.layout)
         };
         let size = layout.byte_len()?;
         if size % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
-            return Err(GpuError::Backend("GPU readback size must satisfy buffer copy alignment".into()));
+            return Err(GpuError::Backend(
+                "GPU readback size must satisfy buffer copy alignment".into(),
+            ));
         }
+
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("NewDay readback"),
             size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("NewDay readback encoder"),
-            });
-        encoder.copy_buffer_to_buffer(&source, 0, &staging, 0, size);
+        let mut encoder =
+            self.device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("NewDay readback encoder"),
+                });
+        encoder.copy_buffer_to_buffer(source.as_ref(), 0, &staging, 0, size);
         self.queue.submit([encoder.finish()]);
+
         let slice = staging.slice(..);
         let (sender, receiver) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = sender.send(result);
         });
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
+
         receiver
             .recv()
-            .map_err(|e| GpuError::Backend(e.to_string()))?
-            .map_err(|e| GpuError::Backend(e.to_string()))?;
+            .map_err(|error| GpuError::Backend(error.to_string()))?
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
+
         let mapped = slice.get_mapped_range();
         let tight_row = usize::try_from(
             u64::from(layout.width) * layout.format.bytes_per_pixel(),
         )
-            .map_err(|_| GpuError::SizeOverflow)?;
+        .map_err(|_| GpuError::SizeOverflow)?;
         let stride =
             usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
         let total =
@@ -411,7 +446,9 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
         Ok(())
     }
 }
@@ -428,28 +465,44 @@ mod tests {
             Err(GpuError::AdapterUnavailable) => return,
             Err(error) => panic!("GPU initialization failed: {error}"),
         };
-        let pixels = [[0.18_f32, 0.5, 2.0, 1.0], [-0.25, 1.25, 4.0, 0.5]];
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|pixel| pixel.iter().flat_map(|value| value.to_ne_bytes()))
+
+        // 65-wide rows force dispatch padding; 130 pixels span multiple dispatch rows.
+        let pixels: Vec<[f32; 4]> = (0..130)
+            .map(|index| {
+                let x = index as f32;
+                [
+                    (x - 40.0) / 32.0,
+                    0.18 + x / 100.0,
+                    1.0 + x / 16.0,
+                    0.25 + (x % 4.0) * 0.2,
+                ]
+            })
             .collect();
-        let layout = GpuBufferLayout::tight(2, 1, GpuPixelFormat::Rgba32Float).unwrap();
-        let buffer = gpu.upload(layout, &bytes).unwrap();
+        let source_bytes: Vec<u8> = pixels
+            .iter()
+            .flat_map(|pixel| pixel.iter().flat_map(|value| value.to_le_bytes()))
+            .collect();
+        let layout = GpuBufferLayout::tight(65, 2, GpuPixelFormat::Rgba32Float).unwrap();
+        let buffer = gpu.upload(layout, &source_bytes).unwrap();
         let submission = gpu.apply_exposure(buffer.id, 1.0).unwrap();
         gpu.synchronize(submission).unwrap();
         let output = gpu.readback(buffer.id).unwrap();
 
-        let mut cpu =
-            LinearRgbImage::new(2, 1, vec![[0.18, 0.5, 2.0], [-0.25, 1.25, 4.0]]).unwrap();
+        let cpu_pixels = pixels
+            .iter()
+            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        let mut cpu = LinearRgbImage::new(65, 2, cpu_pixels).unwrap();
         cpu.apply_exposure(1.0).unwrap();
+
         for (index, chunk) in output.bytes.chunks_exact(4).enumerate() {
-            let actual = f32::from_ne_bytes(chunk.try_into().unwrap());
-            let pixel = index / 4;
+            let actual = f32::from_le_bytes(chunk.try_into().unwrap());
+            let pixel_index = index / 4;
             let channel = index % 4;
             let expected = if channel == 3 {
-                pixels[pixel][3]
+                pixels[pixel_index][3]
             } else {
-                cpu.pixels()[pixel][channel]
+                cpu.pixels()[pixel_index][channel]
             };
             assert!((actual - expected).abs() <= 1e-6, "{actual} != {expected}");
         }
