@@ -409,7 +409,10 @@ mod tests {
                 .get_mut(&id)
                 .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             let (chunks, remainder) = bytes.as_chunks_mut::<16>();
-            assert!(remainder.is_empty(), "RGBA32F byte payload must be tightly packed");
+            assert!(
+                remainder.is_empty(),
+                "RGBA32F byte payload must be tightly packed"
+            );
             for chunk in chunks {
                 for channel in 0..3 {
                     let offset = channel * 4;
