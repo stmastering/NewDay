@@ -36,12 +36,10 @@ unsafe extern "C" {
 }
 
 fn is_bayer_pattern(cfa: &[u8; 4]) -> bool {
-    let diagonal = (cfa[0] == 0 && cfa[3] == 2 || cfa[0] == 2 && cfa[3] == 0)
-        && cfa[1] == 1
-        && cfa[2] == 1;
-    let off_diagonal = cfa[0] == 1
-        && cfa[3] == 1
-        && (cfa[1] == 0 && cfa[2] == 2 || cfa[1] == 2 && cfa[2] == 0);
+    let diagonal =
+        (cfa[0] == 0 && cfa[3] == 2 || cfa[0] == 2 && cfa[3] == 0) && cfa[1] == 1 && cfa[2] == 1;
+    let off_diagonal =
+        cfa[0] == 1 && cfa[3] == 1 && (cfa[1] == 0 && cfa[2] == 2 || cfa[1] == 2 && cfa[2] == 0);
     diagonal || off_diagonal
 }
 
@@ -74,7 +72,11 @@ pub fn demosaic_in_place(
     if !is_bayer_pattern(cfa) {
         return Err(RcdError::UnsupportedBayerPattern);
     }
-    if raw.iter().chain(rgb.iter().flatten()).any(|sample| !sample.is_finite()) {
+    if raw
+        .iter()
+        .chain(rgb.iter().flatten())
+        .any(|sample| !sample.is_finite())
+    {
         return Err(RcdError::NonFiniteSample);
     }
 

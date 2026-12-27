@@ -11,7 +11,11 @@ pub enum DemosaicError {
     MissingCfa,
     UnsupportedCfa,
     InvalidFrame(RawError),
-    MissingNeighbor { x: u32, y: u32, channel: usize },
+    MissingNeighbor {
+        x: u32,
+        y: u32,
+        channel: usize,
+    },
     Image(EngineError),
     #[cfg(feature = "rawtherapee-rcd")]
     Rcd(newday_rcd::RcdError),
