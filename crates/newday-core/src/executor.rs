@@ -228,11 +228,20 @@ fn ensure_gpu_supported(
     {
         return Err(ExecutionError::UnsupportedGpuCapabilities);
     }
-    let groups_x = layout.width.div_ceil(64);
-    let groups_y = layout.height.div_ceil(1);
-    if groups_x > capabilities.max_workgroups_per_dimension
-        || groups_y > capabilities.max_workgroups_per_dimension
-    {
+    let workgroups_x = layout
+        .width
+        .div_ceil(64)
+        .max(1)
+        .min(capabilities.max_workgroups_per_dimension);
+    let pixels_per_dispatch_row = workgroups_x
+        .checked_mul(64)
+        .ok_or(ExecutionError::Gpu(GpuError::SizeOverflow))?;
+    let pixel_count = layout
+        .width
+        .checked_mul(layout.height)
+        .ok_or(ExecutionError::Gpu(GpuError::SizeOverflow))?;
+    let workgroups_y = pixel_count.div_ceil(pixels_per_dispatch_row);
+    if workgroups_y > capabilities.max_workgroups_per_dimension {
         return Err(ExecutionError::UnsupportedGpuCapabilities);
     }
     Ok(())
