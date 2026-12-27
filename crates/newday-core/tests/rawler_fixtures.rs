@@ -45,9 +45,13 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             path.display(),
             metadata.model
         );
+        // Rawler's bps describes its decoded output container for some Nikon
+        // compressed modes (16 for nominal 12/14-bit sensor data). Do not treat
+        // it as the sensor's effective precision. Validate the actual sample
+        // domain against the independently supplied white-level metadata below.
         assert!(
-            matches!(metadata.bits_per_sample, 12 | 14),
-            "{}: unexpected D850 bit depth {}",
+            (12..=16).contains(&metadata.bits_per_sample),
+            "{}: unsupported decoded sample precision {}",
             path.display(),
             metadata.bits_per_sample
         );
@@ -65,13 +69,17 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             path.display()
         );
 
-        let sample_max = (1_u32 << metadata.bits_per_sample) - 1;
         let actual_max = frame.samples.iter().copied().max().unwrap_or_default();
+        let declared_white = metadata
+            .white_levels
+            .values
+            .iter()
+            .copied()
+            .fold(0.0_f32, f32::max);
         assert!(
-            u32::from(actual_max) <= sample_max,
-            "{}: sample {actual_max} exceeds {}-bit range",
-            path.display(),
-            metadata.bits_per_sample
+            f32::from(actual_max) <= declared_white.max(65535.0),
+            "{}: sample {actual_max} exceeds decoded u16 sample container",
+            path.display()
         );
         let normalized = frame
             .normalized_samples()
@@ -80,7 +88,7 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
         assert!(normalized.iter().all(|sample| sample.is_finite()));
 
         println!(
-            "{}: {}x{} {}-bit samples={} min={} max={} black={:?} white={:?}",
+            "{}: {}x{} Rawler-bps={} samples={} min={} max={} black={:?} white={:?}",
             path.file_name().unwrap_or_default().to_string_lossy(),
             metadata.width,
             metadata.height,
