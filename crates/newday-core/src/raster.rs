@@ -349,6 +349,27 @@ impl RasterImage {
         unprofiled: RasterUnprofiledPolicy,
         intent: crate::icc::RenderingIntent,
     ) -> Result<RasterLinearImage, RasterColorError> {
+        if self.width == 0 || self.height == 0 {
+            return Err(RasterColorError::InvalidDimensions);
+        }
+        let actual_format = self.pixels.format();
+        if self.pixel_format != actual_format {
+            return Err(RasterColorError::PixelFormatMismatch {
+                declared: self.pixel_format,
+                actual: actual_format,
+            });
+        }
+        let expected_samples = self
+            .pixel_count()
+            .checked_mul(self.pixel_format.channels())
+            .ok_or(RasterColorError::InvalidDimensions)?;
+        if expected_samples != self.pixels.sample_count() as u64 {
+            return Err(RasterColorError::InvalidPixelBuffer {
+                expected: expected_samples,
+                actual: self.pixels.sample_count() as u64,
+            });
+        }
+
         if matches!(
             self.source_color_type,
             RasterSourceColorType::Cmyk8 | RasterSourceColorType::Cmyk16
@@ -495,6 +516,12 @@ pub struct RasterLinearImage {
 #[derive(Debug)]
 pub enum RasterColorError {
     MissingIccProfile,
+    InvalidDimensions,
+    PixelFormatMismatch {
+        declared: RasterPixelFormat,
+        actual: RasterPixelFormat,
+    },
+    InvalidPixelBuffer { expected: u64, actual: u64 },
     UnsupportedSourceColorType(RasterSourceColorType),
     UnsupportedPixelFormat(RasterPixelFormat),
     NonFiniteAlpha,
