@@ -116,9 +116,13 @@ impl TileRgba32f {
         let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
         for y in roi.y..bottom {
             for x in roi.x..right {
-                pixels.push(self.pixel_at(x, y).ok_or(
-                    TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi },
-                )?);
+                pixels.push(
+                    self.pixel_at(x, y)
+                        .ok_or(TileExecutionError::InvalidTileRegion {
+                            expected: roi,
+                            actual: self.roi,
+                        })?,
+                );
             }
         }
         Self::new(roi, pixels)
@@ -382,11 +386,7 @@ impl GraphTileExecutor {
                     return Err(TileExecutionError::Cancelled);
                 }
                 let mut per_tile = graph.required_rois(request.output, tile_roi)?;
-                clip_required_rois(
-                    &mut per_tile,
-                    request.image_width,
-                    request.image_height,
-                )?;
+                clip_required_rois(&mut per_tile, request.image_width, request.image_height)?;
                 let context = EvaluationContext {
                     graph: &graph,
                     required: &per_tile,
@@ -459,15 +459,16 @@ fn validate_request(
         || request.roi.scale_milli == 0
         || request.roi.width == 0
         || request.roi.height == 0
-        || u64::from(request.roi.x) + u64::from(request.roi.width)
-            > u64::from(request.image_width)
+        || u64::from(request.roi.x) + u64::from(request.roi.width) > u64::from(request.image_width)
         || u64::from(request.roi.y) + u64::from(request.roi.height)
             > u64::from(request.image_height)
     {
         return Err(TileExecutionError::Graph(GraphError::InvalidRoi));
     }
     graph.topological_order()?;
-    graph.node(request.output).ok_or(GraphError::UnknownNode(request.output))?;
+    graph
+        .node(request.output)
+        .ok_or(GraphError::UnknownNode(request.output))?;
     Ok(())
 }
 
@@ -521,8 +522,15 @@ fn evaluate_node(
     if context.cancellation.is_cancelled() || context.generation_cancellation.is_cancelled() {
         return Err(TileExecutionError::Cancelled);
     }
-    let node = context.graph.node(id).ok_or(GraphError::UnknownNode(id))?.clone();
-    let roi = *context.required.get(&id).ok_or(GraphError::UnknownNode(id))?;
+    let node = context
+        .graph
+        .node(id)
+        .ok_or(GraphError::UnknownNode(id))?
+        .clone();
+    let roi = *context
+        .required
+        .get(&id)
+        .ok_or(GraphError::UnknownNode(id))?;
     let key = CacheKey {
         source_fingerprint: context.request.source_fingerprint,
         node: id,
@@ -553,7 +561,10 @@ fn evaluate_node(
         let mut inputs = Vec::with_capacity(node.inputs.len());
         for input_id in &node.inputs {
             let image = evaluate_node(*input_id, context)?;
-            inputs.push(TileInput { node: *input_id, image });
+            inputs.push(TileInput {
+                node: *input_id,
+                image,
+            });
         }
         if !node.enabled {
             if inputs.len() != 1 {
@@ -604,7 +615,8 @@ impl GpuResidentTile {
         backend: Arc<dyn GpuBackend>,
         tile: &TileRgba32f,
     ) -> Result<Self, TileExecutionError> {
-        let layout = GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
+        let layout =
+            GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
         let capabilities = backend.capabilities();
         capabilities.validate_storage_bytes(layout.byte_len()?)?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
@@ -629,10 +641,9 @@ impl GpuResidentTile {
     }
 
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
-        let submission = self.backend.dispatch(
-            self.descriptor.id,
-            GpuKernelParameters::Exposure { stops },
-        )?;
+        let submission = self
+            .backend
+            .dispatch(self.descriptor.id, GpuKernelParameters::Exposure { stops })?;
         self.last_submission = Some(submission);
         Ok(())
     }
@@ -663,10 +674,7 @@ impl Drop for GpuResidentTile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        graph::{RoiHalo},
-        scheduler::CancellationToken,
-    };
+    use crate::{graph::RoiHalo, scheduler::CancellationToken};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct ConstantSource {
@@ -709,10 +717,9 @@ mod tests {
                     if cancellation.is_cancelled() {
                         return Err(TileExecutionError::Cancelled);
                     }
-                    let mut pixel = input
-                        .image
-                        .pixel_at(x, y)
-                        .ok_or_else(|| TileExecutionError::Operation("input ROI misses output".into()))?;
+                    let mut pixel = input.image.pixel_at(x, y).ok_or_else(|| {
+                        TileExecutionError::Operation("input ROI misses output".into())
+                    })?;
                     for sample in &mut pixel[..3] {
                         *sample *= 2.0;
                     }
@@ -760,7 +767,13 @@ mod tests {
             output: NodeId(2),
             image_width: 5,
             image_height: 3,
-            roi: Roi { x: 0, y: 0, width: 5, height: 3, scale_milli: 1000 },
+            roi: Roi {
+                x: 0,
+                y: 0,
+                width: 5,
+                height: 3,
+                scale_milli: 1000,
+            },
             tile_width: 2,
             tile_height: 2,
             quality: Quality::Preview,
@@ -776,13 +789,18 @@ mod tests {
             Arc::new(CpuScheduler::new(2).unwrap()),
             Arc::new(Mutex::new(TileCache::new(1_000_000))),
             source,
-            BTreeMap::from([("double-rgb".into(), Arc::new(DoubleRgb) as Arc<dyn TileOperation>)]),
+            BTreeMap::from([(
+                "double-rgb".into(),
+                Arc::new(DoubleRgb) as Arc<dyn TileOperation>,
+            )]),
         )
     }
 
     #[test]
     fn schedules_roi_tiles_crops_halo_and_caches_intermediates() {
-        let source = Arc::new(ConstantSource { calls: AtomicUsize::new(0) });
+        let source = Arc::new(ConstantSource {
+            calls: AtomicUsize::new(0),
+        });
         let executor = executor(Arc::clone(&source));
         let graph = test_graph();
         let first = executor.execute(Arc::clone(&graph), request()).unwrap();
@@ -922,18 +940,11 @@ mod tests {
             priority: TaskPriority::Interactive,
             source_fingerprint: [12; 32],
             color_context_fingerprint: [13; 32],
-            upstream_fingerprints: BTreeMap::from([
-                (NodeId(10), [14; 32]),
-                (NodeId(11), [15; 32]),
-            ]),
+            upstream_fingerprints: BTreeMap::from([(NodeId(10), [14; 32]), (NodeId(11), [15; 32])]),
         }
     }
 
-    fn collect_pixels(
-        result: &GraphTileResult,
-        width: u32,
-        height: u32,
-    ) -> Vec<[f32; 4]> {
+    fn collect_pixels(result: &GraphTileResult, width: u32, height: u32) -> Vec<[f32; 4]> {
         let mut pixels = Vec::with_capacity((width * height) as usize);
         for y in 0..height {
             for x in 0..width {
@@ -1069,9 +1080,16 @@ mod wgpu_residency_tests {
             Err(error) => panic!("GPU initialization failed: {error}"),
         };
         let source = TileRgba32f::new(
-            Roi { x: 0, y: 0, width: 2, height: 2, scale_milli: 1000 },
+            Roi {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+                scale_milli: 1000,
+            },
             vec![[0.1, 0.2, 2.0, 0.25]; 4],
-        ).unwrap();
+        )
+        .unwrap();
         let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
