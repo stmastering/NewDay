@@ -18,7 +18,12 @@ impl RawlerDecoder {
         let y = u32::try_from(value.y()).map_err(|_| RawError::InvalidArea)?;
         let width = u32::try_from(value.width()).map_err(|_| RawError::InvalidArea)?;
         let height = u32::try_from(value.height()).map_err(|_| RawError::InvalidArea)?;
-        Ok(RawRect { x, y, width, height })
+        Ok(RawRect {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 
     fn level_maps(image: &rawler::RawImage) -> Result<(LevelMap, LevelMap), RawError> {
@@ -26,7 +31,8 @@ impl RawlerDecoder {
         let black = LevelMap {
             width: u8::try_from(image.blacklevel.width).map_err(|_| RawError::InvalidLevelMap)?,
             height: u8::try_from(image.blacklevel.height).map_err(|_| RawError::InvalidLevelMap)?,
-            components: u8::try_from(image.blacklevel.cpp).map_err(|_| RawError::InvalidLevelMap)?,
+            components: u8::try_from(image.blacklevel.cpp)
+                .map_err(|_| RawError::InvalidLevelMap)?,
             values: black_values,
         };
 
@@ -66,13 +72,19 @@ impl RawlerDecoder {
             for x in 0..usize::from(width) {
                 cells.push(match config.cfa.cfa_color_at(y, x) {
                     rawler::cfa::CFAColor::RED => CfaColor::Red,
-                    rawler::cfa::CFAColor::GREEN | rawler::cfa::CFAColor::FUJI_GREEN => CfaColor::Green,
+                    rawler::cfa::CFAColor::GREEN | rawler::cfa::CFAColor::FUJI_GREEN => {
+                        CfaColor::Green
+                    }
                     rawler::cfa::CFAColor::BLUE => CfaColor::Blue,
                     _ => CfaColor::Extra,
                 });
             }
         }
-        Ok(Some(CfaPattern { width, height, cells }))
+        Ok(Some(CfaPattern {
+            width,
+            height,
+            cells,
+        }))
     }
 }
 
@@ -82,8 +94,8 @@ impl RawDecoder for RawlerDecoder {
     }
 
     fn decode_sensor(&self, path: &std::path::Path) -> Result<RawFrame, RawError> {
-        let image = rawler::decode_file(path)
-            .map_err(|error| RawError::Decoder(error.to_string()))?;
+        let image =
+            rawler::decode_file(path).map_err(|error| RawError::Decoder(error.to_string()))?;
         let cfa = Self::cfa(&image)?;
         let (black_levels, white_levels) = Self::level_maps(&image)?;
         let samples = match image.data {
@@ -121,7 +133,11 @@ impl RawDecoder for RawlerDecoder {
             xyz_to_camera: image.xyz_to_cam,
             active_area: image.active_area.map(Self::rect).transpose()?,
             recommended_crop: image.crop_area.map(Self::rect).transpose()?,
-            masked_areas: image.blackareas.into_iter().map(Self::rect).collect::<Result<_, _>>()?,
+            masked_areas: image
+                .blackareas
+                .into_iter()
+                .map(Self::rect)
+                .collect::<Result<_, _>>()?,
             orientation,
         };
         let frame = RawFrame { metadata, samples };

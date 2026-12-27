@@ -18,11 +18,19 @@ pub mod color {
     pub struct IccProfileId(pub [u8; 32]);
 
     pub fn srgb_decode(v: f32) -> f32 {
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     }
 
     pub fn srgb_encode(v: f32) -> f32 {
-        if v <= 0.0031308 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+        if v <= 0.0031308 {
+            12.92 * v
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        }
     }
 
     impl From<EncodedSrgb> for LinearSrgb {
@@ -61,7 +69,13 @@ pub mod raw {
     use std::fmt;
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CfaColor { Red, Green, Blue, Extra, Monochrome }
+    pub enum CfaColor {
+        Red,
+        Green,
+        Blue,
+        Extra,
+        Monochrome,
+    }
 
     /// Repeating sensor mosaic. The pattern is stored in row-major order and may
     /// represent Bayer, X-Trans or other repeating mosaics without special cases.
@@ -74,8 +88,10 @@ pub mod raw {
 
     impl CfaPattern {
         pub fn color_at(&self, x: u32, y: u32) -> Option<CfaColor> {
-            if self.width == 0 || self.height == 0
-                || self.cells.len() != usize::from(self.width) * usize::from(self.height) {
+            if self.width == 0
+                || self.height == 0
+                || self.cells.len() != usize::from(self.width) * usize::from(self.height)
+            {
                 return None;
             }
             let index = (y as usize % usize::from(self.height)) * usize::from(self.width)
@@ -91,17 +107,33 @@ pub mod raw {
                     cells.push(self.color_at(col + x, row + y)?);
                 }
             }
-            Some(Self { width: self.width, height: self.height, cells })
+            Some(Self {
+                width: self.width,
+                height: self.height,
+                cells,
+            })
         }
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub struct RawRect { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
+    pub struct RawRect {
+        pub x: u32,
+        pub y: u32,
+        pub width: u32,
+        pub height: u32,
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Orientation {
-        Normal, MirrorHorizontal, Rotate180, MirrorVertical,
-        Transpose, Rotate90, Transverse, Rotate270, Unknown,
+        Normal,
+        MirrorHorizontal,
+        Rotate180,
+        MirrorVertical,
+        Transpose,
+        Rotate90,
+        Transverse,
+        Rotate270,
+        Unknown,
     }
 
     /// A repeating level grid. width × height describes its spatial period;
@@ -116,22 +148,32 @@ pub mod raw {
 
     impl LevelMap {
         pub fn value_at(&self, x: u32, y: u32, component: u8) -> Option<f32> {
-            if self.width == 0 || self.height == 0 || self.components == 0
+            if self.width == 0
+                || self.height == 0
+                || self.components == 0
                 || component >= self.components
-                || self.values.len() != usize::from(self.width) * usize::from(self.height)
-                    * usize::from(self.components) {
+                || self.values.len()
+                    != usize::from(self.width)
+                        * usize::from(self.height)
+                        * usize::from(self.components)
+            {
                 return None;
             }
             let i = ((y as usize % usize::from(self.height)) * usize::from(self.width)
-                + (x as usize % usize::from(self.width))) * usize::from(self.components)
+                + (x as usize % usize::from(self.width)))
+                * usize::from(self.components)
                 + usize::from(component);
             self.values.get(i).copied()
         }
 
         fn validate(&self) -> bool {
-            self.width > 0 && self.height > 0 && self.components > 0
-                && self.values.len() == usize::from(self.width) * usize::from(self.height)
-                    * usize::from(self.components)
+            self.width > 0
+                && self.height > 0
+                && self.components > 0
+                && self.values.len()
+                    == usize::from(self.width)
+                        * usize::from(self.height)
+                        * usize::from(self.components)
                 && self.values.iter().all(|v| v.is_finite())
         }
     }
@@ -173,7 +215,9 @@ pub mod raw {
     }
 
     impl fmt::Display for RawError {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "{self:?}")
+        }
     }
     impl std::error::Error for RawError {}
 
@@ -188,16 +232,24 @@ pub mod raw {
     impl RawFrame {
         pub fn validate(&self) -> Result<(), RawError> {
             let m = &self.metadata;
-            if m.width == 0 || m.height == 0 { return Err(RawError::InvalidDimensions); }
+            if m.width == 0 || m.height == 0 {
+                return Err(RawError::InvalidDimensions);
+            }
             if !(1..=16).contains(&m.bits_per_sample) {
                 return Err(RawError::InvalidBitDepth(m.bits_per_sample));
             }
-            if m.components_per_pixel == 0 { return Err(RawError::InvalidComponentCount(0)); }
-            let expected = (m.width as usize).checked_mul(m.height as usize)
+            if m.components_per_pixel == 0 {
+                return Err(RawError::InvalidComponentCount(0));
+            }
+            let expected = (m.width as usize)
+                .checked_mul(m.height as usize)
                 .and_then(|n| n.checked_mul(usize::from(m.components_per_pixel)))
                 .ok_or(RawError::InvalidDimensions)?;
             if self.samples.len() != expected {
-                return Err(RawError::InvalidBufferLength { expected, actual: self.samples.len() });
+                return Err(RawError::InvalidBufferLength {
+                    expected,
+                    actual: self.samples.len(),
+                });
             }
             if !m.black_levels.validate() || !m.white_levels.validate() {
                 return Err(RawError::InvalidLevelMap);
@@ -205,23 +257,42 @@ pub mod raw {
             for y in 0..u32::from(m.black_levels.height.max(m.white_levels.height)) {
                 for x in 0..u32::from(m.black_levels.width.max(m.white_levels.width)) {
                     for component in 0..m.components_per_pixel {
-                        let black_component = if m.black_levels.components == 1 { 0 } else { component };
-                        let white_component = if m.white_levels.components == 1 { 0 } else { component };
-                        if (m.black_levels.components != 1 && m.black_levels.components != m.components_per_pixel)
-                            || (m.white_levels.components != 1 && m.white_levels.components != m.components_per_pixel) {
+                        let black_component = if m.black_levels.components == 1 {
+                            0
+                        } else {
+                            component
+                        };
+                        let white_component = if m.white_levels.components == 1 {
+                            0
+                        } else {
+                            component
+                        };
+                        if (m.black_levels.components != 1
+                            && m.black_levels.components != m.components_per_pixel)
+                            || (m.white_levels.components != 1
+                                && m.white_levels.components != m.components_per_pixel)
+                        {
                             return Err(RawError::InvalidLevelMap);
                         }
-                        let black = m.black_levels.value_at(x, y, black_component)
+                        let black = m
+                            .black_levels
+                            .value_at(x, y, black_component)
                             .ok_or(RawError::InvalidLevelMap)?;
-                        let white = m.white_levels.value_at(x, y, white_component)
+                        let white = m
+                            .white_levels
+                            .value_at(x, y, white_component)
                             .ok_or(RawError::InvalidLevelMap)?;
-                        if white <= black { return Err(RawError::InvalidLevels); }
+                        if white <= black {
+                            return Err(RawError::InvalidLevels);
+                        }
                     }
                 }
             }
             if let Some(cfa) = &m.cfa {
-                if cfa.width == 0 || cfa.height == 0
-                    || cfa.cells.len() != usize::from(cfa.width) * usize::from(cfa.height) {
+                if cfa.width == 0
+                    || cfa.height == 0
+                    || cfa.cells.len() != usize::from(cfa.width) * usize::from(cfa.height)
+                {
                     return Err(RawError::InvalidCfa);
                 }
             }
@@ -230,15 +301,23 @@ pub mod raw {
                     return Err(RawError::InvalidWhiteBalance);
                 }
             }
-            if m.xyz_to_camera.iter().flatten().any(|value| !value.is_finite()) {
+            if m.xyz_to_camera
+                .iter()
+                .flatten()
+                .any(|value| !value.is_finite())
+            {
                 return Err(RawError::InvalidColorMatrix);
             }
-            let valid_area = |a: RawRect| a.width > 0 && a.height > 0
-                && u64::from(a.x) + u64::from(a.width) <= u64::from(m.width)
-                && u64::from(a.y) + u64::from(a.height) <= u64::from(m.height);
+            let valid_area = |a: RawRect| {
+                a.width > 0
+                    && a.height > 0
+                    && u64::from(a.x) + u64::from(a.width) <= u64::from(m.width)
+                    && u64::from(a.y) + u64::from(a.height) <= u64::from(m.height)
+            };
             if m.active_area.is_some_and(|a| !valid_area(a))
                 || m.recommended_crop.is_some_and(|a| !valid_area(a))
-                || m.masked_areas.iter().any(|&a| !valid_area(a)) {
+                || m.masked_areas.iter().any(|&a| !valid_area(a))
+            {
                 return Err(RawError::InvalidArea);
             }
             Ok(())
@@ -263,13 +342,25 @@ pub mod raw {
             for y in 0..height {
                 for x in 0..width {
                     for component in 0..pixel_components {
-                        let black_component = if level_components == 1 { 0 } else { component as u8 };
+                        let black_component = if level_components == 1 {
+                            0
+                        } else {
+                            component as u8
+                        };
                         let white_components = usize::from(self.metadata.white_levels.components);
-                        let white_component = if white_components == 1 { 0 } else { component as u8 };
-                        let black = self.metadata.black_levels
+                        let white_component = if white_components == 1 {
+                            0
+                        } else {
+                            component as u8
+                        };
+                        let black = self
+                            .metadata
+                            .black_levels
                             .value_at(x as u32, y as u32, black_component)
                             .ok_or(RawError::InvalidLevelMap)?;
-                        let white = self.metadata.white_levels
+                        let white = self
+                            .metadata
+                            .white_levels
                             .value_at(x as u32, y as u32, white_component)
                             .ok_or(RawError::InvalidLevelMap)?;
                         let sample = self.samples[(y * width + x) * pixel_components + component];
@@ -295,16 +386,45 @@ pub mod raw {
         fn frame() -> RawFrame {
             RawFrame {
                 metadata: RawMetadata {
-                    make: "Nikon".into(), model: "NIKON D850".into(),
-                    width: 2, height: 2, bits_per_sample: 14, components_per_pixel: 1,
-                    cfa: Some(CfaPattern { width: 2, height: 2,
-                        cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue] }),
-                    black_levels: LevelMap { width: 2, height: 2, components: 1,
-                        values: vec![256.0, 256.0, 256.0, 256.0] },
-                    white_levels: LevelMap { width: 2, height: 2, components: 1,
-                        values: vec![16383.0, 16383.0, 16383.0, 16383.0] },
-                    camera_white_balance: None, xyz_to_camera: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]], active_area: None, recommended_crop: None,
-                    masked_areas: vec![], orientation: Orientation::Normal,
+                    make: "Nikon".into(),
+                    model: "NIKON D850".into(),
+                    width: 2,
+                    height: 2,
+                    bits_per_sample: 14,
+                    components_per_pixel: 1,
+                    cfa: Some(CfaPattern {
+                        width: 2,
+                        height: 2,
+                        cells: vec![
+                            CfaColor::Red,
+                            CfaColor::Green,
+                            CfaColor::Green,
+                            CfaColor::Blue,
+                        ],
+                    }),
+                    black_levels: LevelMap {
+                        width: 2,
+                        height: 2,
+                        components: 1,
+                        values: vec![256.0, 256.0, 256.0, 256.0],
+                    },
+                    white_levels: LevelMap {
+                        width: 2,
+                        height: 2,
+                        components: 1,
+                        values: vec![16383.0, 16383.0, 16383.0, 16383.0],
+                    },
+                    camera_white_balance: None,
+                    xyz_to_camera: [
+                        [1.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0],
+                        [0.0, 0.0, 1.0],
+                        [0.0, 0.0, 0.0],
+                    ],
+                    active_area: None,
+                    recommended_crop: None,
+                    masked_areas: vec![],
+                    orientation: Orientation::Normal,
                 },
                 samples: vec![256, 1024, 4096, 16000],
             }
@@ -316,15 +436,34 @@ pub mod raw {
             f.metadata.black_levels.values = vec![250.0, 251.0, 252.0, 253.0];
             assert!(f.validate().is_ok());
             assert_eq!(f.metadata.black_levels.value_at(1, 0, 0), Some(251.0));
-            assert_eq!(f.metadata.cfa.as_ref().unwrap().shifted(1, 1).unwrap().cells,
-                vec![CfaColor::Blue, CfaColor::Green, CfaColor::Green, CfaColor::Red]);
+            assert_eq!(
+                f.metadata
+                    .cfa
+                    .as_ref()
+                    .unwrap()
+                    .shifted(1, 1)
+                    .unwrap()
+                    .cells,
+                vec![
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Red
+                ]
+            );
         }
 
         #[test]
         fn sample_count_includes_components_per_pixel() {
             let mut f = frame();
             f.metadata.components_per_pixel = 3;
-            assert!(matches!(f.validate(), Err(RawError::InvalidBufferLength { expected: 12, actual: 4 })));
+            assert!(matches!(
+                f.validate(),
+                Err(RawError::InvalidBufferLength {
+                    expected: 12,
+                    actual: 4
+                })
+            ));
         }
 
         #[test]
@@ -333,7 +472,12 @@ pub mod raw {
             f.metadata.white_levels.width = 1;
             assert_eq!(f.validate(), Err(RawError::InvalidLevelMap));
             let mut f = frame();
-            f.metadata.active_area = Some(RawRect { x: 1, y: 1, width: 2, height: 2 });
+            f.metadata.active_area = Some(RawRect {
+                x: 1,
+                y: 1,
+                width: 2,
+                height: 2,
+            });
             assert_eq!(f.validate(), Err(RawError::InvalidArea));
         }
 
@@ -362,12 +506,21 @@ pub mod raw {
         fn normalization_supports_component_specific_levels() {
             let mut f = frame();
             f.metadata.components_per_pixel = 3;
-            f.samples = vec![256, 512, 768, 16383, 8192, 4096,
-                256, 512, 768, 16383, 8192, 4096];
-            f.metadata.black_levels = LevelMap { width: 1, height: 1, components: 3,
-                values: vec![256.0, 512.0, 768.0] };
-            f.metadata.white_levels = LevelMap { width: 1, height: 1, components: 3,
-                values: vec![16383.0, 8192.0, 4096.0] };
+            f.samples = vec![
+                256, 512, 768, 16383, 8192, 4096, 256, 512, 768, 16383, 8192, 4096,
+            ];
+            f.metadata.black_levels = LevelMap {
+                width: 1,
+                height: 1,
+                components: 3,
+                values: vec![256.0, 512.0, 768.0],
+            };
+            f.metadata.white_levels = LevelMap {
+                width: 1,
+                height: 1,
+                components: 3,
+                values: vec![16383.0, 8192.0, 4096.0],
+            };
             let normalized = f.normalized_samples().unwrap();
             assert_eq!(&normalized[..3], &[0.0, 0.0, 0.0]);
             assert_eq!(&normalized[3..6], &[1.0, 1.0, 1.0]);
@@ -384,7 +537,10 @@ pub mod raw {
         fn rejects_mismatched_sensor_buffer() {
             let mut f = frame();
             f.samples.pop();
-            assert!(matches!(f.validate(), Err(RawError::InvalidBufferLength { .. })));
+            assert!(matches!(
+                f.validate(),
+                Err(RawError::InvalidBufferLength { .. })
+            ));
         }
     }
 }
@@ -396,10 +552,23 @@ pub mod graph {
     pub struct NodeId(pub u64);
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum Quality { Thumbnail, Preview, Interactive, Viewport, Full, Export }
+    pub enum Quality {
+        Thumbnail,
+        Preview,
+        Interactive,
+        Viewport,
+        Full,
+        Export,
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct Roi { pub x: u32, pub y: u32, pub width: u32, pub height: u32, pub scale_milli: u32 }
+    pub struct Roi {
+        pub x: u32,
+        pub y: u32,
+        pub width: u32,
+        pub height: u32,
+        pub scale_milli: u32,
+    }
 
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct RoiHalo {
@@ -413,10 +582,10 @@ pub mod graph {
         fn expanded(self, halo: RoiHalo) -> Self {
             let x = self.x.saturating_sub(halo.left);
             let y = self.y.saturating_sub(halo.top);
-            let right = (u64::from(self.x) + u64::from(self.width)
-                + u64::from(halo.right)).min(u64::from(u32::MAX));
-            let bottom = (u64::from(self.y) + u64::from(self.height)
-                + u64::from(halo.bottom)).min(u64::from(u32::MAX));
+            let right = (u64::from(self.x) + u64::from(self.width) + u64::from(halo.right))
+                .min(u64::from(u32::MAX));
+            let bottom = (u64::from(self.y) + u64::from(self.height) + u64::from(halo.bottom))
+                .min(u64::from(u32::MAX));
             Self {
                 x,
                 y,
@@ -483,14 +652,21 @@ pub mod graph {
     }
 
     #[derive(Debug, Default, Clone)]
-    pub struct ProcessingGraph { nodes: BTreeMap<NodeId, Node> }
+    pub struct ProcessingGraph {
+        nodes: BTreeMap<NodeId, Node>,
+    }
 
     impl ProcessingGraph {
         pub fn insert(&mut self, node: Node) -> Result<(), GraphError> {
-            if self.nodes.contains_key(&node.id) { return Err(GraphError::DuplicateNode(node.id)); }
+            if self.nodes.contains_key(&node.id) {
+                return Err(GraphError::DuplicateNode(node.id));
+            }
             for input in &node.inputs {
                 if !self.nodes.contains_key(input) {
-                    return Err(GraphError::MissingInput { node: node.id, input: *input });
+                    return Err(GraphError::MissingInput {
+                        node: node.id,
+                        input: *input,
+                    });
                 }
             }
             let id = node.id;
@@ -509,14 +685,19 @@ pub mod graph {
             for node in self.nodes.values() {
                 for input in &node.inputs {
                     if !self.nodes.contains_key(input) {
-                        return Err(GraphError::MissingInput { node: node.id, input: *input });
+                        return Err(GraphError::MissingInput {
+                            node: node.id,
+                            input: *input,
+                        });
                     }
                     *indegree.get_mut(&node.id).expect("node exists") += 1;
                     outgoing.entry(*input).or_default().push(node.id);
                 }
             }
-            let mut ready: BTreeSet<NodeId> = indegree.iter()
-                .filter_map(|(id, degree)| (*degree == 0).then_some(*id)).collect();
+            let mut ready: BTreeSet<NodeId> = indegree
+                .iter()
+                .filter_map(|(id, degree)| (*degree == 0).then_some(*id))
+                .collect();
             let mut order = Vec::with_capacity(self.nodes.len());
             while let Some(id) = ready.pop_first() {
                 order.push(id);
@@ -524,11 +705,15 @@ pub mod graph {
                     for child in children {
                         let degree = indegree.get_mut(child).expect("child exists");
                         *degree -= 1;
-                        if *degree == 0 { ready.insert(*child); }
+                        if *degree == 0 {
+                            ready.insert(*child);
+                        }
                     }
                 }
             }
-            if order.len() != self.nodes.len() { return Err(GraphError::Cycle); }
+            if order.len() != self.nodes.len() {
+                return Err(GraphError::Cycle);
+            }
             Ok(order)
         }
 
@@ -558,7 +743,9 @@ pub mod graph {
             if !self.nodes.contains_key(&output) {
                 return Err(GraphError::UnknownNode(output));
             }
-            if requested.width == 0 || requested.height == 0 || requested.scale_milli == 0
+            if requested.width == 0
+                || requested.height == 0
+                || requested.scale_milli == 0
                 || u64::from(requested.x) + u64::from(requested.width) > u64::from(u32::MAX)
                 || u64::from(requested.y) + u64::from(requested.height) > u64::from(u32::MAX)
             {
@@ -568,12 +755,17 @@ pub mod graph {
             let order = self.topological_order()?;
             let mut required = BTreeMap::from([(output, requested)]);
             for id in order.into_iter().rev() {
-                let Some(node) = self.nodes.get(&id) else { continue };
-                let Some(output_roi) = required.get(&id).copied() else { continue };
+                let Some(node) = self.nodes.get(&id) else {
+                    continue;
+                };
+                let Some(output_roi) = required.get(&id).copied() else {
+                    continue;
+                };
                 let input_roi = output_roi.expanded(node.input_halo);
                 for input in &node.inputs {
                     if let Some(existing) = required.get(input).copied() {
-                        let merged = existing.union(input_roi)
+                        let merged = existing
+                            .union(input_roi)
                             .ok_or(GraphError::IncompatibleRoiScale)?;
                         required.insert(*input, merged);
                     } else {
@@ -584,7 +776,9 @@ pub mod graph {
             Ok(required)
         }
 
-        pub fn node(&self, id: NodeId) -> Option<&Node> { self.nodes.get(&id) }
+        pub fn node(&self, id: NodeId) -> Option<&Node> {
+            self.nodes.get(&id)
+        }
     }
 
     /// Small deterministic FNV-1a helper for tests and non-authoritative labels only.
@@ -600,9 +794,15 @@ pub mod graph {
         use super::*;
 
         fn node(id: u64, inputs: &[u64]) -> Node {
-            Node { id: NodeId(id), inputs: inputs.iter().copied().map(NodeId).collect(),
-                operation: "test".into(), parameter_fingerprint: [id as u8; 32],
-                algorithm_version: 1, enabled: true, input_halo: RoiHalo::default() }
+            Node {
+                id: NodeId(id),
+                inputs: inputs.iter().copied().map(NodeId).collect(),
+                operation: "test".into(),
+                parameter_fingerprint: [id as u8; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo::default(),
+            }
         }
 
         #[test]
@@ -611,7 +811,10 @@ pub mod graph {
             g.insert(node(1, &[])).unwrap();
             g.insert(node(2, &[])).unwrap();
             g.insert(node(3, &[1, 2])).unwrap();
-            assert_eq!(g.topological_order().unwrap(), vec![NodeId(1), NodeId(2), NodeId(3)]);
+            assert_eq!(
+                g.topological_order().unwrap(),
+                vec![NodeId(1), NodeId(2), NodeId(3)]
+            );
         }
 
         #[test]
@@ -621,15 +824,22 @@ pub mod graph {
             g.insert(node(2, &[1])).unwrap();
             g.insert(node(3, &[2])).unwrap();
             g.insert(node(4, &[])).unwrap();
-            assert_eq!(g.invalidation_set(NodeId(1)),
-                BTreeSet::from([NodeId(1), NodeId(2), NodeId(3)]));
+            assert_eq!(
+                g.invalidation_set(NodeId(1)),
+                BTreeSet::from([NodeId(1), NodeId(2), NodeId(3)])
+            );
         }
 
         #[test]
         fn rejects_missing_inputs_without_mutating_graph() {
             let mut g = ProcessingGraph::default();
-            assert_eq!(g.insert(node(1, &[2])),
-                Err(GraphError::MissingInput { node: NodeId(1), input: NodeId(2) }));
+            assert_eq!(
+                g.insert(node(1, &[2])),
+                Err(GraphError::MissingInput {
+                    node: NodeId(1),
+                    input: NodeId(2)
+                })
+            );
             assert!(g.topological_order().unwrap().is_empty());
         }
 
@@ -640,20 +850,48 @@ pub mod graph {
             source.input_halo = RoiHalo::default();
             g.insert(source).unwrap();
             let mut blur = node(2, &[1]);
-            blur.input_halo = RoiHalo { left: 2, top: 3, right: 4, bottom: 5 };
+            blur.input_halo = RoiHalo {
+                left: 2,
+                top: 3,
+                right: 4,
+                bottom: 5,
+            };
             g.insert(blur).unwrap();
             g.insert(node(3, &[2])).unwrap();
 
-            let required = g.required_rois(NodeId(3), Roi {
-                x: 10, y: 20, width: 30, height: 40, scale_milli: 1000,
-            }).unwrap();
-            assert_eq!(required[&NodeId(3)], Roi {
-                x: 10, y: 20, width: 30, height: 40, scale_milli: 1000,
-            });
+            let required = g
+                .required_rois(
+                    NodeId(3),
+                    Roi {
+                        x: 10,
+                        y: 20,
+                        width: 30,
+                        height: 40,
+                        scale_milli: 1000,
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                required[&NodeId(3)],
+                Roi {
+                    x: 10,
+                    y: 20,
+                    width: 30,
+                    height: 40,
+                    scale_milli: 1000,
+                }
+            );
             assert_eq!(required[&NodeId(2)], required[&NodeId(3)]);
-            assert_eq!(required[&NodeId(1)], Roi {
-                x: 8, y: 17, width: 36, height: 48, scale_milli: 1000,
-            });
+            assert_eq!(
+                required[&NodeId(1)],
+                Roi {
+                    x: 8,
+                    y: 17,
+                    width: 36,
+                    height: 48,
+                    scale_milli: 1000,
+                }
+            );
         }
 
         #[test]
@@ -663,17 +901,46 @@ pub mod graph {
             g.insert(node(2, &[1])).unwrap();
             g.insert(node(3, &[1])).unwrap();
             g.insert(node(4, &[2, 3])).unwrap();
-            let required = g.required_rois(NodeId(4), Roi {
-                x: 5, y: 5, width: 10, height: 10, scale_milli: 1000,
-            }).unwrap();
+            let required = g
+                .required_rois(
+                    NodeId(4),
+                    Roi {
+                        x: 5,
+                        y: 5,
+                        width: 10,
+                        height: 10,
+                        scale_milli: 1000,
+                    },
+                )
+                .unwrap();
             assert_eq!(required[&NodeId(1)].width, 10);
 
-            assert_eq!(g.required_rois(NodeId(4), Roi {
-                x: 5, y: 5, width: 10, height: 10, scale_milli: 0,
-            }), Err(GraphError::InvalidRoi));
-            assert_eq!(g.required_rois(NodeId(99), Roi {
-                x: 0, y: 0, width: 1, height: 1, scale_milli: 1000,
-            }), Err(GraphError::UnknownNode(NodeId(99))));
+            assert_eq!(
+                g.required_rois(
+                    NodeId(4),
+                    Roi {
+                        x: 5,
+                        y: 5,
+                        width: 10,
+                        height: 10,
+                        scale_milli: 0,
+                    }
+                ),
+                Err(GraphError::InvalidRoi)
+            );
+            assert_eq!(
+                g.required_rois(
+                    NodeId(99),
+                    Roi {
+                        x: 0,
+                        y: 0,
+                        width: 1,
+                        height: 1,
+                        scale_milli: 1000,
+                    }
+                ),
+                Err(GraphError::UnknownNode(NodeId(99)))
+            );
         }
 
         #[test]
