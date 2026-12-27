@@ -464,7 +464,7 @@ mod tests {
     }
     #[test]
     fn forced_gpu_reports_unsupported_capabilities_without_mutating_pixels() {
-        let gpu = MockGpu::new(false, 1024);
+        let gpu = MockGpu::new(false, 1024, 65_535);
         let executor = ImageExecutor::with_gpu(gpu);
         let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
         let original = pixels;
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn gpu_errors_release_resources_and_do_not_commit_partial_output() {
         for point in ["dispatch", "synchronize", "readback"] {
-            let gpu = MockGpu::new(true, 4096);
+            let gpu = MockGpu::new(true, 4096, 65_535);
             gpu.fail_on(point);
             let executor = ImageExecutor::with_gpu(gpu.clone());
             let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
