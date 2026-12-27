@@ -166,6 +166,7 @@ pub mod raw {
         InvalidWhiteBalance,
         InvalidBufferLength { expected: usize, actual: usize },
         Decoder(String),
+        UnsupportedSampleFormat,
     }
 
     impl fmt::Display for RawError {
@@ -195,15 +196,25 @@ pub mod raw {
             if self.samples.len() != expected {
                 return Err(RawError::InvalidBufferLength { expected, actual: self.samples.len() });
             }
-            if !m.black_levels.validate() || !m.white_levels.validate()
-                || m.black_levels.width != m.white_levels.width
-                || m.black_levels.height != m.white_levels.height
-                || m.black_levels.components != m.white_levels.components {
+            if !m.black_levels.validate() || !m.white_levels.validate() {
                 return Err(RawError::InvalidLevelMap);
             }
-            if m.black_levels.values.iter().zip(&m.white_levels.values)
-                .any(|(black, white)| white <= black) {
-                return Err(RawError::InvalidLevels);
+            for y in 0..u32::from(m.black_levels.height.max(m.white_levels.height)) {
+                for x in 0..u32::from(m.black_levels.width.max(m.white_levels.width)) {
+                    for component in 0..m.components_per_pixel {
+                        let black_component = if m.black_levels.components == 1 { 0 } else { component };
+                        let white_component = if m.white_levels.components == 1 { 0 } else { component };
+                        if (m.black_levels.components != 1 && m.black_levels.components != m.components_per_pixel)
+                            || (m.white_levels.components != 1 && m.white_levels.components != m.components_per_pixel) {
+                            return Err(RawError::InvalidLevelMap);
+                        }
+                        let black = m.black_levels.value_at(x, y, black_component)
+                            .ok_or(RawError::InvalidLevelMap)?;
+                        let white = m.white_levels.value_at(x, y, white_component)
+                            .ok_or(RawError::InvalidLevelMap)?;
+                        if white <= black { return Err(RawError::InvalidLevels); }
+                    }
+                }
             }
             if let Some(cfa) = &m.cfa {
                 if cfa.width == 0 || cfa.height == 0
@@ -246,12 +257,14 @@ pub mod raw {
             for y in 0..height {
                 for x in 0..width {
                     for component in 0..pixel_components {
-                        let level_component = if level_components == 1 { 0 } else { component as u8 };
+                        let black_component = if level_components == 1 { 0 } else { component as u8 };
+                        let white_components = usize::from(self.metadata.white_levels.components);
+                        let white_component = if white_components == 1 { 0 } else { component as u8 };
                         let black = self.metadata.black_levels
-                            .value_at(x as u32, y as u32, level_component)
+                            .value_at(x as u32, y as u32, black_component)
                             .ok_or(RawError::InvalidLevelMap)?;
                         let white = self.metadata.white_levels
-                            .value_at(x as u32, y as u32, level_component)
+                            .value_at(x as u32, y as u32, white_component)
                             .ok_or(RawError::InvalidLevelMap)?;
                         let sample = self.samples[(y * width + x) * pixel_components + component];
                         normalized.push((f32::from(sample) - black) / (white - black));
@@ -657,4 +670,7 @@ pub mod graph {
         }
     }
 }
+#[cfg(feature = "rawler-decoder")]
+pub mod rawler_adapter;
+
 pub mod engine;
