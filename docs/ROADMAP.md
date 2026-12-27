@@ -31,7 +31,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [ ] Add edge-aware/AHD Bayer demosaic and X-Trans support.
 - [ ] Add camera characterization and DCP support.
 - [x] Integrate an optional Little CMS RGB-float ICC adapter and graph-facing tile node with profile validation and four rendering intents.
-- [ ] Define a scene-linear working profile and explicit source/destination transfer stages; add black-point compensation policy and transform-cache keys.
+- [x] Define an initial scene-linear sRGB working profile and explicit RGB/RGBA raster-to-linear-sRGB conversion through Little CMS.
+- [ ] Add transform-cache keys, black-point compensation/adaptation policy, and grayscale/CMYK profile transforms.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
 - [x] Add deterministic ROI tile planning with clipped operation halos.
 - [x] Add graph-level backward ROI propagation for same-scale, spatially aligned nodes.
