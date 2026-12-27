@@ -224,6 +224,7 @@ mod tests {
                 camera_white_balance: None,
                 xyz_to_camera: [[1.0, 0.0, 0.0]; 4],
                 color_matrices: vec![],
+                dng_tags: vec![],
                 active_area: None,
                 recommended_crop: None,
                 masked_areas: vec![],
