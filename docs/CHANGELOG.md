@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added `color_pipeline` with explicit scene/display reference and transfer-function stages, unclamped sRGB conversion, and separate-buffer ICC transform delegation.
+- Clarified implemented ICC adapter boundaries and remaining profile parsing, working-space policy, transform caching, raster IO and monitor/output integration.
+
 ## Unreleased — 2026-12-27
 
 - Bootstrapped the Rust workspace and Windows CI workflow.
