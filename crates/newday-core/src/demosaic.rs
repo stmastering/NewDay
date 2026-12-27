@@ -63,40 +63,46 @@ fn channel(color: CfaColor) -> usize {
     }
 }
 
-fn average_neighbors(
-    samples: &[f32],
+struct MosaicView<'a> {
+    samples: &'a [f32],
     width: u32,
     height: u32,
-    cfa: &crate::raw::CfaPattern,
-    x: u32,
-    y: u32,
-    target: CfaColor,
-    offsets: &[(i32, i32)],
-) -> Result<f32, DemosaicError> {
-    let mut sum = 0.0_f64;
-    let mut count = 0_u32;
-    for &(dx, dy) in offsets {
-        let nx = i64::from(x) + i64::from(dx);
-        let ny = i64::from(y) + i64::from(dy);
-        if nx < 0 || ny < 0 || nx >= i64::from(width) || ny >= i64::from(height) {
-            continue;
+    cfa: &'a crate::raw::CfaPattern,
+}
+
+impl MosaicView<'_> {
+    fn average_neighbors(
+        &self,
+        x: u32,
+        y: u32,
+        target: CfaColor,
+        offsets: &[(i32, i32)],
+    ) -> Result<f32, DemosaicError> {
+        let mut sum = 0.0_f64;
+        let mut count = 0_u32;
+        for &(dx, dy) in offsets {
+            let nx = i64::from(x) + i64::from(dx);
+            let ny = i64::from(y) + i64::from(dy);
+            if nx < 0 || ny < 0 || nx >= i64::from(self.width) || ny >= i64::from(self.height) {
+                continue;
+            }
+            let nx = nx as u32;
+            let ny = ny as u32;
+            if self.cfa.color_at(nx, ny) != Some(target) {
+                continue;
+            }
+            sum += f64::from(self.samples[ny as usize * self.width as usize + nx as usize]);
+            count += 1;
         }
-        let nx = nx as u32;
-        let ny = ny as u32;
-        if cfa.color_at(nx, ny) != Some(target) {
-            continue;
+        if count == 0 {
+            return Err(DemosaicError::MissingNeighbor {
+                x,
+                y,
+                channel: channel(target),
+            });
         }
-        sum += f64::from(samples[ny as usize * width as usize + nx as usize]);
-        count += 1;
+        Ok((sum / f64::from(count)) as f32)
     }
-    if count == 0 {
-        return Err(DemosaicError::MissingNeighbor {
-            x,
-            y,
-            channel: channel(target),
-        });
-    }
-    Ok((sum / f64::from(count)) as f32)
 }
 
 const AXIAL: [(i32, i32); 4] = [(0, -1), (-1, 0), (1, 0), (0, 1)];
@@ -123,6 +129,12 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
     let normalized = frame
         .normalized_samples()
         .map_err(DemosaicError::InvalidFrame)?;
+    let view = MosaicView {
+        samples: &normalized,
+        width,
+        height,
+        cfa,
+    };
     let mut pixels = Vec::with_capacity(normalized.len());
 
     for y in 0..height {
