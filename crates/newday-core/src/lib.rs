@@ -374,6 +374,13 @@ pub mod raw {
         }
 
         #[test]
+        fn rejects_non_finite_camera_matrix() {
+            let mut f = frame();
+            f.metadata.xyz_to_camera[0][0] = f32::NAN;
+            assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
+        }
+
+        #[test]
         fn rejects_mismatched_sensor_buffer() {
             let mut f = frame();
             f.samples.pop();
