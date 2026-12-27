@@ -30,7 +30,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Implement Malvar-He-Cutler 5×5 linear Bayer demosaic for all four standard Bayer phases, with bilinear border fallback.
 - [ ] Add edge-aware/AHD Bayer demosaic and X-Trans support.
 - [ ] Add camera characterization and DCP support.
-- [ ] Implement ICC transforms through Little CMS.
+- [x] Integrate an optional Little CMS RGB-float ICC adapter with profile validation and four rendering intents.
+- [ ] Define a scene-linear working profile and explicit source/destination transfer stages; add black-point compensation policy and transform-cache keys.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
 - [x] Add deterministic ROI tile planning with clipped operation halos.
 - [x] Add graph-level backward ROI propagation for same-scale, spatially aligned nodes.
