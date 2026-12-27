@@ -235,7 +235,11 @@ struct GpuBufferGuard<'a> {
 
 impl<'a> GpuBufferGuard<'a> {
     fn new(backend: &'a dyn GpuBackend, id: crate::gpu::GpuBufferId) -> Self {
-        Self { backend, id, released: false }
+        Self {
+            backend,
+            id,
+            released: false,
+        }
     }
 
     fn release(mut self) -> Result<(), GpuError> {
@@ -262,7 +266,6 @@ mod tests {
     };
     use crate::gpu::{GpuBufferDescriptor, GpuBufferId, GpuCapabilities, GpuReadback};
 
-    #[derive(Default)]
     struct MockGpu {
         buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
         next_id: Mutex<u64>,
@@ -274,7 +277,14 @@ mod tests {
 
     impl MockGpu {
         fn new(supports_f32_storage: bool, max_storage: u64) -> Arc<Self> {
-            Arc::new(Self { supports_f32_storage, max_storage, ..Self::default() })
+            Arc::new(Self {
+                buffers: Mutex::new(BTreeMap::new()),
+                next_id: Mutex::new(0),
+                fail_at: Mutex::new(None),
+                supports_f32_storage,
+                max_storage,
+                releases: Mutex::new(0),
+            })
         }
 
         fn fail_on(&self, point: &'static str) {
@@ -287,7 +297,9 @@ mod tests {
     }
 
     impl GpuBackend for MockGpu {
-        fn adapter_id(&self) -> AdapterId { AdapterId(7) }
+        fn adapter_id(&self) -> AdapterId {
+            AdapterId(7)
+        }
         fn capabilities(&self) -> GpuCapabilities {
             GpuCapabilities {
                 max_buffer_size: self.max_storage.max(16),
@@ -305,38 +317,65 @@ mod tests {
             Ok(())
         }
         fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<GpuBufferDescriptor, GpuError> {
-            if self.should_fail("upload") { return Err(GpuError::Backend("upload failed".into())); }
-            let expected = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
-            if bytes.len() != expected { return Err(GpuError::InvalidReadbackLength { expected, actual: bytes.len() }); }
+            if self.should_fail("upload") {
+                return Err(GpuError::Backend("upload failed".into()));
+            }
+            let expected = usize::try_from(layout.tight_byte_len()?)
+                .map_err(|_| GpuError::SizeOverflow)?;
+            if bytes.len() != expected {
+                return Err(GpuError::InvalidReadbackLength {
+                    expected,
+                    actual: bytes.len(),
+                });
+            }
             let mut next = self.next_id.lock().unwrap();
             let id = GpuBufferId(*next + 1);
             *next += 1;
             self.buffers.lock().unwrap().insert(id, (layout, bytes.to_vec()));
-            Ok(GpuBufferDescriptor { id, adapter: self.adapter_id(), layout, allocation_bytes: expected as u64 })
+            Ok(GpuBufferDescriptor {
+                id,
+                adapter: self.adapter_id(),
+                layout,
+                allocation_bytes: expected as u64,
+            })
         }
         fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
-            if self.should_fail("readback") { return Err(GpuError::Backend("readback failed".into())); }
+            if self.should_fail("readback") {
+                return Err(GpuError::Backend("readback failed".into()));
+            }
             let buffers = self.buffers.lock().unwrap();
-            let (layout, bytes) = buffers.get(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            let (layout, bytes) = buffers
+                .get(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             GpuReadback::new(*layout, Arc::from(bytes.clone()))
         }
         fn dispatch(&self, id: GpuBufferId, parameters: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
-            if self.should_fail("dispatch") { return Err(GpuError::Backend("dispatch failed".into())); }
+            if self.should_fail("dispatch") {
+                return Err(GpuError::Backend("dispatch failed".into()));
+            }
             parameters.validate()?;
-            let multiplier = match parameters { GpuKernelParameters::Exposure { stops } => 2.0_f32.powf(stops) };
+            let multiplier = match parameters {
+                GpuKernelParameters::Exposure { stops } => 2.0_f32.powf(stops),
+            };
             let mut buffers = self.buffers.lock().unwrap();
-            let (_, bytes) = buffers.get_mut(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            let (_, bytes) = buffers
+                .get_mut(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             for chunk in bytes.chunks_exact_mut(16) {
                 for channel in 0..3 {
                     let offset = channel * 4;
-                    let value = f32::from_le_bytes(chunk[offset..offset+4].try_into().unwrap()) * multiplier;
+                    let value = f32::from_le_bytes(
+                        chunk[offset..offset + 4].try_into().unwrap(),
+                    ) * multiplier;
                     chunk[offset..offset+4].copy_from_slice(&value.to_le_bytes());
                 }
             }
             Ok(GpuSubmission { sequence: 1 })
         }
         fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
-            if self.should_fail("synchronize") { return Err(GpuError::Backend("synchronize failed".into())); }
+            if self.should_fail("synchronize") {
+                return Err(GpuError::Backend("synchronize failed".into()));
+            }
             Ok(())
         }
     }
