@@ -1,7 +1,10 @@
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$fixtureDir = Join-Path $env:TEMP "newday-d850-cc0"
+# GitHub Actions exposes RUNNER_TEMP as runner.temp. Fall back to TEMP for
+# local runs so the uploaded manifest and local fixture directory stay aligned.
+$tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$fixtureDir = Join-Path $tempRoot "newday-d850-cc0"
 New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null
 
 # Public-domain (CC0) original NEFs listed by the raw.pixls.us archive.
