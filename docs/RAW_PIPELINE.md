@@ -6,7 +6,7 @@
 2. Sensor sample unpacking with original bit depth and decoder provenance.
 3. Black/white level normalization, preserving per-channel/per-row/per-tile metadata where present.
 4. Sensor-domain corrections (masked pixels, bad pixels, linearization and camera-specific corrections as applicable).
-5. Demosaic selected by CFA and quality tier.
+5. Demosaic selected by CFA and quality tier (current CPU reference: bilinear Bayer only).
 6. Camera white balance in the correct sensor/channel domain.
 7. Camera characterization (DCP or validated matrix/profile path).
 8. Conversion into the declared scene-linear working space.
@@ -68,4 +68,6 @@ CC0 D850 NEF samples are listed by the raw.pixls.us archive and can be used as c
 
 Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA model; spatial/component level maps; sensor areas/orientation; sample layout and validation tests; unclipped sensor normalization.
 
-Not implemented: real NEF fixture validation; float DNG support; complete CFA color labels; DNG tag/DCP profile preservation; camera-matrix interpolation; demosaic; rendered RAW pipeline; priority-aware tile scheduler.
+Implemented demosaic baseline: conservative bilinear interpolation for standard 2×2 Bayer phase arrangements, after unclipped black/white normalization. It does not apply white balance, camera matrices, tone mapping or clipping. It is not an edge-aware quality algorithm.
+
+Not implemented: real NEF fixture validation; float DNG support; complete CFA color labels; DNG tag/DCP profile preservation; camera-matrix interpolation; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
