@@ -5,8 +5,7 @@
 //! space; those remain explicit graph operations owned by NewDay.
 
 use lcms2::{
-    ColorSpaceSignature, Error as LcmsError, Intent, PixelFormat, Profile, ThreadContext,
-    Transform,
+    ColorSpaceSignature, Error as LcmsError, Intent, PixelFormat, Profile, ThreadContext, Transform,
 };
 
 type RgbTransform = Transform<[f32; 3], [f32; 3], ThreadContext>;
@@ -158,12 +157,9 @@ mod tests {
     #[test]
     fn s_rgb_profile_transform_preserves_float_samples() {
         let profile = srgb_profile_bytes();
-        let transform = RgbFloatTransform::from_icc(
-            &profile,
-            &profile,
-            RenderingIntent::RelativeColorimetric,
-        )
-        .unwrap();
+        let transform =
+            RgbFloatTransform::from_icc(&profile, &profile, RenderingIntent::RelativeColorimetric)
+                .unwrap();
 
         let mut pixels = [[0.0, 0.18, 1.0], [1.25, -0.02, 0.5], [0.03, 0.7, 0.9]];
         let original = pixels;
@@ -185,7 +181,9 @@ mod tests {
 
         assert!(matches!(
             RgbFloatTransform::from_icc(&gray, &rgb, RenderingIntent::Perceptual),
-            Err(IccError::SourceProfileIsNotRgb(ColorSpaceSignature::GrayData))
+            Err(IccError::SourceProfileIsNotRgb(
+                ColorSpaceSignature::GrayData
+            ))
         ));
     }
 
@@ -200,12 +198,8 @@ mod tests {
     #[test]
     fn non_finite_input_does_not_mutate_the_buffer() {
         let profile = srgb_profile_bytes();
-        let transform = RgbFloatTransform::from_icc(
-            &profile,
-            &profile,
-            RenderingIntent::Perceptual,
-        )
-        .unwrap();
+        let transform =
+            RgbFloatTransform::from_icc(&profile, &profile, RenderingIntent::Perceptual).unwrap();
         let mut pixels = [[0.2, 0.3, 0.4], [f32::NAN, 0.5, 0.6]];
         let original = pixels;
 
