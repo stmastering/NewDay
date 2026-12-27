@@ -247,24 +247,6 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
     Ok(rgb)
 }
 
-/// Selectable CPU Bayer demosaic methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DemosaicMethod {
-    /// Fast reference interpolation for previews and edge fallback.
-    Bilinear,
-    /// Malvar-He-Cutler 5x5 linear reconstruction for detail-oriented previews.
-    MalvarHeCutler,
-}
-
-/// Common entry point for callers that store the demosaic method in a develop
-/// profile or processing-graph node.
-pub fn demosaic(frame: &RawFrame, method: DemosaicMethod) -> Result<LinearRgbImage, DemosaicError> {
-    match method {
-        DemosaicMethod::Bilinear => demosaic_bilinear(frame),
-        DemosaicMethod::MalvarHeCutler => demosaic_malvar_he_cutler(frame),
-    }
-}
-
 /// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
 ///
 /// Black/white normalization is delegated to RawFrame::normalized_samples.
