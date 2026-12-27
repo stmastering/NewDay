@@ -16,7 +16,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 
 - [ ] Implement raster IO and metadata/orientation handling.
 - [ ] Integrate a RAW decoder behind the adapter; evaluate rawler 0.8.0 (LGPL-2.1, Rust 1.89 MSRV) against LibRaw on D850 fixtures.
-- [ ] Implement CFA-aware demosaic and sensor normalization.
+- [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
+- [ ] Implement CFA-aware demosaic.
 - [ ] Add camera characterization and DCP support.
 - [ ] Implement ICC transforms through Little CMS.
 - [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
