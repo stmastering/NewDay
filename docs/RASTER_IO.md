@@ -26,9 +26,18 @@ metadata for a later explicit color-management node. Raster decoding does not ou
 scene-linear RGB. Do not feed encoded raster samples into scene-linear exposure operations
 until an explicit transfer/profile conversion has taken place.
 
-When a file contains no usable ICC/CICP information, the adapter does not invent an
-embedded profile. The caller must apply a documented fallback policy and surface that
-decision to the document/UI.
+When a file contains no usable ICC/CICP information, the decoder does not invent an
+embedded profile. With both `raster-image` and `icc-lcms2` enabled, the caller can request
+`RasterImage::to_linear_srgb`. It prefers the embedded RGB ICC profile and converts into
+an LCMS-generated linear-sRGB profile. If the ICC profile is absent, the caller must
+explicitly choose `RasterUnprofiledPolicy::AssumeSrgb`; `Reject` is the safer strict mode.
+
+The resulting `RasterLinearImage` holds scene-linear RGB and straight, unassociated alpha.
+Integer alpha is normalized to 0..=1; float alpha is preserved. RGB is not clamped and may
+contain negative values or highlight headroom. The conversion currently accepts RGB/RGBA
+8-bit, 16-bit and float buffers. Grayscale and CMYK source layouts are rejected rather
+than converted by guesswork. RAW sensor buffers still follow the separate sensor,
+demosaic and camera-characterization pipeline.
 
 ## Safety and memory limits
 
@@ -48,5 +57,6 @@ NewDay does not yet provide a separate decoder process or a process-wide memory 
 - JPEG/PNG/TIFF/WebP are supported; additional formats require explicit feature and license review.
 - Animation/frame-sequence policy, multipage TIFF page selection and orientation-applied
   rendered variants are not implemented.
-- Decode tests currently cover RGB8 PNG, 16-bit grayscale PNG, dimension limits and malformed input.
+- Decode tests cover RGB8 PNG, 16-bit grayscale PNG, JPEG/TIFF/WebP smoke paths, dimension limits and malformed input.
+- ICC integration tests cover embedded-profile use, explicit sRGB fallback, transfer-curve decoding, straight alpha preservation and unprofiled rejection.
 - Raster writing/encoding is not yet implemented.
