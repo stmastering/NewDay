@@ -13,7 +13,7 @@ use wgpu::util::DeviceExt;
 
 use crate::gpu::{
     AdapterId, GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
-    GpuError, GpuPixelFormat, GpuReadback, GpuSubmission,
+    GpuError, GpuKernel, GpuKernelParameters, GpuPixelFormat, GpuReadback, GpuSubmission,
 };
 
 struct BufferEntry {
@@ -87,18 +87,13 @@ impl WgpuBackend {
 
     /// Multiply RGB channels by 2^stops in-place. Alpha is preserved.
     /// The kernel accepts tightly packed RGBA32F rows only.
-    pub fn apply_exposure(
+    fn apply_exposure(
         &self,
         buffer_id: GpuBufferId,
         stops: f32,
     ) -> Result<GpuSubmission, GpuError> {
-        if !stops.is_finite() {
-            return Err(GpuError::Backend("exposure stops must be finite".into()));
-        }
+        GpuKernelParameters::Exposure { stops }.validate()?;
         let multiplier = 2.0_f32.powf(stops);
-        if !multiplier.is_finite() {
-            return Err(GpuError::Backend("exposure multiplier overflow".into()));
-        }
 
         let (buffer, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
@@ -387,6 +382,19 @@ impl GpuBackend for WgpuBackend {
         Ok(descriptor)
     }
 
+    fn dispatch(
+        &self,
+        id: GpuBufferId,
+        parameters: GpuKernelParameters,
+    ) -> Result<GpuSubmission, GpuError> {
+        parameters.validate()?;
+        match parameters.kernel() {
+            GpuKernel::ExposureRgba32Float => match parameters {
+                GpuKernelParameters::Exposure { stops } => self.apply_exposure(id, stops),
+            },
+        }
+    }
+
     fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
         let (source, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
@@ -487,7 +495,7 @@ mod tests {
             .collect();
         let layout = GpuBufferLayout::tight(65, 2, GpuPixelFormat::Rgba32Float).unwrap();
         let buffer = gpu.upload(layout, &source_bytes).unwrap();
-        let submission = gpu.apply_exposure(buffer.id, 1.0).unwrap();
+        let submission = gpu.dispatch(buffer.id, GpuKernelParameters::Exposure { stops: 1.0 }).unwrap();
         gpu.synchronize(submission).unwrap();
         let output = gpu.readback(buffer.id).unwrap();
 
