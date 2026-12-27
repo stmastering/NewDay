@@ -1,7 +1,8 @@
 //! Reference CPU image primitives. These contracts are deliberately independent
 //! of the eventual UI, RAW decoder and GPU backend.
 
-use std::fmt;\n
+use std::fmt;
+
 /// Bounded byte cache for rendered tiles. The cache owns immutable shared payloads;
 /// callers can keep an Arc alive after eviction without pinning the cache entry.
 pub mod cache {
