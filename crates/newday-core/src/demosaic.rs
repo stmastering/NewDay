@@ -649,12 +649,25 @@ mod tests {
 
     #[test]
     fn malvar_he_cutler_falls_back_to_bilinear_when_image_has_no_filter_interior() {
-        for (width, height) in [(1, 1), (2, 8), (8, 2), (3, 3), (4, 4)] {
+        for (width, height) in [(2, 8), (8, 2), (3, 3), (4, 4)] {
             let source = frame(rggb(), width, height);
             let mhc = demosaic_malvar_he_cutler(&source).unwrap();
             let bilinear = demosaic_bilinear(&source).unwrap();
             assert_eq!(mhc, bilinear, "fallback mismatch for {width}x{height}");
         }
+    }
+
+    #[test]
+    fn one_pixel_mosaic_is_rejected_when_missing_color_samples_cannot_be_interpolated() {
+        let source = frame(rggb(), 1, 1);
+        assert_eq!(
+            demosaic_malvar_he_cutler(&source),
+            Err(DemosaicError::MissingNeighbor {
+                x: 0,
+                y: 0,
+                channel: 1,
+            })
+        );
     }
 
     #[test]
