@@ -31,9 +31,10 @@ $manifest = foreach ($sample in $samples) {
     $hash = Get-FileHash -Algorithm SHA256 -Path $path
     [PSCustomObject]@{
         File = $sample.Name
+        ArchiveId = $sample.Id
         Bytes = (Get-Item $path).Length
         SHA256 = $hash.Hash.ToLowerInvariant()
-        Source = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/"
+        Source = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/$([uri]::EscapeDataString($sample.RemoteName))"
         License = "CC0 (archive declaration; verify item metadata before redistribution)"
     }
 }
