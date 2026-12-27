@@ -953,5 +953,5 @@ pub mod graph {
 #[cfg(feature = "rawler-decoder")]
 pub mod rawler_adapter;
 
-pub mod engine;
 pub mod demosaic;
+pub mod engine;

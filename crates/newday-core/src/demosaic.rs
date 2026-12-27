@@ -23,8 +23,12 @@ impl std::fmt::Display for DemosaicError {
 impl std::error::Error for DemosaicError {}
 
 fn is_bayer(frame: &RawFrame) -> bool {
-    let Some(cfa) = &frame.metadata.cfa else { return false; };
-    if cfa.width != 2 || cfa.height != 2 || cfa.cells.len() != 4 { return false; }
+    let Some(cfa) = &frame.metadata.cfa else {
+        return false;
+    };
+    if cfa.width != 2 || cfa.height != 2 || cfa.cells.len() != 4 {
+        return false;
+    }
     let mut red = 0;
     let mut green = 0;
     let mut blue = 0;
@@ -51,27 +55,46 @@ fn is_bayer(frame: &RawFrame) -> bool {
 }
 
 fn channel(color: CfaColor) -> usize {
-    match color { CfaColor::Red => 0, CfaColor::Green => 1, CfaColor::Blue => 2, _ => 0 }
+    match color {
+        CfaColor::Red => 0,
+        CfaColor::Green => 1,
+        CfaColor::Blue => 2,
+        _ => 0,
+    }
 }
 
 fn average_neighbors(
-    samples: &[f32], width: u32, height: u32, cfa: &crate::raw::CfaPattern,
-    x: u32, y: u32, target: CfaColor, offsets: &[(i32, i32)],
+    samples: &[f32],
+    width: u32,
+    height: u32,
+    cfa: &crate::raw::CfaPattern,
+    x: u32,
+    y: u32,
+    target: CfaColor,
+    offsets: &[(i32, i32)],
 ) -> Result<f32, DemosaicError> {
     let mut sum = 0.0_f64;
     let mut count = 0_u32;
     for &(dx, dy) in offsets {
         let nx = i64::from(x) + i64::from(dx);
         let ny = i64::from(y) + i64::from(dy);
-        if nx < 0 || ny < 0 || nx >= i64::from(width) || ny >= i64::from(height) { continue; }
+        if nx < 0 || ny < 0 || nx >= i64::from(width) || ny >= i64::from(height) {
+            continue;
+        }
         let nx = nx as u32;
         let ny = ny as u32;
-        if cfa.color_at(nx, ny) != Some(target) { continue; }
+        if cfa.color_at(nx, ny) != Some(target) {
+            continue;
+        }
         sum += f64::from(samples[ny as usize * width as usize + nx as usize]);
         count += 1;
     }
     if count == 0 {
-        return Err(DemosaicError::MissingNeighbor { x, y, channel: channel(target) });
+        return Err(DemosaicError::MissingNeighbor {
+            x,
+            y,
+            channel: channel(target),
+        });
     }
     Ok((sum / f64::from(count)) as f32)
 }
@@ -87,13 +110,19 @@ const VERTICAL: [(i32, i32); 2] = [(0, -1), (0, 1)];
 /// No white balance, camera matrix, tone curve, display gamma or clipping is applied.
 pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     frame.validate().map_err(DemosaicError::InvalidFrame)?;
-    let cfa = frame.metadata.cfa.as_ref().ok_or(DemosaicError::MissingCfa)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
     let width = frame.metadata.width;
     let height = frame.metadata.height;
-    let normalized = frame.normalized_samples().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
     let mut pixels = Vec::with_capacity(normalized.len());
 
     for y in 0..height {
@@ -104,28 +133,91 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
             match site {
                 CfaColor::Red => {
                     rgb[0] = own;
-                    rgb[1] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Green, &AXIAL)?;
-                    rgb[2] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Blue, &DIAGONAL)?;
+                    rgb[1] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Green,
+                        &AXIAL,
+                    )?;
+                    rgb[2] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Blue,
+                        &DIAGONAL,
+                    )?;
                 }
                 CfaColor::Blue => {
                     rgb[2] = own;
-                    rgb[1] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Green, &AXIAL)?;
-                    rgb[0] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Red, &DIAGONAL)?;
+                    rgb[1] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Green,
+                        &AXIAL,
+                    )?;
+                    rgb[0] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Red,
+                        &DIAGONAL,
+                    )?;
                 }
                 CfaColor::Green => {
                     rgb[1] = own;
                     let red_offsets = if cfa.color_at(x.saturating_sub(1), y) == Some(CfaColor::Red)
-                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Red) {
+                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Red)
+                    {
                         &HORIZONTAL
-                    } else { &VERTICAL };
-                    let blue_offsets = if cfa.color_at(x.saturating_sub(1), y) == Some(CfaColor::Blue)
-                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Blue) {
+                    } else {
+                        &VERTICAL
+                    };
+                    let blue_offsets = if cfa.color_at(x.saturating_sub(1), y)
+                        == Some(CfaColor::Blue)
+                        || cfa.color_at(x.saturating_add(1), y) == Some(CfaColor::Blue)
+                    {
                         &HORIZONTAL
-                    } else { &VERTICAL };
-                    rgb[0] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Red, red_offsets)?;
-                    rgb[2] = average_neighbors(&normalized, width, height, cfa, x, y, CfaColor::Blue, blue_offsets)?;
+                    } else {
+                        &VERTICAL
+                    };
+                    rgb[0] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Red,
+                        red_offsets,
+                    )?;
+                    rgb[2] = average_neighbors(
+                        &normalized,
+                        width,
+                        height,
+                        cfa,
+                        x,
+                        y,
+                        CfaColor::Blue,
+                        blue_offsets,
+                    )?;
                 }
-                CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
+                CfaColor::Extra | CfaColor::Monochrome => {
+                    return Err(DemosaicError::UnsupportedCfa)
+                }
             }
             pixels.push(rgb);
         }
@@ -143,18 +235,39 @@ mod tests {
         for y in 0..height {
             for x in 0..width {
                 samples.push(match cfa.color_at(x, y).unwrap() {
-                    CfaColor::Red => 800, CfaColor::Green => 400, CfaColor::Blue => 200, _ => 0,
+                    CfaColor::Red => 800,
+                    CfaColor::Green => 400,
+                    CfaColor::Blue => 200,
+                    _ => 0,
                 });
             }
         }
         RawFrame {
             metadata: RawMetadata {
-                make: "Test".into(), model: "Bayer".into(), width, height,
-                bits_per_sample: 12, components_per_pixel: 1, cfa: Some(cfa),
-                black_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![0.0] },
-                white_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![1000.0] },
-                camera_white_balance: None, xyz_to_camera: [[1.0, 0.0, 0.0]; 4],
-                active_area: None, recommended_crop: None, masked_areas: vec![],
+                make: "Test".into(),
+                model: "Bayer".into(),
+                width,
+                height,
+                bits_per_sample: 12,
+                components_per_pixel: 1,
+                cfa: Some(cfa),
+                black_levels: LevelMap {
+                    width: 1,
+                    height: 1,
+                    components: 1,
+                    values: vec![0.0],
+                },
+                white_levels: LevelMap {
+                    width: 1,
+                    height: 1,
+                    components: 1,
+                    values: vec![1000.0],
+                },
+                camera_white_balance: None,
+                xyz_to_camera: [[1.0, 0.0, 0.0]; 4],
+                active_area: None,
+                recommended_crop: None,
+                masked_areas: vec![],
                 orientation: Orientation::Normal,
             },
             samples,
@@ -162,7 +275,16 @@ mod tests {
     }
 
     fn rggb() -> CfaPattern {
-        CfaPattern { width: 2, height: 2, cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue] }
+        CfaPattern {
+            width: 2,
+            height: 2,
+            cells: vec![
+                CfaColor::Red,
+                CfaColor::Green,
+                CfaColor::Green,
+                CfaColor::Blue,
+            ],
+        }
     }
 
     #[test]
@@ -180,22 +302,58 @@ mod tests {
     fn supports_all_four_bayer_phase_arrangements() {
         let patterns = [
             rggb(),
-            CfaPattern { width: 2, height: 2, cells: vec![CfaColor::Blue, CfaColor::Green, CfaColor::Green, CfaColor::Red] },
-            CfaPattern { width: 2, height: 2, cells: vec![CfaColor::Green, CfaColor::Red, CfaColor::Blue, CfaColor::Green] },
-            CfaPattern { width: 2, height: 2, cells: vec![CfaColor::Green, CfaColor::Blue, CfaColor::Red, CfaColor::Green] },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Red,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Red,
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Blue,
+                    CfaColor::Red,
+                    CfaColor::Green,
+                ],
+            },
         ];
         for pattern in patterns {
             let image = demosaic_bilinear(&frame(pattern, 8, 8)).unwrap();
             assert!(image.pixels().iter().all(|pixel| {
-                (pixel[0] - 0.8).abs() < 1e-6 && (pixel[1] - 0.4).abs() < 1e-6 && (pixel[2] - 0.2).abs() < 1e-6
+                (pixel[0] - 0.8).abs() < 1e-6
+                    && (pixel[1] - 0.4).abs() < 1e-6
+                    && (pixel[2] - 0.2).abs() < 1e-6
             }));
         }
     }
 
     #[test]
     fn rejects_non_bayer_cfa_instead_of_guessing() {
-        let xtrans = CfaPattern { width: 3, height: 3, cells: vec![CfaColor::Green; 9] };
-        assert_eq!(demosaic_bilinear(&frame(xtrans, 8, 8)).unwrap_err(), DemosaicError::UnsupportedCfa);
+        let xtrans = CfaPattern {
+            width: 3,
+            height: 3,
+            cells: vec![CfaColor::Green; 9],
+        };
+        assert_eq!(
+            demosaic_bilinear(&frame(xtrans, 8, 8)).unwrap_err(),
+            DemosaicError::UnsupportedCfa
+        );
     }
 
     #[test]
