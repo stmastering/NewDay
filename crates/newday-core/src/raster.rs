@@ -469,7 +469,9 @@ mod tests {
         let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(
             3,
             2,
-            vec![32, 64, 96, 128, 160, 192, 224, 240, 16, 48, 80, 112, 144, 176, 208, 240, 8, 24],
+            vec![
+                32, 64, 96, 128, 160, 192, 224, 240, 16, 48, 80, 112, 144, 176, 208, 240, 8, 24,
+            ],
         )
         .unwrap();
         for format in [ImageFormat::Jpeg, ImageFormat::Tiff, ImageFormat::WebP] {
@@ -477,11 +479,9 @@ mod tests {
             DynamicImage::ImageRgb8(source.clone())
                 .write_to(&mut cursor, format)
                 .unwrap();
-            let raster = RasterImage::decode_bytes(
-                &cursor.into_inner(),
-                RasterDecodeLimits::default(),
-            )
-            .unwrap();
+            let raster =
+                RasterImage::decode_bytes(&cursor.into_inner(), RasterDecodeLimits::default())
+                    .unwrap();
             assert_eq!(raster.format, map_format(format).unwrap());
             assert_eq!((raster.width, raster.height), (3, 2));
             assert_eq!(raster.pixel_format, RasterPixelFormat::Rgb8);
