@@ -10,18 +10,18 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Define deterministic DAG ordering, descendant invalidation and cache identity.
 - [x] Add Windows CI workflow for format, test and clippy checks.
 - [ ] Obtain and license a Nikon D850 NEF fixture corpus.
-- [ ] Run the first CI workflow and resolve any failures.
+- [x] Run the first Windows CI workflow; format, tests and Clippy passed.
 
 ## Image engine
 
 - [ ] Implement raster IO and metadata/orientation handling.
-- [ ] Integrate one RAW decoder behind the adapter; compare rawler and LibRaw on D850 fixtures.
+- [ ] Integrate a RAW decoder behind the adapter; evaluate rawler 0.8.0 (LGPL-2.1, Rust 1.89 MSRV) against LibRaw on D850 fixtures.
 - [ ] Implement CFA-aware demosaic and sensor normalization.
 - [ ] Add camera characterization and DCP support.
 - [ ] Implement ICC transforms through Little CMS.
-- [ ] Add scene-linear image buffer and pixel-format contracts.
-- [ ] Add ROI propagation and operation-specific halo contracts.
-- [ ] Add bounded CPU tile scheduler and cache storage.
+- [x] Add scene-linear RGB float buffer and unclamped exposure reference operation.
+- [x] Add deterministic ROI tile planning with clipped operation halos.
+- [ ] Add graph-level backward ROI propagation and bounded CPU tile scheduler/cache storage.
 - [ ] Add wgpu backend and CPU/GPU parity tests.
 
 ## Application
