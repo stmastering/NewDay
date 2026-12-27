@@ -105,7 +105,7 @@ impl MosaicView<'_> {
             }
         }
         nearest
-            .map(|(_, value)| f32::from(value))
+            .map(|(_, value)| value)
             .ok_or(DemosaicError::MissingNeighbor {
                 x,
                 y,
@@ -153,7 +153,7 @@ impl MosaicView<'_> {
                     let distance = (dx * dx + dy * dy) as u64;
                     let value = self.samples[sy as usize * self.width as usize + sx as usize];
                     if nearest.is_none_or(|(best, _)| distance < best) {
-                        nearest = Some((distance, f32::from(value)));
+                        nearest = Some((distance, value));
                     }
                 }
             }
