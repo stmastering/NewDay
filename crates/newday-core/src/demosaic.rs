@@ -566,7 +566,11 @@ mod tests {
             let image = demosaic_rcd(&source).unwrap();
             let cfa = source.metadata.cfa.as_ref().unwrap();
 
-            assert!(image.pixels().iter().flatten().all(|sample| sample.is_finite()));
+            assert!(image
+                .pixels()
+                .iter()
+                .flatten()
+                .all(|sample| sample.is_finite()));
 
             for y in 0..16 {
                 for x in 0..16 {
