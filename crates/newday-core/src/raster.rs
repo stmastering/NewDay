@@ -391,23 +391,34 @@ impl RasterImage {
             },
         };
 
-        let (encoded_rgb, alpha) = self.encoded_rgb_alpha()?;
         let linear_profile =
             crate::icc::linear_srgb_profile_bytes().map_err(RasterColorError::Icc)?;
         let transform =
             crate::icc::RgbFloatTransform::from_icc(&source_profile, &linear_profile, intent)
                 .map_err(RasterColorError::Icc)?;
 
-        let mut linear_rgb = vec![[0.0; 3]; encoded_rgb.len()];
-        transform
-            .transform_into(&encoded_rgb, &mut linear_rgb)
-            .map_err(RasterColorError::Icc)?;
+        // Keep only small conversion tiles in temporary memory. The source raster
+        // and final linear buffer are the only full-frame allocations.
+        const TILE_PIXELS: usize = 4096;
+        let pixel_count = usize::try_from(self.pixel_count())
+            .map_err(|_| RasterColorError::InvalidDimensions)?;
+        let mut pixels = Vec::with_capacity(pixel_count);
 
-        let pixels = linear_rgb
-            .into_iter()
-            .zip(alpha)
-            .map(|(rgb, alpha)| [rgb[0], rgb[1], rgb[2], alpha])
-            .collect();
+        for start in (0..pixel_count).step_by(TILE_PIXELS) {
+            let end = start.saturating_add(TILE_PIXELS).min(pixel_count);
+            let (encoded_rgb, alpha) = self.encoded_rgb_alpha_range(start, end)?;
+            let mut linear_rgb = vec![[0.0; 3]; encoded_rgb.len()];
+            transform
+                .transform_into(&encoded_rgb, &mut linear_rgb)
+                .map_err(RasterColorError::Icc)?;
+
+            pixels.extend(
+                linear_rgb
+                    .into_iter()
+                    .zip(alpha)
+                    .map(|(rgb, alpha)| [rgb[0], rgb[1], rgb[2], alpha]),
+            );
+        }
 
         Ok(RasterLinearImage {
             width: self.width,
@@ -417,14 +428,17 @@ impl RasterImage {
     }
 
     #[cfg(feature = "icc-lcms2")]
-    fn encoded_rgb_alpha(&self) -> Result<(Vec<[f32; 3]>, Vec<f32>), RasterColorError> {
-        let pixel_count = self.pixel_count() as usize;
-        let mut rgb = Vec::with_capacity(pixel_count);
-        let mut alpha = Vec::with_capacity(pixel_count);
+    fn encoded_rgb_alpha_range(
+        &self,
+        start: usize,
+        end: usize,
+    ) -> Result<(Vec<[f32; 3]>, Vec<f32>), RasterColorError> {
+        let mut rgb = Vec::with_capacity(end.saturating_sub(start));
+        let mut alpha = Vec::with_capacity(end.saturating_sub(start));
 
         match &self.pixels {
             RasterPixels::Rgb8(values) => {
-                for pixel in values.as_chunks::<3>().0 {
+                for pixel in &values.as_chunks::<3>().0[start..end] {
                     rgb.push([
                         f32::from(pixel[0]) / 255.0,
                         f32::from(pixel[1]) / 255.0,
@@ -434,7 +448,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgba8(values) => {
-                for pixel in values.as_chunks::<4>().0 {
+                for pixel in &values.as_chunks::<4>().0[start..end] {
                     rgb.push([
                         f32::from(pixel[0]) / 255.0,
                         f32::from(pixel[1]) / 255.0,
@@ -444,7 +458,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgb16(values) => {
-                for pixel in values.as_chunks::<3>().0 {
+                for pixel in &values.as_chunks::<3>().0[start..end] {
                     rgb.push([
                         f32::from(pixel[0]) / 65_535.0,
                         f32::from(pixel[1]) / 65_535.0,
@@ -454,7 +468,7 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgba16(values) => {
-                for pixel in values.as_chunks::<4>().0 {
+                for pixel in &values.as_chunks::<4>().0[start..end] {
                     rgb.push([
                         f32::from(pixel[0]) / 65_535.0,
                         f32::from(pixel[1]) / 65_535.0,
@@ -464,13 +478,13 @@ impl RasterImage {
                 }
             }
             RasterPixels::Rgb32F(values) => {
-                for pixel in values.as_chunks::<3>().0 {
+                for pixel in &values.as_chunks::<3>().0[start..end] {
                     rgb.push([pixel[0], pixel[1], pixel[2]]);
                     alpha.push(1.0);
                 }
             }
             RasterPixels::Rgba32F(values) => {
-                for pixel in values.as_chunks::<4>().0 {
+                for pixel in &values.as_chunks::<4>().0[start..end] {
                     rgb.push([pixel[0], pixel[1], pixel[2]]);
                     alpha.push(pixel[3]);
                 }
