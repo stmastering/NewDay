@@ -15,7 +15,8 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 ## Image engine
 
 - [ ] Implement raster IO and metadata/orientation handling.
-- [ ] Integrate a RAW decoder behind the adapter; evaluate rawler 0.8.0 (LGPL-2.1, Rust 1.89 MSRV) against LibRaw on D850 fixtures.
+- [x] Add optional rawler 0.8.0 (LGPL-2.1) decoder adapter preserving sensor samples and metadata.
+- [ ] Validate decoder metadata and image output against licensed D850 NEF fixtures.
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
 - [ ] Implement CFA-aware demosaic.
 - [ ] Add camera characterization and DCP support.
