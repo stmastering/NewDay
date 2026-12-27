@@ -4,7 +4,7 @@ NewDay is a native Windows-first, non-destructive photo editor. The initial engi
 
 ## Engineering status
 
-This repository is being bootstrapped. No image decoder, camera profile database, GPU renderer, desktop UI, or export pipeline is claimed to be production-ready yet. The current foundation defines contracts and testable CPU-side primitives before integrating platform-sensitive dependencies.
+This repository is being bootstrapped. An optional rawler 0.8.0 sensor decoder is integrated, but camera fixture validation, demosaic, camera-profile processing, GPU rendering, desktop UI, and export are not production-ready. The current foundation defines contracts and testable CPU-side primitives before integrating platform-sensitive dependencies.
 
 ## Architecture direction
 
@@ -19,7 +19,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Research](docs/ARCHITECTURE_RESEARCH.
 
 ## Build
 
-Requires a current stable Rust toolchain.
+Requires Rust 1.89 or newer. The optional rawler decoder is LGPL-2.1; see [third-party notices](docs/THIRD_PARTY.md).
 
 ```sh
 cargo test --workspace
