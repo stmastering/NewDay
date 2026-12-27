@@ -24,10 +24,13 @@ Rawler's published camera support lists the Nikon D850 for 12-bit and 14-bit NEF
 
 The adapter currently transfers integer sample buffers, dimensions, bit depth, component count, make/model, repeating CFA, black/white level maps, camera white balance (when valid), XYZ-to-camera matrix, active/crop/masked areas and orientation.
 
+Implementation details:
+
+- For a single-plane mosaic, Rawler's RGBE plane black/white levels are expanded into a repeating spatial map using the CFA pattern and the least-common-multiple of spatial/CFA periods. This preserves per-color levels without changing the one-sample-per-pixel buffer.
+
 Known limitations are explicit:
 
 - Float DNG buffers return `UnsupportedSampleFormat`; they are not coerced to integers.
-- For a single-plane mosaic, Rawler's RGBE plane black/white levels are expanded into a repeating spatial map using the CFA pattern and the least-common-multiple of spatial/CFA periods. This preserves per-color levels without changing the one-sample-per-pixel buffer.
 - CFA colors other than red, green (including Fuji green) and blue are represented as `Extra`; richer sensor color labels are not yet retained.
 - Rawler's dual-illuminant `color_matrix` map and DNG profile/tag data are not yet preserved. The transferred XYZ-to-camera matrix is not a substitute for complete DCP support.
 - The adapter does not yet expose decoder warnings or a verified statement about optical-black margin inclusion/cropping semantics.
@@ -53,4 +56,4 @@ CC0 D850 NEF samples are listed by the raw.pixls.us archive and can be used as c
 
 Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA model; spatial/component level maps; sensor areas/orientation; sample layout and validation tests; unclipped sensor normalization.
 
-Not implemented: real NEF fixture validation; float DNG support; complete CFA color labels; DNG tag/DCP profile preservation; camera-matrix interpolation; demosaic; rendered RAW pipeline; bounded tile cache/scheduler.
+Not implemented: real NEF fixture validation; float DNG support; complete CFA color labels; DNG tag/DCP profile preservation; camera-matrix interpolation; demosaic; rendered RAW pipeline; priority-aware tile scheduler.
