@@ -954,3 +954,4 @@ pub mod graph {
 pub mod rawler_adapter;
 
 pub mod engine;
+pub mod demosaic;
