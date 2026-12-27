@@ -71,6 +71,17 @@ impl TileRgba32f {
         self.pixels.get(index).copied()
     }
 
+    fn crop(&self, roi: Roi) -> Result<Self, TileExecutionError> {
+        let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
+        for y in roi.y..roi.y + roi.height {
+            for x in roi.x..roi.x + roi.width {
+                pixels.push(self.pixel_at(x, y).ok_or(
+                    TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi },
+                )?);
+            }
+        }
+        Self::new(roi, pixels)
+    }
     fn to_le_bytes(&self) -> Result<Arc<[u8]>, TileExecutionError> {
         let byte_count = self
             .pixels
@@ -310,18 +321,18 @@ impl GraphTileExecutor {
                     request.image_width,
                     request.image_height,
                 )?;
-                evaluate_node(
-                    request.output,
-                    &graph,
-                    &per_tile,
-                    &request,
-                    source.as_ref(),
-                    &operations,
-                    &cache,
-                    &token,
-                    &cache_hits,
-                    &computed_tiles,
-                )
+                let context = EvaluationContext {
+                    graph: &graph,
+                    required: &per_tile,
+                    request: &request,
+                    source: source.as_ref(),
+                    operations: &operations,
+                    cache: &cache,
+                    cancellation: &token,
+                    cache_hits: &cache_hits,
+                    computed_tiles: &computed_tiles,
+                };
+                evaluate_node(request.output, &context)
             }));
         }
 
@@ -420,72 +431,73 @@ fn clip_required_rois(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
+struct EvaluationContext<'a> {
+    graph: &'a ProcessingGraph,
+    required: &'a BTreeMap<NodeId, Roi>,
+    request: &'a GraphTileRequest,
+    source: &'a dyn TileSource,
+    operations: &'a BTreeMap<String, Arc<dyn TileOperation>>,
+    cache: &'a Arc<Mutex<TileCache>>,
+    cancellation: &'a crate::scheduler::CancellationToken,
+    cache_hits: &'a AtomicUsize,
+    computed_tiles: &'a AtomicUsize,
+}
+
 fn evaluate_node(
     id: NodeId,
-    graph: &ProcessingGraph,
-    required: &BTreeMap<NodeId, Roi>,
-    request: &GraphTileRequest,
-    source: &dyn TileSource,
-    operations: &BTreeMap<String, Arc<dyn TileOperation>>,
-    cache: &Arc<Mutex<TileCache>>,
-    cancellation: &crate::scheduler::CancellationToken,
-    cache_hits: &AtomicUsize,
-    computed_tiles: &AtomicUsize,
+    context: &EvaluationContext<'_>,
 ) -> Result<TileRgba32f, TileExecutionError> {
-    if cancellation.is_cancelled() {
+    if context.cancellation.is_cancelled() {
         return Err(TileExecutionError::Cancelled);
     }
-    let node = graph.node(id).ok_or(GraphError::UnknownNode(id))?.clone();
-    let roi = *required.get(&id).ok_or(GraphError::UnknownNode(id))?;
+    let node = context.graph.node(id).ok_or(GraphError::UnknownNode(id))?.clone();
+    let roi = *context.required.get(&id).ok_or(GraphError::UnknownNode(id))?;
     let key = CacheKey {
-        source_fingerprint: request.source_fingerprint,
+        source_fingerprint: context.request.source_fingerprint,
         node: id,
-        upstream_fingerprint: *request
+        upstream_fingerprint: *context
+            .request
             .upstream_fingerprints
             .get(&id)
             .ok_or(TileExecutionError::MissingNodeFingerprint(id))?,
         parameter_fingerprint: node.parameter_fingerprint,
         algorithm_version: node.algorithm_version,
         roi,
-        quality: request.quality,
-        color_context_fingerprint: request.color_context_fingerprint,
+        quality: context.request.quality,
+        color_context_fingerprint: context.request.color_context_fingerprint,
     };
-    if let Some(bytes) = cache
+    if let Some(bytes) = context
+        .cache
         .lock()
         .map_err(|_| TileExecutionError::CachePoisoned)?
         .get(&key)
     {
-        cache_hits.fetch_add(1, Ordering::Relaxed);
+        context.cache_hits.fetch_add(1, Ordering::Relaxed);
         return TileRgba32f::from_le_bytes(roi, &bytes);
     }
 
     let output = if node.inputs.is_empty() {
-        source.load(&node, roi, cancellation)?
+        context.source.load(&node, roi, context.cancellation)?
     } else {
         let mut inputs = Vec::with_capacity(node.inputs.len());
         for input_id in &node.inputs {
-            let image = evaluate_node(
-                *input_id,
-                graph,
-                required,
-                request,
-                source,
-                operations,
-                cache,
-                cancellation,
-                cache_hits,
-                computed_tiles,
-            )?;
-            inputs.push(TileInput {
-                node: *input_id,
-                image,
-            });
+            let image = evaluate_node(*input_id, context)?;
+            inputs.push(TileInput { node: *input_id, image });
         }
-        let operation = operations
-            .get(&node.operation)
-            .ok_or_else(|| TileExecutionError::MissingOperation(node.operation.clone()))?;
-        operation.process(&node, roi, &inputs, cancellation)?
+        if !node.enabled {
+            if inputs.len() != 1 {
+                return Err(TileExecutionError::Operation(
+                    "a disabled non-source node must have exactly one input".into(),
+                ));
+            }
+            inputs[0].image.crop(roi)?
+        } else {
+            let operation = context
+                .operations
+                .get(&node.operation)
+                .ok_or_else(|| TileExecutionError::MissingOperation(node.operation.clone()))?;
+            operation.process(&node, roi, &inputs, context.cancellation)?
+        }
     };
     if output.roi != roi {
         return Err(TileExecutionError::InvalidTileRegion {
@@ -493,15 +505,16 @@ fn evaluate_node(
             actual: output.roi,
         });
     }
-    if cancellation.is_cancelled() {
+    if context.cancellation.is_cancelled() {
         return Err(TileExecutionError::Cancelled);
     }
     let bytes = output.to_le_bytes()?;
-    cache
+    context
+        .cache
         .lock()
         .map_err(|_| TileExecutionError::CachePoisoned)?
         .insert(key, bytes);
-    computed_tiles.fetch_add(1, Ordering::Relaxed);
+    context.computed_tiles.fetch_add(1, Ordering::Relaxed);
     Ok(output)
 }
 
