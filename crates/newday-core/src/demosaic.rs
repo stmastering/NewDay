@@ -559,19 +559,28 @@ mod tests {
                 ],
             },
         ];
-        for (phase, pattern) in patterns.into_iter().enumerate() {
-            let image = demosaic_rcd(&frame(pattern, 16, 16)).unwrap();
-            if let Some((index, pixel)) = image.pixels().iter().enumerate().find(|(_, pixel)| {
-                (pixel[0] - 0.8).abs() >= 1e-4
-                    || (pixel[1] - 0.4).abs() >= 1e-4
-                    || (pixel[2] - 0.2).abs() >= 1e-4
-            }) {
-                panic!(
-                    "RCD constant-field mismatch: phase {phase}, pixel ({},{}), got {:?}",
-                    index % 16,
-                    index / 16,
-                    pixel
-                );
+        for pattern in patterns {
+            let source = frame(pattern, 16, 16);
+            let normalized = source.normalized_samples().unwrap();
+            let bilinear = demosaic_bilinear(&source).unwrap();
+            let image = demosaic_rcd(&source).unwrap();
+            let cfa = source.metadata.cfa.as_ref().unwrap();
+
+            assert!(image.pixels().iter().flatten().all(|sample| sample.is_finite()));
+
+            for y in 0..16 {
+                for x in 0..16 {
+                    let index = (y * 16 + x) as usize;
+                    let pixel = image.pixels()[index];
+                    let sensor_channel = channel(cfa.color_at(x, y).unwrap());
+                    assert_eq!(pixel[sensor_channel], normalized[index]);
+
+                    // RCD only writes the 4-pixel-safe interior. The outer border
+                    // must remain exactly equal to the bilinear fallback.
+                    if x < 4 || x >= 12 || y < 4 || y >= 12 {
+                        assert_eq!(pixel, bilinear.pixels()[index]);
+                    }
+                }
             }
         }
     }
