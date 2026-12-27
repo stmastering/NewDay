@@ -145,49 +145,13 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
             match site {
                 CfaColor::Red => {
                     rgb[0] = own;
-                    rgb[1] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Green,
-                        &AXIAL,
-                    )?;
-                    rgb[2] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Blue,
-                        &DIAGONAL,
-                    )?;
+                    rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
+                    rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, &DIAGONAL)?;
                 }
                 CfaColor::Blue => {
                     rgb[2] = own;
-                    rgb[1] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Green,
-                        &AXIAL,
-                    )?;
-                    rgb[0] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Red,
-                        &DIAGONAL,
-                    )?;
+                    rgb[1] = view.average_neighbors(x, y, CfaColor::Green, &AXIAL)?;
+                    rgb[0] = view.average_neighbors(x, y, CfaColor::Red, &DIAGONAL)?;
                 }
                 CfaColor::Green => {
                     rgb[1] = own;
@@ -206,26 +170,8 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
                     } else {
                         &VERTICAL
                     };
-                    rgb[0] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Red,
-                        red_offsets,
-                    )?;
-                    rgb[2] = average_neighbors(
-                        &normalized,
-                        width,
-                        height,
-                        cfa,
-                        x,
-                        y,
-                        CfaColor::Blue,
-                        blue_offsets,
-                    )?;
+                    rgb[0] = view.average_neighbors(x, y, CfaColor::Red, red_offsets)?;
+                    rgb[2] = view.average_neighbors(x, y, CfaColor::Blue, blue_offsets)?;
                 }
                 CfaColor::Extra | CfaColor::Monochrome => {
                     return Err(DemosaicError::UnsupportedCfa)
