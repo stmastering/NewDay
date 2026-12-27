@@ -127,13 +127,22 @@ impl LinearRgbImage {
             return Err(EngineError::NonFiniteSample { index: 0, channel: 0 });
         }
         let multiplier = 2.0_f32.powf(stops);
-        for (index, pixel) in self.pixels.iter_mut().enumerate() {
-            for (channel, value) in pixel.iter_mut().enumerate() {
-                let result = *value * multiplier;
-                if !result.is_finite() {
+        if !multiplier.is_finite() {
+            return Err(EngineError::NonFiniteSample { index: 0, channel: 0 });
+        }
+
+        // Validate the complete result before mutating anything. A failed operation
+        // must not leave a half-updated image in the document graph.
+        for (index, pixel) in self.pixels.iter().enumerate() {
+            for (channel, value) in pixel.iter().enumerate() {
+                if !(*value * multiplier).is_finite() {
                     return Err(EngineError::NonFiniteSample { index, channel });
                 }
-                *value = result;
+            }
+        }
+        for pixel in &mut self.pixels {
+            for value in pixel {
+                *value *= multiplier;
             }
         }
         Ok(())
@@ -173,6 +182,14 @@ mod tests {
         let mut image = LinearRgbImage::new(1, 1, vec![[0.18, 1.0, 2.0]]).unwrap();
         image.apply_exposure(1.0).unwrap();
         assert_eq!(image.pixels(), &[[0.36, 2.0, 4.0]]);
+    }
+
+    #[test]
+    fn failed_exposure_is_transactional() {
+        let mut image = LinearRgbImage::new(2, 1, vec![[1.0, 2.0, 3.0], [f32::MAX, 1.0, 1.0]]).unwrap();
+        let original = image.clone();
+        assert!(image.apply_exposure(1.0).is_err());
+        assert_eq!(image, original);
     }
 
     #[test]
