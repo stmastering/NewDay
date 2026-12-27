@@ -344,8 +344,8 @@ mod tests {
             if self.should_fail("upload") {
                 return Err(GpuError::Backend("upload failed".into()));
             }
-            let expected = usize::try_from(layout.tight_byte_len()?)
-                .map_err(|_| GpuError::SizeOverflow)?;
+            let expected =
+                usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             if bytes.len() != expected {
                 return Err(GpuError::InvalidReadbackLength {
                     expected,
