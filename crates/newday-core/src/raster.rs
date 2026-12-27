@@ -469,8 +469,7 @@ mod tests {
         let source = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(
             3,
             2,
-            vec![32, 64, 96, 128, 160, 192, 224, 240, 16, 48, 80, 112, 144, 176, 208, 240, 8, 24
-                , 40],
+            vec![32, 64, 96, 128, 160, 192, 224, 240, 16, 48, 80, 112, 144, 176, 208, 240, 8, 24],
         )
         .unwrap();
         for format in [ImageFormat::Jpeg, ImageFormat::Tiff, ImageFormat::WebP] {
