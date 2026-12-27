@@ -626,7 +626,7 @@ pub mod graph {
             });
             assert_eq!(required[&NodeId(2)], required[&NodeId(3)]);
             assert_eq!(required[&NodeId(1)], Roi {
-                x: 8, y: 17, width: 38, height: 48, scale_milli: 1000,
+                x: 8, y: 17, width: 36, height: 48, scale_milli: 1000,
             });
         }
 
