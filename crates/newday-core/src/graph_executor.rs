@@ -814,7 +814,8 @@ mod tests {
         }
         let second = executor.execute(graph, request()).unwrap();
         assert_eq!(second.tiles, first.tiles);
-        assert_eq!(second.cache_hits, 12);
+        // Each cached output tile short-circuits traversal of its upstream nodes.
+        assert_eq!(second.cache_hits, 6);
         assert_eq!(source.calls.load(Ordering::Relaxed), 6);
     }
 
