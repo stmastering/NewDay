@@ -10,6 +10,51 @@ use lcms2::{
 
 type RgbTransform = Transform<[f32; 3], [f32; 3], ThreadContext>;
 
+/// Create the standard sRGB ICC profile as bytes using a context-owned LCMS profile.
+pub fn srgb_profile_bytes() -> Result<Vec<u8>, IccError> {
+    let context = ThreadContext::new();
+    let profile = Profile::new_srgb_context(&context);
+    Ok(profile.icc()?)
+}
+
+/// Create a linear-light sRGB matrix/TRC profile (D65, sRGB primaries, gamma 1.0).
+///
+/// This is a declared scene-linear working space. It is not the encoded sRGB profile:
+/// its transfer curves are linear, while the sRGB primaries and D65 white point remain.
+pub fn linear_srgb_profile_bytes() -> Result<Vec<u8>, IccError> {
+    let context = ThreadContext::new();
+    let white_point = lcms2::CIExyY {
+        x: 0.3127,
+        y: 0.3290,
+        Y: 1.0,
+    };
+    let primaries = lcms2::CIExyYTRIPLE {
+        Red: lcms2::CIExyY {
+            x: 0.640,
+            y: 0.330,
+            Y: 1.0,
+        },
+        Green: lcms2::CIExyY {
+            x: 0.300,
+            y: 0.600,
+            Y: 1.0,
+        },
+        Blue: lcms2::CIExyY {
+            x: 0.150,
+            y: 0.060,
+            Y: 1.0,
+        },
+    };
+    let linear_curve = lcms2::ToneCurve::new(1.0);
+    let profile = Profile::new_rgb_context(
+        &context,
+        &white_point,
+        &primaries,
+        &[&linear_curve, &linear_curve, &linear_curve],
+    )?;
+    Ok(profile.icc()?)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderingIntent {
     Perceptual,
@@ -196,6 +241,25 @@ mod tests {
         for (actual, expected) in pixels.iter().flatten().zip(original.iter().flatten()) {
             assert!((*actual - *expected).abs() < 1e-4, "{actual} != {expected}");
         }
+    }
+
+    #[test]
+    fn linear_srgb_working_profile_decodes_srgb_transfer_curve() {
+        let source = srgb_profile_bytes().unwrap();
+        let destination = linear_srgb_profile_bytes().unwrap();
+        let transform = RgbFloatTransform::from_icc(
+            &source,
+            &destination,
+            RenderingIntent::RelativeColorimetric,
+        )
+        .unwrap();
+
+        let mut pixels = [[0.0, 0.18, 0.5], [1.0, 0.5, 0.18]];
+        transform.apply(&mut pixels).unwrap();
+        assert!((pixels[0][0] - 0.0).abs() < 1e-5);
+        assert!((pixels[0][1] - 0.0272118).abs() < 2e-4);
+        assert!((pixels[0][2] - 0.2140411).abs() < 2e-4);
+        assert!((pixels[1][0] - 1.0).abs() < 1e-4);
     }
 
     #[test]
