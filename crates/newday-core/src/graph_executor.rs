@@ -806,7 +806,8 @@ mod tests {
         let first = executor.execute(Arc::clone(&graph), request()).unwrap();
         assert_eq!(first.tiles.len(), 6);
         assert_eq!(source.calls.load(Ordering::Relaxed), 6);
-        assert_eq!(first.computed_tiles, 6);
+        // Six source-node tiles plus six output-operation tiles were computed.
+        assert_eq!(first.computed_tiles, 12);
         for tile in &first.tiles {
             assert_eq!(tile.pixels().len(), (tile.width() * tile.height()) as usize);
             assert!(tile.pixels().iter().all(|p| *p == [0.4, 0.8, 3.0, 0.25]));
