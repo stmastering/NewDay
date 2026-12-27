@@ -375,6 +375,51 @@ pub mod graph {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Roi { pub x: u32, pub y: u32, pub width: u32, pub height: u32, pub scale_milli: u32 }
 
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct RoiHalo {
+        pub left: u32,
+        pub top: u32,
+        pub right: u32,
+        pub bottom: u32,
+    }
+
+    impl Roi {
+        fn expanded(self, halo: RoiHalo) -> Self {
+            let x = self.x.saturating_sub(halo.left);
+            let y = self.y.saturating_sub(halo.top);
+            let right = (u64::from(self.x) + u64::from(self.width)
+                + u64::from(halo.right)).min(u64::from(u32::MAX));
+            let bottom = (u64::from(self.y) + u64::from(self.height)
+                + u64::from(halo.bottom)).min(u64::from(u32::MAX));
+            Self {
+                x,
+                y,
+                width: (right.saturating_sub(u64::from(x))) as u32,
+                height: (bottom.saturating_sub(u64::from(y))) as u32,
+                scale_milli: self.scale_milli,
+            }
+        }
+
+        fn union(self, other: Self) -> Option<Self> {
+            if self.scale_milli != other.scale_milli {
+                return None;
+            }
+            let x = self.x.min(other.x);
+            let y = self.y.min(other.y);
+            let right = (u64::from(self.x) + u64::from(self.width))
+                .max(u64::from(other.x) + u64::from(other.width));
+            let bottom = (u64::from(self.y) + u64::from(self.height))
+                .max(u64::from(other.y) + u64::from(other.height));
+            Some(Self {
+                x,
+                y,
+                width: (right - u64::from(x)).min(u64::from(u32::MAX)) as u32,
+                height: (bottom - u64::from(y)).min(u64::from(u32::MAX)) as u32,
+                scale_milli: self.scale_milli,
+            })
+        }
+    }
+
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Node {
         pub id: NodeId,
@@ -385,10 +430,19 @@ pub mod graph {
         pub parameter_fingerprint: u64,
         pub algorithm_version: u32,
         pub enabled: bool,
+        /// Extra source pixels required around each requested output region.
+        pub input_halo: RoiHalo,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub enum GraphError { DuplicateNode(NodeId), MissingInput { node: NodeId, input: NodeId }, Cycle }
+    pub enum GraphError {
+        DuplicateNode(NodeId),
+        MissingInput { node: NodeId, input: NodeId },
+        UnknownNode(NodeId),
+        InvalidRoi,
+        IncompatibleRoiScale,
+        Cycle,
+    }
 
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
     pub struct CacheKey {
@@ -467,6 +521,43 @@ pub mod graph {
             invalid
         }
 
+        /// Propagate a same-scale, spatially aligned output ROI backwards through
+        /// the graph. Branches that converge on one node are merged into one source
+        /// rectangle. Image-bound clipping is performed later by the tile planner.
+        pub fn required_rois(
+            &self,
+            output: NodeId,
+            requested: Roi,
+        ) -> Result<BTreeMap<NodeId, Roi>, GraphError> {
+            if !self.nodes.contains_key(&output) {
+                return Err(GraphError::UnknownNode(output));
+            }
+            if requested.width == 0 || requested.height == 0 || requested.scale_milli == 0
+                || u64::from(requested.x) + u64::from(requested.width) > u64::from(u32::MAX)
+                || u64::from(requested.y) + u64::from(requested.height) > u64::from(u32::MAX)
+            {
+                return Err(GraphError::InvalidRoi);
+            }
+
+            let order = self.topological_order()?;
+            let mut required = BTreeMap::from([(output, requested)]);
+            for id in order.into_iter().rev() {
+                let Some(node) = self.nodes.get(&id) else { continue };
+                let Some(output_roi) = required.get(&id).copied() else { continue };
+                let input_roi = output_roi.expanded(node.input_halo);
+                for input in &node.inputs {
+                    if let Some(existing) = required.get(input).copied() {
+                        let merged = existing.union(input_roi)
+                            .ok_or(GraphError::IncompatibleRoiScale)?;
+                        required.insert(*input, merged);
+                    } else {
+                        required.insert(*input, input_roi);
+                    }
+                }
+            }
+            Ok(required)
+        }
+
         pub fn node(&self, id: NodeId) -> Option<&Node> { self.nodes.get(&id) }
     }
 
@@ -485,7 +576,7 @@ pub mod graph {
         fn node(id: u64, inputs: &[u64]) -> Node {
             Node { id: NodeId(id), inputs: inputs.iter().copied().map(NodeId).collect(),
                 operation: "test".into(), parameter_fingerprint: id,
-                algorithm_version: 1, enabled: true }
+                algorithm_version: 1, enabled: true, input_halo: RoiHalo::default() }
         }
 
         #[test]
@@ -514,6 +605,49 @@ pub mod graph {
             assert_eq!(g.insert(node(1, &[2])),
                 Err(GraphError::MissingInput { node: NodeId(1), input: NodeId(2) }));
             assert!(g.topological_order().unwrap().is_empty());
+        }
+
+        #[test]
+        fn roi_requirements_propagate_halos_backwards() {
+            let mut g = ProcessingGraph::default();
+            let mut source = node(1, &[]);
+            source.input_halo = RoiHalo::default();
+            g.insert(source).unwrap();
+            let mut blur = node(2, &[1]);
+            blur.input_halo = RoiHalo { left: 2, top: 3, right: 4, bottom: 5 };
+            g.insert(blur).unwrap();
+            g.insert(node(3, &[2])).unwrap();
+
+            let required = g.required_rois(NodeId(3), Roi {
+                x: 10, y: 20, width: 30, height: 40, scale_milli: 1000,
+            }).unwrap();
+            assert_eq!(required[&NodeId(3)], Roi {
+                x: 10, y: 20, width: 30, height: 40, scale_milli: 1000,
+            });
+            assert_eq!(required[&NodeId(2)], required[&NodeId(3)]);
+            assert_eq!(required[&NodeId(1)], Roi {
+                x: 8, y: 17, width: 38, height: 48, scale_milli: 1000,
+            });
+        }
+
+        #[test]
+        fn roi_branches_merge_and_reject_mixed_scales() {
+            let mut g = ProcessingGraph::default();
+            g.insert(node(1, &[])).unwrap();
+            g.insert(node(2, &[1])).unwrap();
+            g.insert(node(3, &[1])).unwrap();
+            g.insert(node(4, &[2, 3])).unwrap();
+            let required = g.required_rois(NodeId(4), Roi {
+                x: 5, y: 5, width: 10, height: 10, scale_milli: 1000,
+            }).unwrap();
+            assert_eq!(required[&NodeId(1)].width, 10);
+
+            assert_eq!(g.required_rois(NodeId(4), Roi {
+                x: 5, y: 5, width: 10, height: 10, scale_milli: 0,
+            }), Err(GraphError::InvalidRoi));
+            assert_eq!(g.required_rois(NodeId(99), Roi {
+                x: 0, y: 0, width: 1, height: 1, scale_milli: 1000,
+            }), Err(GraphError::UnknownNode(NodeId(99))));
         }
 
         #[test]
