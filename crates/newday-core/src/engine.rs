@@ -107,13 +107,7 @@ pub mod cache {
 
             let stamp = self.next_stamp();
             self.resident_bytes = self.resident_bytes.saturating_add(bytes.len());
-            self.entries.insert(
-                key.clone(),
-                Entry {
-                    bytes,
-                    stamp,
-                },
-            );
+            self.entries.insert(key.clone(), Entry { bytes, stamp });
             self.lru.push_back((key, stamp));
             self.evict_to_budget();
             self.compact_lru_if_needed();
@@ -130,8 +124,7 @@ pub mod cache {
                     .is_some_and(|entry| entry.stamp == stamp);
                 if is_current {
                     if let Some(entry) = self.entries.remove(&key) {
-                        self.resident_bytes =
-                            self.resident_bytes.saturating_sub(entry.bytes.len());
+                        self.resident_bytes = self.resident_bytes.saturating_sub(entry.bytes.len());
                         self.evictions = self.evictions.saturating_add(1);
                     }
                 }
@@ -249,7 +242,6 @@ pub mod cache {
         }
     }
 }
-
 
 /// Half-open image rectangle: [x, x + width) × [y, y + height).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

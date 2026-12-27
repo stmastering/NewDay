@@ -9,7 +9,6 @@ use crate::raw::{
 };
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
-
 fn gcd(mut a: usize, mut b: usize) -> usize {
     while b != 0 {
         let remainder = a % b;
@@ -50,7 +49,10 @@ fn expand_mosaic_levels(levels: &LevelMap, cfa: &CfaPattern) -> Result<LevelMap,
     let mut values = Vec::with_capacity(period_width * period_height);
     for y in 0..period_height {
         for x in 0..period_width {
-            let plane = match cfa.color_at(x as u32, y as u32).ok_or(RawError::InvalidCfa)? {
+            let plane = match cfa
+                .color_at(x as u32, y as u32)
+                .ok_or(RawError::InvalidCfa)?
+            {
                 CfaColor::Red => 0,
                 CfaColor::Green => 1,
                 CfaColor::Blue => 2,
@@ -113,7 +115,10 @@ impl RawlerDecoder {
                         .map_err(|_| RawError::InvalidLevelMap)?,
                     values: white_values,
                 };
-                return Ok((expand_mosaic_levels(&black, cfa)?, expand_mosaic_levels(&white, cfa)?));
+                return Ok((
+                    expand_mosaic_levels(&black, cfa)?,
+                    expand_mosaic_levels(&white, cfa)?,
+                ));
             }
             let first = *white_values.first().ok_or(RawError::InvalidLevelMap)?;
             if white_values.iter().any(|value| *value != first) {
