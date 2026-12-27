@@ -1,0 +1,29 @@
+name: Nikon D850 RAW fixtures
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-d850:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Validate public D850 NEF fixtures
+        shell: pwsh
+        run: ./scripts/validate-d850-fixtures.ps1
+      - name: Upload fixture manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d850-fixture-manifest
+          path: ${{ runner.temp }}/newday-d850-cc0/SHA256SUMS.csv
+          if-no-files-found: ignore
+          retention-days: 30
