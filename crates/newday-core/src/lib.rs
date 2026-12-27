@@ -175,7 +175,7 @@ pub mod graph {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct NodeId(pub u64);
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum Quality { Thumbnail, Preview, Interactive, Viewport, Full, Export }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -214,11 +214,15 @@ pub mod graph {
     impl ProcessingGraph {
         pub fn insert(&mut self, node: Node) -> Result<(), GraphError> {
             if self.nodes.contains_key(&node.id) { return Err(GraphError::DuplicateNode(node.id)); }
-            self.nodes.insert(node.id, node);
+            for input in &node.inputs {
+                if !self.nodes.contains_key(input) {
+                    return Err(GraphError::MissingInput { node: node.id, input: *input });
+                }
+            }
+            let id = node.id;
+            self.nodes.insert(id, node);
             if let Err(error) = self.topological_order() {
-                // Keep graph mutation transactional when a cycle or bad edge is introduced.
-                // Missing inputs may be inserted later, so only cycles are rolled back here.
-                if error == GraphError::Cycle { self.nodes.pop_last(); }
+                self.nodes.remove(&id);
                 return Err(error);
             }
             Ok(())
@@ -293,9 +297,9 @@ pub mod graph {
         #[test]
         fn topological_order_is_deterministic() {
             let mut g = ProcessingGraph::default();
-            g.insert(node(3, &[1, 2])).unwrap();
-            g.insert(node(2, &[])).unwrap();
             g.insert(node(1, &[])).unwrap();
+            g.insert(node(2, &[])).unwrap();
+            g.insert(node(3, &[1, 2])).unwrap();
             assert_eq!(g.topological_order().unwrap(), vec![NodeId(1), NodeId(2), NodeId(3)]);
         }
 
@@ -311,14 +315,11 @@ pub mod graph {
         }
 
         #[test]
-        fn rejects_cycles() {
+        fn rejects_missing_inputs_without_mutating_graph() {
             let mut g = ProcessingGraph::default();
-            g.insert(node(1, &[2])).unwrap_err(); // forward reference is rejected
-            g.insert(node(1, &[])).unwrap();
-            g.insert(node(2, &[1])).unwrap();
-            // The public API validates edges eagerly; a back-edge cannot be added
-            // without replacing an existing node.
-            assert_eq!(g.topological_order().unwrap(), vec![NodeId(1), NodeId(2)]);
+            assert_eq!(g.insert(node(1, &[2])),
+                Err(GraphError::MissingInput { node: NodeId(1), input: NodeId(2) }));
+            assert!(g.topological_order().unwrap().is_empty());
         }
 
         #[test]
