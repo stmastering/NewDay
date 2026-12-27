@@ -2,7 +2,7 @@
 
 ## Current state
 
-The repository started empty on 2026-12-27. The first implementation package is a dependency-free Rust core crate containing explicit color types, RAW sensor contracts and a deterministic processing-graph model. It is not yet a complete photo editor.
+The repository started empty on 2026-12-27. The Rust core crate contains explicit color types, RAW sensor contracts, an optional rawler decoder adapter and a deterministic processing-graph model. The default build stays lightweight; enabling the decoder feature brings in LGPL-2.1 rawler. It is not yet a complete photo editor.
 
 ## Target module boundaries
 
