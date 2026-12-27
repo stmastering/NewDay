@@ -17,7 +17,7 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 
 ## Image engine
 
-- [ ] Implement raster IO and metadata/orientation handling.
+- [x] Add optional JPEG/PNG/TIFF/WebP raster decoding with preserved 8/16-bit and float pixel types, alpha, ICC/EXIF/XMP/IPTC metadata and non-destructive EXIF orientation.
 - [x] Preserve integer RAW samples and supported metadata through the rawler adapter.
 - [x] Validate adapter metadata and sample buffers against real D850 NEF variants (eight fixtures; Rawler reports a 16-bit output container for all tested modes).
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
