@@ -85,7 +85,10 @@ impl ImageExecutor {
         for (destination, source) in pixels.iter_mut().zip(image.pixels()) {
             destination[..3].copy_from_slice(source);
         }
-        Ok(ExecutionReport { device: ExecutionDevice::Cpu, submission: None })
+        Ok(ExecutionReport {
+            device: ExecutionDevice::Cpu,
+            submission: None,
+        })
     }
 
     fn apply_gpu(
@@ -145,13 +148,19 @@ impl ImageExecutor {
         };
         release_result?;
         pixels.copy_from_slice(&output);
-        Ok(ExecutionReport { device: ExecutionDevice::Gpu(gpu.adapter_id()), submission: Some(submission) })
+        Ok(ExecutionReport {
+            device: ExecutionDevice::Gpu(gpu.adapter_id()),
+            submission: Some(submission),
+        })
     }
 }
 
 fn checked_pixel_count(width: u32, height: u32) -> Result<usize, ExecutionError> {
-    if width == 0 || height == 0 { return Err(ExecutionError::Cpu(EngineError::EmptyImage)); }
-    let count = u64::from(width).checked_mul(u64::from(height))
+    if width == 0 || height == 0 {
+        return Err(ExecutionError::Cpu(EngineError::EmptyImage));
+    }
+    let count = u64::from(width)
+        .checked_mul(u64::from(height))
         .ok_or(ExecutionError::Gpu(GpuError::SizeOverflow))?;
     usize::try_from(count).map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))
 }
@@ -163,7 +172,9 @@ mod tests {
     fn cpu_path_preserves_alpha_and_scene_linear_hdr_values() {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.18, 0.5, 2.0, 0.25], [-0.25, 1.25, 4.0, 0.75]];
-        let report = executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto).unwrap();
+        let report = executor
+            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
+            .unwrap();
         assert_eq!(report.device, ExecutionDevice::Cpu);
         assert_eq!(pixels, [[0.36, 1.0, 4.0, 0.25], [-0.5, 2.5, 8.0, 0.75]]);
     }
@@ -172,7 +183,10 @@ mod tests {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
         let original = pixels;
-        assert_eq!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu), Err(ExecutionError::GpuUnavailable));
+        assert_eq!(
+            executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu),
+            Err(ExecutionError::GpuUnavailable)
+        );
         assert_eq!(pixels, original);
     }
     #[test]
@@ -180,9 +194,13 @@ mod tests {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[f32::NAN, 1.0, 2.0, 1.0]];
         let original = pixels;
-        assert!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
+        assert!(executor
+            .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
+            .is_err());
         assert_eq!(pixels, original);
-        assert!(executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
+        assert!(executor
+            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
+            .is_err());
         assert_eq!(pixels, original);
     }
 }
@@ -200,14 +218,25 @@ mod wgpu_tests {
         };
         let executor = ImageExecutor::with_gpu(gpu);
         let mut pixels = [
-            [0.18, 0.5, 2.0, 0.25], [-0.25, 1.25, 4.0, 0.75],
-            [0.0, 0.1, 16.0, 0.5], [0.75, 0.33, 1.5, 1.0],
+            [0.18, 0.5, 2.0, 0.25],
+            [-0.25, 1.25, 4.0, 0.75],
+            [0.0, 0.1, 16.0, 0.5],
+            [0.75, 0.33, 1.5, 1.0],
         ];
-        let expected = [[0.36, 1.0, 4.0, 0.25], [-0.5, 2.5, 8.0, 0.75], [0.0, 0.2, 32.0, 0.5], [1.5, 0.66, 3.0, 1.0]];
-        let report = executor.apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu).unwrap();
+        let expected = [
+            [0.36, 1.0, 4.0, 0.25],
+            [-0.5, 2.5, 8.0, 0.75],
+            [0.0, 0.2, 32.0, 0.5],
+            [1.5, 0.66, 3.0, 1.0],
+        ];
+        let report = executor
+            .apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu)
+            .unwrap();
         assert!(matches!(report.device, ExecutionDevice::Gpu(_)));
         for (actual, expected) in pixels.iter().zip(expected) {
-            for channel in 0..4 { assert!((actual[channel] - expected[channel]).abs() < 1e-5); }
+            for channel in 0..4 {
+                assert!((actual[channel] - expected[channel]).abs() < 1e-5);
+            }
         }
     }
 }
