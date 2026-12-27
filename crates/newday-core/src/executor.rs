@@ -34,8 +34,8 @@ pub enum ExecutionError {
     Cpu(EngineError),
     Gpu(GpuError),
     GpuUnavailable,
-    InvalidRgbaBuffer { expected: usize, actual: usize },
     UnsupportedGpuCapabilities,
+    InvalidRgbaBuffer { expected: usize, actual: usize },
 }
 
 impl fmt::Display for ExecutionError {
@@ -45,18 +45,14 @@ impl fmt::Display for ExecutionError {
 }
 impl std::error::Error for ExecutionError {}
 impl From<EngineError> for ExecutionError {
-    fn from(value: EngineError) -> Self {
-        Self::Cpu(value)
-    }
+    fn from(value: EngineError) -> Self { Self::Cpu(value) }
 }
 impl From<GpuError> for ExecutionError {
-    fn from(value: GpuError) -> Self {
-        Self::Gpu(value)
-    }
+    fn from(value: GpuError) -> Self { Self::Gpu(value) }
 }
 
-/// Executes image operations against CPU or an optional GPU backend.
-/// GPU transfers are explicit and host pixels are committed only after a validated readback.
+/// Executes a small initial set of scene-linear operations on CPU or a GPU backend.
+/// GPU transfers are explicit; host pixels change only after a validated readback.
 pub struct ImageExecutor {
     gpu: Option<Arc<dyn GpuBackend>>,
 }
@@ -65,9 +61,11 @@ impl ImageExecutor {
     pub fn cpu_only() -> Self {
         Self { gpu: None }
     }
+
     pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self {
         Self { gpu: Some(gpu) }
     }
+
     pub fn has_gpu(&self) -> bool {
         self.gpu.is_some()
     }
@@ -82,21 +80,21 @@ impl ImageExecutor {
     ) -> Result<ExecutionReport, ExecutionError> {
         let expected = checked_pixel_count(width, height)?;
         if pixels.len() != expected {
-            return Err(ExecutionError::InvalidRgbaBuffer {
-                expected,
-                actual: pixels.len(),
-            });
+            return Err(ExecutionError::InvalidRgbaBuffer { expected, actual: pixels.len() });
         }
+
+        let layout = GpuBufferLayout::tight(width, height, GpuPixelFormat::Rgba32Float)?;
         match preference {
             ExecutionPreference::Cpu => self.apply_cpu(width, height, pixels, stops),
             ExecutionPreference::Gpu => {
                 let gpu = self.gpu.as_ref().ok_or(ExecutionError::GpuUnavailable)?;
-                self.apply_gpu(gpu.as_ref(), width, height, pixels, stops)
+                ensure_gpu_supported(gpu.as_ref(), layout)?;
+                self.apply_gpu(gpu.as_ref(), layout, pixels, stops)
             }
             ExecutionPreference::Auto => {
                 if let Some(gpu) = self.gpu.as_ref() {
-                    if gpu.capabilities().supports_f32_storage {
-                        return self.apply_gpu(gpu.as_ref(), width, height, pixels, stops);
+                    if ensure_gpu_supported(gpu.as_ref(), layout).is_ok() {
+                        return self.apply_gpu(gpu.as_ref(), layout, pixels, stops);
                     }
                 }
                 self.apply_cpu(width, height, pixels, stops)
@@ -117,35 +115,21 @@ impl ImageExecutor {
         for (destination, source) in pixels.iter_mut().zip(image.pixels()) {
             destination[..3].copy_from_slice(source);
         }
-        Ok(ExecutionReport {
-            device: ExecutionDevice::Cpu,
-            submission: None,
-        })
+        Ok(ExecutionReport { device: ExecutionDevice::Cpu, submission: None })
     }
 
     fn apply_gpu(
         &self,
         gpu: &dyn GpuBackend,
-        width: u32,
-        height: u32,
+        layout: GpuBufferLayout,
         pixels: &mut [[f32; 4]],
         stops: f32,
     ) -> Result<ExecutionReport, ExecutionError> {
         let parameters = GpuKernelParameters::Exposure { stops };
         parameters.validate()?;
         let multiplier = 2.0_f32.powf(stops);
-        for (index, pixel) in pixels.iter().enumerate() {
-            for (channel, value) in pixel.iter().enumerate() {
-                if !value.is_finite() || (channel < 3 && !(value * multiplier).is_finite()) {
-                    return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
-                        index,
-                        channel,
-                    }));
-                }
-            }
-        }
+        validate_rgba_pixels(pixels, multiplier)?;
 
-        let layout = GpuBufferLayout::tight(width, height, GpuPixelFormat::Rgba32Float)?;
         let byte_count = usize::try_from(layout.tight_byte_len()?)
             .map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))?;
         let mut input = Vec::with_capacity(byte_count);
@@ -156,7 +140,8 @@ impl ImageExecutor {
         }
 
         let descriptor = gpu.upload(layout, &input)?;
-        let execution = (|| {
+        let resource = GpuBufferGuard::new(gpu, descriptor.id);
+        let (submission, output) = {
             let submission = gpu.dispatch(descriptor.id, parameters)?;
             gpu.synchronize(submission)?;
             let readback = gpu.readback(descriptor.id)?;
@@ -171,14 +156,15 @@ impl ImageExecutor {
                     actual: readback.bytes.len(),
                 }));
             }
-            let mut output = Vec::with_capacity(pixels.len());
+
             let (chunks, remainder) = readback.bytes.as_chunks::<16>();
-            if !remainder.is_empty() {
+            if !remainder.is_empty() || chunks.len() != pixels.len() {
                 return Err(ExecutionError::Gpu(GpuError::InvalidReadbackLength {
                     expected: byte_count,
-                    actual: byte_count - remainder.len(),
+                    actual: chunks.len() * 16 + remainder.len(),
                 }));
             }
+            let mut output = Vec::with_capacity(pixels.len());
             for (index, chunk) in chunks.iter().enumerate() {
                 let mut pixel = [0.0_f32; 4];
                 for (channel, sample) in pixel.iter_mut().enumerate() {
@@ -188,25 +174,15 @@ impl ImageExecutor {
                         .expect("four-byte channel");
                     *sample = f32::from_le_bytes(bytes);
                     if !sample.is_finite() {
-                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
-                            index,
-                            channel,
-                        }));
+                        return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
                     }
                 }
                 output.push(pixel);
             }
-            Ok((submission, output))
-        })();
-        let release_result = gpu.release(descriptor.id);
-        let (submission, output) = match execution {
-            Ok(value) => value,
-            Err(error) => {
-                let _ = release_result;
-                return Err(error);
-            }
+            (submission, output)
         };
-        release_result?;
+
+        resource.release()?;
         pixels.copy_from_slice(&output);
         Ok(ExecutionReport {
             device: ExecutionDevice::Gpu(gpu.adapter_id()),
@@ -219,49 +195,215 @@ fn checked_pixel_count(width: u32, height: u32) -> Result<usize, ExecutionError>
     if width == 0 || height == 0 {
         return Err(ExecutionError::Cpu(EngineError::EmptyImage));
     }
-    let count = u64::from(width)
-        .checked_mul(u64::from(height))
+    let count = u64::from(width).checked_mul(u64::from(height))
         .ok_or(ExecutionError::Gpu(GpuError::SizeOverflow))?;
     usize::try_from(count).map_err(|_| ExecutionError::Gpu(GpuError::SizeOverflow))
+}
+
+fn ensure_gpu_supported(gpu: &dyn GpuBackend, layout: GpuBufferLayout) -> Result<(), ExecutionError> {
+    let capabilities = gpu.capabilities();
+    if !capabilities.supports_f32_storage {
+        return Err(ExecutionError::UnsupportedGpuCapabilities);
+    }
+    capabilities.validate_storage_bytes(layout.tight_byte_len()?)?;
+    let groups_x = layout.width.div_ceil(64);
+    let groups_y = layout.height.div_ceil(1);
+    if groups_x > capabilities.max_workgroups_per_dimension
+        || groups_y > capabilities.max_workgroups_per_dimension
+    {
+        return Err(ExecutionError::UnsupportedGpuCapabilities);
+    }
+    Ok(())
+}
+
+fn validate_rgba_pixels(pixels: &[[f32; 4]], multiplier: f32) -> Result<(), ExecutionError> {
+    for (index, pixel) in pixels.iter().enumerate() {
+        for (channel, value) in pixel.iter().enumerate() {
+            if !value.is_finite() || (channel < 3 && !(value * multiplier).is_finite()) {
+                return Err(ExecutionError::Cpu(EngineError::NonFiniteSample { index, channel }));
+            }
+        }
+    }
+    Ok(())
+}
+
+struct GpuBufferGuard<'a> {
+    backend: &'a dyn GpuBackend,
+    id: crate::gpu::GpuBufferId,
+    released: bool,
+}
+
+impl<'a> GpuBufferGuard<'a> {
+    fn new(backend: &'a dyn GpuBackend, id: crate::gpu::GpuBufferId) -> Self {
+        Self { backend, id, released: false }
+    }
+
+    fn release(mut self) -> Result<(), GpuError> {
+        self.backend.release(self.id)?;
+        self.released = true;
+        Ok(())
+    }
+}
+
+impl Drop for GpuBufferGuard<'_> {
+    fn drop(&mut self) {
+        if !self.released {
+            let _ = self.backend.release(self.id);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, Mutex},
+    };
+    use crate::gpu::{GpuBufferDescriptor, GpuBufferId, GpuCapabilities, GpuReadback};
+
+    #[derive(Default)]
+    struct MockGpu {
+        buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
+        next_id: Mutex<u64>,
+        fail_at: Mutex<Option<&'static str>>,
+        supports_f32_storage: bool,
+        max_storage: u64,
+        releases: Mutex<usize>,
+    }
+
+    impl MockGpu {
+        fn new(supports_f32_storage: bool, max_storage: u64) -> Arc<Self> {
+            Arc::new(Self { supports_f32_storage, max_storage, ..Self::default() })
+        }
+
+        fn fail_on(&self, point: &'static str) {
+            *self.fail_at.lock().unwrap() = Some(point);
+        }
+
+        fn should_fail(&self, point: &'static str) -> bool {
+            *self.fail_at.lock().unwrap() == Some(point)
+        }
+    }
+
+    impl GpuBackend for MockGpu {
+        fn adapter_id(&self) -> AdapterId { AdapterId(7) }
+        fn capabilities(&self) -> GpuCapabilities {
+            GpuCapabilities {
+                max_buffer_size: self.max_storage.max(16),
+                max_storage_buffer_binding_size: self.max_storage.max(16),
+                max_workgroups_per_dimension: 65_535,
+                supports_f32_storage: self.supports_f32_storage,
+            }
+        }
+        fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
+            self.upload(layout, &vec![0; layout.tight_byte_len()? as usize])
+        }
+        fn release(&self, id: GpuBufferId) -> Result<(), GpuError> {
+            *self.releases.lock().unwrap() += 1;
+            self.buffers.lock().unwrap().remove(&id);
+            Ok(())
+        }
+        fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<GpuBufferDescriptor, GpuError> {
+            if self.should_fail("upload") { return Err(GpuError::Backend("upload failed".into())); }
+            let expected = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+            if bytes.len() != expected { return Err(GpuError::InvalidReadbackLength { expected, actual: bytes.len() }); }
+            let mut next = self.next_id.lock().unwrap();
+            let id = GpuBufferId(*next + 1);
+            *next += 1;
+            self.buffers.lock().unwrap().insert(id, (layout, bytes.to_vec()));
+            Ok(GpuBufferDescriptor { id, adapter: self.adapter_id(), layout, allocation_bytes: expected as u64 })
+        }
+        fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            if self.should_fail("readback") { return Err(GpuError::Backend("readback failed".into())); }
+            let buffers = self.buffers.lock().unwrap();
+            let (layout, bytes) = buffers.get(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            GpuReadback::new(*layout, Arc::from(bytes.clone()))
+        }
+        fn dispatch(&self, id: GpuBufferId, parameters: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+            if self.should_fail("dispatch") { return Err(GpuError::Backend("dispatch failed".into())); }
+            parameters.validate()?;
+            let multiplier = match parameters { GpuKernelParameters::Exposure { stops } => 2.0_f32.powf(stops) };
+            let mut buffers = self.buffers.lock().unwrap();
+            let (_, bytes) = buffers.get_mut(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            for chunk in bytes.chunks_exact_mut(16) {
+                for channel in 0..3 {
+                    let offset = channel * 4;
+                    let value = f32::from_le_bytes(chunk[offset..offset+4].try_into().unwrap()) * multiplier;
+                    chunk[offset..offset+4].copy_from_slice(&value.to_le_bytes());
+                }
+            }
+            Ok(GpuSubmission { sequence: 1 })
+        }
+        fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
+            if self.should_fail("synchronize") { return Err(GpuError::Backend("synchronize failed".into())); }
+            Ok(())
+        }
+    }
+
     #[test]
     fn cpu_path_preserves_alpha_and_scene_linear_hdr_values() {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.18, 0.5, 2.0, 0.25], [-0.25, 1.25, 4.0, 0.75]];
-        let report = executor
-            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto)
-            .unwrap();
+        let report = executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Auto).unwrap();
         assert_eq!(report.device, ExecutionDevice::Cpu);
         assert_eq!(pixels, [[0.36, 1.0, 4.0, 0.25], [-0.5, 2.5, 8.0, 0.75]]);
     }
+
+    #[test]
+    fn auto_falls_back_when_gpu_lacks_f32_storage_or_capacity() {
+        for gpu in [MockGpu::new(false, 1024), MockGpu::new(true, 16)] {
+            let executor = ImageExecutor::with_gpu(gpu);
+            let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
+            let report = executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Auto).unwrap();
+            assert_eq!(report.device, ExecutionDevice::Cpu);
+            assert_eq!(pixels[0], [0.2, 0.4, 0.6, 0.4]);
+        }
+    }
+
+    #[test]
+    fn forced_gpu_reports_unsupported_capabilities_without_mutating_pixels() {
+        let gpu = MockGpu::new(false, 1024);
+        let executor = ImageExecutor::with_gpu(gpu);
+        let mut pixels = [[0.1, 0.2, 0.3, 0.4]];
+        let original = pixels;
+        assert_eq!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu), Err(ExecutionError::UnsupportedGpuCapabilities));
+        assert_eq!(pixels, original);
+    }
+
     #[test]
     fn forced_gpu_without_backend_fails_without_mutating_pixels() {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
         let original = pixels;
-        assert_eq!(
-            executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu),
-            Err(ExecutionError::GpuUnavailable)
-        );
+        assert_eq!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu), Err(ExecutionError::GpuUnavailable));
         assert_eq!(pixels, original);
     }
+
+    #[test]
+    fn gpu_errors_release_resources_and_do_not_commit_partial_output() {
+        for point in ["dispatch", "synchronize", "readback"] {
+            let gpu = MockGpu::new(true, 4096);
+            gpu.fail_on(point);
+            let executor = ImageExecutor::with_gpu(gpu.clone());
+            let mut pixels = [[0.2, 0.3, 0.4, 0.5]];
+            let original = pixels;
+            assert!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Gpu).is_err());
+            assert_eq!(pixels, original);
+            assert_eq!(*gpu.releases.lock().unwrap(), 1);
+            assert!(gpu.buffers.lock().unwrap().is_empty());
+        }
+    }
+
     #[test]
     fn invalid_dimensions_and_samples_are_transactional() {
         let executor = ImageExecutor::cpu_only();
         let mut pixels = [[f32::NAN, 1.0, 2.0, 1.0]];
         let original = pixels;
-        assert!(executor
-            .apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
-            .is_err());
+        assert!(executor.apply_exposure_rgba32f(1, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
         assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
         assert_eq!(pixels[0][1..], original[0][1..]);
-        assert!(executor
-            .apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu)
-            .is_err());
+        assert!(executor.apply_exposure_rgba32f(2, 1, &mut pixels, 1.0, ExecutionPreference::Cpu).is_err());
         assert_eq!(pixels[0][0].to_bits(), original[0][0].to_bits());
         assert_eq!(pixels[0][1..], original[0][1..]);
     }
@@ -271,6 +413,7 @@ mod tests {
 mod wgpu_tests {
     use super::*;
     use crate::gpu_wgpu::WgpuBackend;
+
     #[test]
     fn gpu_executor_matches_cpu_reference_and_preserves_alpha() {
         let gpu = match WgpuBackend::request(true) {
@@ -291,9 +434,7 @@ mod wgpu_tests {
             [0.0, 0.2, 32.0, 0.5],
             [1.5, 0.66, 3.0, 1.0],
         ];
-        let report = executor
-            .apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu)
-            .unwrap();
+        let report = executor.apply_exposure_rgba32f(2, 2, &mut pixels, 1.0, ExecutionPreference::Gpu).unwrap();
         assert!(matches!(report.device, ExecutionDevice::Gpu(_)));
         for (actual, expected) in pixels.iter().zip(expected) {
             for channel in 0..4 {
