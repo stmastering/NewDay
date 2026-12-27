@@ -26,7 +26,7 @@ The graph consumes a common internal image contract; RAW decode is not an image 
 - Float working buffers and explicitly tagged color contexts; no unlabelled RGB arrays across subsystem boundaries.
 - Scene-linear processing for exposure and physically meaningful operations. Display encoding is an explicit terminal transform.
 - DAG nodes are pure with respect to declared inputs and parameters. Side effects (file IO, device submission) live in adapters.
-- Cache identity includes source identity, operation/version, parameters, upstream result, ROI, quality and color context.
+- Cache identity includes source identity, operation/version, 256-bit parameter and upstream digests, ROI, quality and color context. Digests are computed from canonical serialization; the compact FNV helper is not used for cache identity.
 - CPU reference operations define correctness. GPU implementations must pass the same numerical fixtures within documented tolerances.
 - Render requests carry a generation/cancellation token; newest interactive work supersedes stale work.
 - Full-resolution export is an independent graph evaluation and cannot mutate interactive document state.
