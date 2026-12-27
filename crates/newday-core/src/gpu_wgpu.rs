@@ -52,7 +52,7 @@ impl WgpuBackend {
         let pipeline = self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("NewDay exposure pipeline"), layout: Some(&pipeline_layout), module: &shader, entry_point: Some("main"), compilation_options: wgpu::PipelineCompilationOptions::default(), cache: None });
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("NewDay exposure bind group"), layout: &bind_group_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: params.as_entire_binding() }] });
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("NewDay exposure encoder") });
-        { let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("NewDay exposure pass"), timestamp_writes: None }); pass.set_pipeline(&pipeline); pass.set_bind_group(0, &bind_group, &[]); pass.dispatch_workgroups(layout.width.div_ceil(64), layout.height, 1); }
+        { let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("NewDay exposure pass"), timestamp_writes: None }); pass.set_pipeline(&pipeline); pass.set_bind_group(0, &bind_group, &[]); pass.dispatch_workgroups(layout.width.div_ceil(64), layout.height.div_ceil(64), 1); }
         self.queue.submit([encoder.finish()]);
         let mut next = self.next_submission.lock().map_err(lock_error)?; let submission = GpuSubmission { sequence: *next }; *next = next.checked_add(1).ok_or(GpuError::SizeOverflow)?; Ok(submission)
     }
@@ -68,7 +68,7 @@ struct Params { multiplier: f32, pixel_count: u32, _padding: vec2<u32> };
 @group(0) @binding(1) var<uniform> params: Params;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let index = gid.x + gid.y * 64u * 65535u;
+    let index = gid.y * 64u + gid.x;
     if (index < params.pixel_count) { let p = pixels.values[index]; pixels.values[index] = vec4<f32>(p.rgb * params.multiplier, p.a); }
 }
 "#;
