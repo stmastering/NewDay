@@ -408,7 +408,9 @@ mod tests {
             let (_, bytes) = buffers
                 .get_mut(&id)
                 .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
-            for chunk in bytes.chunks_exact_mut(16) {
+            let (chunks, remainder) = bytes.as_chunks_mut::<16>();
+            assert!(remainder.is_empty(), "RGBA32F byte payload must be tightly packed");
+            for chunk in chunks {
                 for channel in 0..3 {
                     let offset = channel * 4;
                     let value = f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap())
