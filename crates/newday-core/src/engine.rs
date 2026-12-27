@@ -46,15 +46,10 @@ pub mod icc {
         #[test]
         fn node_transforms_encoded_rgb_tiles_without_full_frame_clone() {
             let context = lcms2::ThreadContext::new();
-            let profile = lcms2::Profile::new_srgb_context(&context)
-                .icc()
-                .unwrap();
-            let node = IccTransformNode::new(
-                &profile,
-                &profile,
-                RenderingIntent::RelativeColorimetric,
-            )
-            .unwrap();
+            let profile = lcms2::Profile::new_srgb_context(&context).icc().unwrap();
+            let node =
+                IccTransformNode::new(&profile, &profile, RenderingIntent::RelativeColorimetric)
+                    .unwrap();
 
             let source = [[0.1, 0.2, 0.3], [1.2, -0.1, 0.5]];
             let mut output = [[0.0; 3]; 2];
@@ -496,7 +491,6 @@ impl LinearRgbImage {
         &mut self.pixels
     }
 
-
     /// Scene-referred exposure adjustment. No display encoding, tone mapping or clipping.
     pub fn apply_exposure(&mut self, stops: f32) -> Result<(), EngineError> {
         if !stops.is_finite() {
@@ -615,7 +609,6 @@ mod tests {
             Err(EngineError::ZeroTileSize)
         );
     }
-
 
     #[test]
     fn exposure_preserves_hdr_and_does_not_clamp() {
