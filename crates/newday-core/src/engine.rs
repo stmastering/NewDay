@@ -60,6 +60,24 @@ pub mod cache {
             self.clock
         }
 
+        // Hits append a new recency record. Periodic compaction bounds stale queue
+        // records even when one hot entry is read indefinitely without evictions.
+        fn compact_lru_if_needed(&mut self) {
+            let threshold = self.entries.len().saturating_mul(4).saturating_add(64);
+            if self.lru.len() > threshold {
+                let mut ordered: Vec<_> = self
+                    .entries
+                    .iter()
+                    .map(|(key, entry)| (entry.stamp, key.clone()))
+                    .collect();
+                ordered.sort_by_key(|(stamp, _)| *stamp);
+                self.lru = ordered
+                    .into_iter()
+                    .map(|(stamp, key)| (key, stamp))
+                    .collect();
+            }
+        }
+
         pub fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>> {
             let stamp = self.next_stamp();
             match self.entries.get_mut(key) {
@@ -68,6 +86,7 @@ pub mod cache {
                     let bytes = Arc::clone(&entry.bytes);
                     self.lru.push_back((key.clone(), stamp));
                     self.hits = self.hits.saturating_add(1);
+                    self.compact_lru_if_needed();
                     Some(bytes)
                 }
                 None => {
@@ -81,7 +100,7 @@ pub mod cache {
             if let Some(previous) = self.entries.remove(&key) {
                 self.resident_bytes = self.resident_bytes.saturating_sub(previous.bytes.len());
             }
-            if bytes.len() > self.capacity_bytes || self.capacity_bytes == 0 {
+            if bytes.is_empty() || bytes.len() > self.capacity_bytes || self.capacity_bytes == 0 {
                 return;
             }
 
@@ -96,6 +115,7 @@ pub mod cache {
             );
             self.lru.push_back((key, stamp));
             self.evict_to_budget();
+            self.compact_lru_if_needed();
         }
 
         fn evict_to_budget(&mut self) {
@@ -213,6 +233,18 @@ pub mod cache {
             cache.insert(key(1), Arc::from([1_u8]));
             assert_eq!(cache.stats().entries, 0);
             assert_eq!(cache.stats().resident_bytes, 0);
+        }
+
+        #[test]
+        fn empty_entries_are_rejected_and_hot_access_does_not_grow_lru_unbounded() {
+            let mut cache = TileCache::new(8);
+            cache.insert(key(1), Arc::from([]));
+            assert_eq!(cache.stats().entries, 0);
+            cache.insert(key(2), Arc::from([1_u8]));
+            for _ in 0..10_000 {
+                assert!(cache.get(&key(2)).is_some());
+            }
+            assert!(cache.lru.len() <= cache.entries.len() * 4 + 64);
         }
     }
 }
