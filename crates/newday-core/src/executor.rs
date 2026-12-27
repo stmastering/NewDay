@@ -172,15 +172,22 @@ impl ImageExecutor {
                 }));
             }
             let mut output = Vec::with_capacity(pixels.len());
-            for (index, chunk) in readback.bytes.chunks_exact(16).enumerate() {
+            let (chunks, remainder) = readback.bytes.as_chunks::<16>();
+            if !remainder.is_empty() {
+                return Err(ExecutionError::Gpu(GpuError::InvalidReadbackLength {
+                    expected: byte_count,
+                    actual: byte_count - remainder.len(),
+                }));
+            }
+            for (index, chunk) in chunks.iter().enumerate() {
                 let mut pixel = [0.0_f32; 4];
-                for channel in 0..4 {
+                for (channel, sample) in pixel.iter_mut().enumerate() {
                     let offset = channel * 4;
                     let bytes: [u8; 4] = chunk[offset..offset + 4]
                         .try_into()
                         .expect("four-byte channel");
-                    pixel[channel] = f32::from_le_bytes(bytes);
-                    if !pixel[channel].is_finite() {
+                    *sample = f32::from_le_bytes(bytes);
+                    if !sample.is_finite() {
                         return Err(ExecutionError::Cpu(EngineError::NonFiniteSample {
                             index,
                             channel,
