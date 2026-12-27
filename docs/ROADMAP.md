@@ -22,8 +22,9 @@ Updated 2026-12-27. Status is based on files currently present in this repositor
 - [x] Validate adapter metadata and sample buffers against real D850 NEF variants (eight fixtures; Rawler reports a 16-bit output container for all tested modes).
 - [x] Implement unclipped black-subtracted/white-normalized sensor sample conversion.
 - [x] Preserve Rawler per-illuminant camera color matrices in RAW metadata.
-- [ ] Preserve relevant DNG profile tags (profile hue/sat maps, look tables and calibration metadata).
-- [ ] Implement dual-illuminant camera-matrix interpolation and DCP interpretation.
+- [x] Preserve Rawler-exposed DNG/TIFF tags as typed, deterministically ordered metadata.
+- [ ] Interpret DNG profile hue/sat maps, look tables and calibration metadata for DCP processing.
+- [ ] Implement dual-illuminant camera-matrix interpolation and complete DCP interpretation.
 - [ ] Support float DNG buffers and richer CFA sensor color labels.
 - [x] Implement conservative bilinear demosaic for all four standard Bayer phases.
 - [ ] Add edge-aware/high-quality Bayer demosaic and X-Trans support.
