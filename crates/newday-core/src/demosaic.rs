@@ -559,13 +559,20 @@ mod tests {
                 ],
             },
         ];
-        for pattern in patterns {
+        for (phase, pattern) in patterns.into_iter().enumerate() {
             let image = demosaic_rcd(&frame(pattern, 16, 16)).unwrap();
-            assert!(image.pixels().iter().all(|pixel| {
-                (pixel[0] - 0.8).abs() < 1e-4
-                    && (pixel[1] - 0.4).abs() < 1e-4
-                    && (pixel[2] - 0.2).abs() < 1e-4
-            }));
+            if let Some((index, pixel)) = image.pixels().iter().enumerate().find(|(_, pixel)| {
+                (pixel[0] - 0.8).abs() >= 1e-4
+                    || (pixel[1] - 0.4).abs() >= 1e-4
+                    || (pixel[2] - 0.2).abs() >= 1e-4
+            }) {
+                panic!(
+                    "RCD constant-field mismatch: phase {phase}, pixel ({},{}), got {:?}",
+                    index % 16,
+                    index / 16,
+                    pixel
+                );
+            }
         }
     }
 
