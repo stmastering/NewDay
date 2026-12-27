@@ -5,16 +5,23 @@ use std::{fmt, sync::Arc};
 use crate::{
     engine::{EngineError, LinearRgbImage},
     gpu::{
-        AdapterId, GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters,
-        GpuPixelFormat, GpuSubmission,
+        AdapterId, GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat,
+        GpuSubmission,
     },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExecutionPreference { Cpu, Gpu, Auto }
+pub enum ExecutionPreference {
+    Cpu,
+    Gpu,
+    Auto,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExecutionDevice { Cpu, Gpu(AdapterId) }
+pub enum ExecutionDevice {
+    Cpu,
+    Gpu(AdapterId),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutionReport {
@@ -32,32 +39,53 @@ pub enum ExecutionError {
 }
 
 impl fmt::Display for ExecutionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
 impl std::error::Error for ExecutionError {}
 impl From<EngineError> for ExecutionError {
-    fn from(value: EngineError) -> Self { Self::Cpu(value) }
+    fn from(value: EngineError) -> Self {
+        Self::Cpu(value)
+    }
 }
 impl From<GpuError> for ExecutionError {
-    fn from(value: GpuError) -> Self { Self::Gpu(value) }
+    fn from(value: GpuError) -> Self {
+        Self::Gpu(value)
+    }
 }
 
 /// Executes image operations against CPU or an optional GPU backend.
 /// GPU transfers are explicit and host pixels are committed only after a validated readback.
-pub struct ImageExecutor { gpu: Option<Arc<dyn GpuBackend>> }
+pub struct ImageExecutor {
+    gpu: Option<Arc<dyn GpuBackend>>,
+}
 
 impl ImageExecutor {
-    pub fn cpu_only() -> Self { Self { gpu: None } }
-    pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self { Self { gpu: Some(gpu) } }
-    pub fn has_gpu(&self) -> bool { self.gpu.is_some() }
+    pub fn cpu_only() -> Self {
+        Self { gpu: None }
+    }
+    pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self {
+        Self { gpu: Some(gpu) }
+    }
+    pub fn has_gpu(&self) -> bool {
+        self.gpu.is_some()
+    }
 
     pub fn apply_exposure_rgba32f(
-        &self, width: u32, height: u32, pixels: &mut [[f32; 4]], stops: f32,
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &mut [[f32; 4]],
+        stops: f32,
         preference: ExecutionPreference,
     ) -> Result<ExecutionReport, ExecutionError> {
         let expected = checked_pixel_count(width, height)?;
         if pixels.len() != expected {
-            return Err(ExecutionError::InvalidRgbaBuffer { expected, actual: pixels.len() });
+            return Err(ExecutionError::InvalidRgbaBuffer {
+                expected,
+                actual: pixels.len(),
+            });
         }
         match preference {
             ExecutionPreference::Cpu => self.apply_cpu(width, height, pixels, stops),
