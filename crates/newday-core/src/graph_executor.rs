@@ -72,9 +72,27 @@ impl TileRgba32f {
     }
 
     fn crop(&self, roi: Roi) -> Result<Self, TileExecutionError> {
+        self.crop_to(roi)
+    }
+
+    /// Extract a rectangular region while preserving absolute image coordinates.
+    pub fn crop_to(&self, roi: Roi) -> Result<Self, TileExecutionError> {
+        if roi.scale_milli != self.roi.scale_milli {
+            return Err(TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi });
+        }
+        let right = roi.x.checked_add(roi.width).ok_or(TileExecutionError::SizeOverflow)?;
+        let bottom = roi.y.checked_add(roi.height).ok_or(TileExecutionError::SizeOverflow)?;
+        let source_right = self.roi.x.checked_add(self.roi.width).ok_or(TileExecutionError::SizeOverflow)?;
+        let source_bottom = self.roi.y.checked_add(self.roi.height).ok_or(TileExecutionError::SizeOverflow)?;
+        if roi.width == 0 || roi.height == 0
+            || roi.x < self.roi.x || roi.y < self.roi.y
+            || right > source_right || bottom > source_bottom
+        {
+            return Err(TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi });
+        }
         let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
-        for y in roi.y..roi.y + roi.height {
-            for x in roi.x..roi.x + roi.width {
+        for y in roi.y..bottom {
+            for x in roi.x..right {
                 pixels.push(self.pixel_at(x, y).ok_or(
                     TileExecutionError::InvalidTileRegion { expected: roi, actual: self.roi },
                 )?);
@@ -270,6 +288,20 @@ impl GraphTileExecutor {
         graph: Arc<ProcessingGraph>,
         request: GraphTileRequest,
     ) -> Result<GraphTileResult, TileExecutionError> {
+        self.execute_cancellable(graph, request, crate::scheduler::CancellationToken::default())
+    }
+
+    /// Execute a render generation with caller-owned cancellation.
+    ///
+    /// Cancellation is checked between scheduled tiles and graph nodes. Individual
+    /// source/operation implementations also receive the scheduler task token and
+    /// should inspect it between bounded rows or other units of work.
+    pub fn execute_cancellable(
+        &self,
+        graph: Arc<ProcessingGraph>,
+        request: GraphTileRequest,
+        cancellation: crate::scheduler::CancellationToken,
+    ) -> Result<GraphTileResult, TileExecutionError> {
         validate_request(&graph, &request)?;
         let required = graph.required_rois(request.output, request.roi)?;
         for id in required.keys() {
@@ -311,8 +343,9 @@ impl GraphTileExecutor {
             let request = request.clone();
             let cache_hits = Arc::clone(&cache_hits);
             let computed_tiles = Arc::clone(&computed_tiles);
+            let generation_token = cancellation.clone();
             handles.push_back(self.scheduler.schedule(request.priority, move |token| {
-                if token.is_cancelled() {
+                if token.is_cancelled() || generation_token.is_cancelled() {
                     return Err(TileExecutionError::Cancelled);
                 }
                 let mut per_tile = graph.required_rois(request.output, tile_roi)?;
@@ -329,6 +362,7 @@ impl GraphTileExecutor {
                     operations: &operations,
                     cache: &cache,
                     cancellation: &token,
+                    generation_cancellation: &generation_token,
                     cache_hits: &cache_hits,
                     computed_tiles: &computed_tiles,
                 };
@@ -358,6 +392,9 @@ impl GraphTileExecutor {
                     }
                 }
             }
+        }
+        if cancellation.is_cancelled() {
+            return Err(TileExecutionError::Cancelled);
         }
         if let Some(error) = first_error {
             return Err(error);
@@ -439,6 +476,7 @@ struct EvaluationContext<'a> {
     operations: &'a BTreeMap<String, Arc<dyn TileOperation>>,
     cache: &'a Arc<Mutex<TileCache>>,
     cancellation: &'a crate::scheduler::CancellationToken,
+    generation_cancellation: &'a crate::scheduler::CancellationToken,
     cache_hits: &'a AtomicUsize,
     computed_tiles: &'a AtomicUsize,
 }
@@ -447,7 +485,7 @@ fn evaluate_node(
     id: NodeId,
     context: &EvaluationContext<'_>,
 ) -> Result<TileRgba32f, TileExecutionError> {
-    if context.cancellation.is_cancelled() {
+    if context.cancellation.is_cancelled() || context.generation_cancellation.is_cancelled() {
         return Err(TileExecutionError::Cancelled);
     }
     let node = context.graph.node(id).ok_or(GraphError::UnknownNode(id))?.clone();
@@ -537,7 +575,10 @@ impl GpuResidentTile {
         let capabilities = backend.capabilities();
         capabilities.validate_storage_bytes(layout.byte_len()?)?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
-        if descriptor.layout != layout || descriptor.adapter != backend.adapter_id() {
+        if descriptor.layout != layout
+            || descriptor.adapter != backend.adapter_id()
+            || descriptor.allocation_bytes < layout.byte_len()?
+        {
             let _ = backend.release(descriptor.id);
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
@@ -714,6 +755,187 @@ mod tests {
         assert_eq!(second.tiles, first.tiles);
         assert_eq!(second.cache_hits, 12);
         assert_eq!(source.calls.load(Ordering::Relaxed), 6);
+    }
+
+    struct GradientSource;
+
+    impl TileSource for GradientSource {
+        fn load(
+            &self,
+            _: &Node,
+            roi: Roi,
+            cancellation: &CancellationToken,
+        ) -> Result<TileRgba32f, TileExecutionError> {
+            if cancellation.is_cancelled() {
+                return Err(TileExecutionError::Cancelled);
+            }
+            let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
+            for y in roi.y..roi.y + roi.height {
+                for x in roi.x..roi.x + roi.width {
+                    let value = (x + 10 * y) as f32;
+                    pixels.push([value, value * 0.5, value * 0.25, 0.75]);
+                }
+            }
+            TileRgba32f::new(roi, pixels)
+        }
+    }
+
+    struct Mean3x3 {
+        saw_expanded_input: std::sync::atomic::AtomicBool,
+    }
+
+    impl TileOperation for Mean3x3 {
+        fn process(
+            &self,
+            _: &Node,
+            output_roi: Roi,
+            inputs: &[TileInput],
+            cancellation: &CancellationToken,
+        ) -> Result<TileRgba32f, TileExecutionError> {
+            let input = inputs
+                .first()
+                .ok_or_else(|| TileExecutionError::Operation("missing input".into()))?;
+            if input.image.roi.x < output_roi.x
+                || input.image.roi.y < output_roi.y
+                || input.image.roi.width > output_roi.width
+                || input.image.roi.height > output_roi.height
+            {
+                self.saw_expanded_input.store(true, Ordering::Relaxed);
+            }
+
+            let image_right = output_roi.x + output_roi.width;
+            let image_bottom = output_roi.y + output_roi.height;
+            let mut output = Vec::with_capacity(tile_pixel_count(output_roi)?);
+            for y in output_roi.y..image_bottom {
+                for x in output_roi.x..image_right {
+                    if cancellation.is_cancelled() {
+                        return Err(TileExecutionError::Cancelled);
+                    }
+                    let mut sum = [0.0_f32; 3];
+                    let mut samples = 0.0_f32;
+                    for sample_y in y.saturating_sub(1)..=y.saturating_add(1) {
+                        for sample_x in x.saturating_sub(1)..=x.saturating_add(1) {
+                            if let Some(pixel) = input.image.pixel_at(sample_x, sample_y) {
+                                for channel in 0..3 {
+                                    sum[channel] += pixel[channel];
+                                }
+                                samples += 1.0;
+                            }
+                        }
+                    }
+                    output.push([sum[0] / samples, sum[1] / samples, sum[2] / samples, 0.75]);
+                }
+            }
+            TileRgba32f::new(output_roi, output)
+        }
+    }
+
+    fn neighborhood_graph() -> Arc<ProcessingGraph> {
+        let mut graph = ProcessingGraph::default();
+        graph.insert(Node {
+            id: NodeId(10),
+            inputs: vec![],
+            operation: "gradient-source".into(),
+            parameter_fingerprint: [10; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: RoiHalo::default(),
+        }).unwrap();
+        graph.insert(Node {
+            id: NodeId(11),
+            inputs: vec![NodeId(10)],
+            operation: "mean-3x3".into(),
+            parameter_fingerprint: [11; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: RoiHalo { left: 1, top: 1, right: 1, bottom: 1 },
+        }).unwrap();
+        Arc::new(graph)
+    }
+
+    fn neighborhood_request(tile_width: u32, tile_height: u32) -> GraphTileRequest {
+        GraphTileRequest {
+            output: NodeId(11),
+            image_width: 5,
+            image_height: 4,
+            roi: Roi { x: 0, y: 0, width: 5, height: 4, scale_milli: 1000 },
+            tile_width,
+            tile_height,
+            quality: Quality::Preview,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: [12; 32],
+            color_context_fingerprint: [13; 32],
+            upstream_fingerprints: BTreeMap::from([(NodeId(10), [14; 32]), (NodeId(11), [15; 32])]),
+        }
+    }
+
+    fn collect_pixels(result: &GraphTileResult, width: u32, height: u32) -> Vec<[f32; 4]> {
+        let mut pixels = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let pixel = result.tiles.iter()
+                    .find_map(|tile| tile.pixel_at(x, y))
+                    .expect("rendered tiles cover the requested ROI exactly");
+                pixels.push(pixel);
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn neighborhood_halos_produce_identical_pixels_across_tile_seams() {
+        let operation = Arc::new(Mean3x3 { saw_expanded_input: std::sync::atomic::AtomicBool::new(false) });
+        let operations = BTreeMap::from([("mean-3x3".into(), Arc::clone(&operation) as Arc<dyn TileOperation>)]);
+        let tiled = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(3).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1_000_000))),
+            Arc::new(GradientSource),
+            operations.clone(),
+        ).execute(neighborhood_graph(), neighborhood_request(2, 2)).unwrap();
+
+        let full = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1_000_000))),
+            Arc::new(GradientSource),
+            operations,
+        ).execute(neighborhood_graph(), neighborhood_request(5, 4)).unwrap();
+
+        assert_eq!(collect_pixels(&tiled, 5, 4), collect_pixels(&full, 5, 4));
+        assert!(operation.saw_expanded_input.load(Ordering::Relaxed));
+        assert_eq!(tiled.tiles.len(), 6);
+        for tile in &tiled.tiles {
+            assert!(tile.roi.width <= 2 && tile.roi.height <= 2);
+        }
+    }
+
+    #[test]
+    fn cancelled_generation_is_not_reported_as_a_successful_render() {
+        let source = Arc::new(ConstantSource { calls: AtomicUsize::new(0) });
+        let executor = executor(source);
+        let token = CancellationToken::default();
+        token.cancel();
+        assert_eq!(
+            executor.execute_cancellable(test_graph(), request(), token),
+            Err(TileExecutionError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn crop_to_rejects_out_of_bounds_and_incompatible_scale() {
+        let tile = TileRgba32f::new(
+            Roi { x: 5, y: 7, width: 3, height: 2, scale_milli: 1000 },
+            vec![[1.0, 2.0, 3.0, 1.0]; 6],
+        ).unwrap();
+        let cropped = tile.crop_to(Roi { x: 6, y: 7, width: 2, height: 2, scale_milli: 1000 }).unwrap();
+        assert_eq!(cropped.width(), 2);
+        assert!(matches!(
+            tile.crop_to(Roi { x: 4, y: 7, width: 2, height: 1, scale_milli: 1000 }),
+            Err(TileExecutionError::InvalidTileRegion { .. })
+        ));
+        assert!(matches!(
+            tile.crop_to(Roi { x: 5, y: 7, width: 1, height: 1, scale_milli: 500 }),
+            Err(TileExecutionError::InvalidTileRegion { .. })
+        ));
     }
 
     #[test]
