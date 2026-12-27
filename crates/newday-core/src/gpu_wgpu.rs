@@ -121,8 +121,7 @@ impl WgpuBackend {
                 contents: bytemuck::bytes_of(&ExposureParams {
                     multiplier,
                     pixel_count,
-                    width: layout.width,
-                    _padding: 0,
+                    workgroups_per_row: workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?,
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
@@ -151,7 +150,7 @@ impl WgpuBackend {
                         ty: wgpu::BindingType::Buffer {
                             ty: wgpu::BufferBindingType::Uniform,
                             has_dynamic_offset: false,
-                            min_binding_size: NonZeroU64::new(8),
+                            min_binding_size: NonZeroU64::new(16),
                         },
                         count: None,
                     },
@@ -189,8 +188,10 @@ impl WgpuBackend {
             ],
         });
 
-        let workgroups_x = layout.width.div_ceil(64);
-        let workgroups_y = layout.height;
+        let total_pixels = pixel_count;
+        let workgroups_x = workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?;
+        let pixels_per_dispatch_row = workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
+        let workgroups_y = total_pixels.div_ceil(pixels_per_dispatch_row);
         if workgroups_x > self.capabilities.max_workgroups_per_dimension
             || workgroups_y > self.capabilities.max_workgroups_per_dimension
         {
@@ -238,12 +239,20 @@ struct Params { multiplier: f32, pixel_count: u32 };
 @compute @workgroup_size(64, 1, 1)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let index = gid.x + gid.y * 64u;
-    if (index < params.pixel_count) {
+    if (gid.x < params.workgroups_per_row * 64u && index < params.pixel_count) {
         let pixel = pixels.values[index];
         pixels.values[index] = vec4<f32>(pixel.rgb * params.multiplier, pixel.a);
     }
 }
 "#;
+
+fn workgroups_per_row(width: u32, max_workgroups: u32) -> Result<u32, GpuError> {
+    let requested = width.div_ceil(64).max(1);
+    if max_workgroups == 0 {
+        return Err(GpuError::InvalidCapabilities);
+    }
+    Ok(requested.min(max_workgroups))
+}
 
 fn stable_adapter_id(info: &wgpu::AdapterInfo) -> AdapterId {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -273,6 +282,9 @@ impl GpuBackend for WgpuBackend {
 
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
+        if layout.bytes_per_row % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
+            return Err(GpuError::Backend("GPU row stride must satisfy copy/write alignment".into()));
+        }
         let allocation_bytes = layout.byte_len()?;
         self.capabilities.validate_storage_bytes(allocation_bytes)?;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -311,6 +323,9 @@ impl GpuBackend for WgpuBackend {
         bytes: &[u8],
     ) -> Result<GpuBufferDescriptor, GpuError> {
         layout.validate()?;
+        if layout.bytes_per_row % wgpu::COPY_BUFFER_ALIGNMENT != 0 {
+            return Err(GpuError::Backend("GPU row stride must satisfy copy/write alignment".into()));
+        }
         let expected =
             usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
         if bytes.len() != expected {
