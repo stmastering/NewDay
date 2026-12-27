@@ -1,3 +1,5 @@
+pub mod engine;
+
 //! NewDay's CPU-side image-engine contracts.
 //!
 //! This crate intentionally has no third-party dependencies yet. It establishes
