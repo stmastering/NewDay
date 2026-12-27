@@ -497,6 +497,88 @@ mod tests {
     }
 
     #[test]
+    fn malvar_he_cutler_reconstructs_linear_ramp_for_all_bayer_phases() {
+        let patterns = [
+            rggb(),
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Red,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Red,
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Blue,
+                    CfaColor::Red,
+                    CfaColor::Green,
+                ],
+            },
+        ];
+
+        for cfa in patterns {
+            let width = 16;
+            let height = 16;
+            let mut source = frame(cfa.clone(), width, height);
+            let mut samples = Vec::with_capacity((width * height) as usize);
+            for y in 0..height {
+                for x in 0..width {
+                    let rgb = [
+                        0.30 + 0.002 * x as f32 + 0.001 * y as f32,
+                        0.40 + 0.001 * x as f32 + 0.002 * y as f32,
+                        0.20 + 0.0015 * x as f32 + 0.0005 * y as f32,
+                    ];
+                    let channel = match cfa.color_at(x, y).unwrap() {
+                        CfaColor::Red => 0,
+                        CfaColor::Green => 1,
+                        CfaColor::Blue => 2,
+                        _ => unreachable!(),
+                    };
+                    samples.push((rgb[channel] * 1000.0).round() as u16);
+                }
+            }
+            source.samples = samples;
+            let image = demosaic_malvar_he_cutler(&source).unwrap();
+
+            for y in 2..height - 2 {
+                for x in 2..width - 2 {
+                    let actual = image.pixels()[(y * width + x) as usize];
+                    let expected = [
+                        0.30 + 0.002 * x as f32 + 0.001 * y as f32,
+                        0.40 + 0.001 * x as f32 + 0.002 * y as f32,
+                        0.20 + 0.0015 * x as f32 + 0.0005 * y as f32,
+                    ];
+                    for (channel, (actual_value, expected_value)) in
+                        actual.iter().zip(expected.iter()).enumerate()
+                    {
+                        assert!(
+                            (*actual_value - *expected_value).abs() < 0.002,
+                            "phase {:?}, pixel ({x},{y}) channel {channel}: got {actual_value}, expected {expected_value}",
+                            cfa.cells
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn malvar_he_cutler_reconstructs_constant_color_for_all_bayer_phases() {
         let patterns = [
             rggb(),
