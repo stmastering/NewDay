@@ -6,7 +6,7 @@ The core crate defines backend-neutral adapter identity, capabilities, explicit 
 
 ## Optional wgpu backend
 
-The `gpu-wgpu` feature enables a headless wgpu backend. Adapter/device creation is fallible; applications should retain the CPU path if no suitable adapter or device is available. The backend provides device-owned storage allocations, explicit tightly packed upload and readback conversion, release, queue synchronization, and an in-place RGBA32F exposure compute pass.
+The `gpu-wgpu` feature enables a headless wgpu backend. Adapter/device creation is fallible; applications should retain the CPU path if no suitable adapter or device is available. The backend provides device-owned storage allocations, explicit row-aligned upload and tightly packed readback conversion, resource release, queue synchronization, and an in-place RGBA32F exposure compute pass. Upload layouts must use a row stride aligned for wgpu buffer writes; the backend rejects unsupported strides rather than silently changing the caller’s allocation contract.
 
 The exposure kernel multiplies RGB by `2^stops`, preserves alpha, and does not clamp scene-linear data. It requires tightly packed RGBA32F rows. Workgroup dimensions are checked against adapter limits. Device loss and API failures must be surfaced as backend errors; native resource handles are never valid across device replacement.
 
@@ -16,4 +16,4 @@ Intermediate graph data should remain GPU-resident until a CPU consumer, export,
 
 ## CPU/GPU parity
 
-CPU remains the reference implementation. The optional fallback-adapter test compares negative, nominal and above-one HDR values against the CPU exposure operation and confirms alpha preservation. Hardware-independent layout/limit tests remain available in the default build. The GPU test returns early only when no fallback adapter exists.
+CPU remains the reference implementation. The optional fallback-adapter test exercises a 65×2 image, including a non-workgroup-aligned width and a multi-row dispatch. It compares negative, nominal and above-one HDR values against the CPU exposure operation and confirms alpha preservation. Hardware-independent layout/limit tests remain available in the default build. The GPU test returns early only when no fallback adapter exists. Windows CI separately checks and tests the `gpu-wgpu` feature.
