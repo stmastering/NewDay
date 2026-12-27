@@ -258,10 +258,7 @@ pub enum DemosaicMethod {
 
 /// Common entry point for callers that store the demosaic method in a develop
 /// profile or processing-graph node.
-pub fn demosaic(
-    frame: &RawFrame,
-    method: DemosaicMethod,
-) -> Result<LinearRgbImage, DemosaicError> {
+pub fn demosaic(frame: &RawFrame, method: DemosaicMethod) -> Result<LinearRgbImage, DemosaicError> {
     match method {
         DemosaicMethod::Bilinear => demosaic_bilinear(frame),
         DemosaicMethod::MalvarHeCutler => demosaic_malvar_he_cutler(frame),
