@@ -969,6 +969,39 @@ mod allocation_tests {
     }
 
     #[test]
+    fn quarantined_submission_blocks_retirement_until_successful_retry() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let submission = GpuSubmission { sequence: 91 };
+
+        allocation.quarantine_submission(submission).unwrap();
+        backend.fail_next_sync();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation.is_released().unwrap() == false);
+
+        allocation.release().unwrap();
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn duplicate_submission_registration_is_rejected_without_leaking_a_use() {
+        let residency = GpuResidency::new(ResidencyId(91));
+        let submission = GpuSubmission { sequence: 91 };
+        residency.record_submission(submission).unwrap();
+        assert_eq!(
+            residency.record_submission(submission),
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission))
+        );
+        assert_eq!(residency.in_flight().unwrap(), vec![submission]);
+        residency.complete_submission_all(submission).unwrap();
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
     fn ambiguous_backend_release_failure_is_never_retried() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
