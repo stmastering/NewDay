@@ -224,11 +224,23 @@ mod tests {
 
     #[test]
     fn concurrent_readers_hold_the_shared_allocation_until_every_lease_drops() {
+        use std::sync::Barrier;
+
         let residency = GpuResidency::new(ResidencyId(1));
         let first = residency.acquire_read_lease().unwrap();
         let second = residency.acquire_read_lease().unwrap();
-        let first_thread = thread::spawn(move || drop(first));
-        let second_thread = thread::spawn(move || drop(second));
+        let barrier = Arc::new(Barrier::new(2));
+        let first_barrier = Arc::clone(&barrier);
+        let first_thread = thread::spawn(move || {
+            drop(first);
+            first_barrier.wait();
+        });
+        let second_barrier = Arc::clone(&barrier);
+        let second_thread = thread::spawn(move || {
+            second_barrier.wait();
+            drop(second);
+        });
+
         first_thread.join().unwrap();
         assert_eq!(residency.read_leases().unwrap(), 1);
         assert!(!residency.is_retirable().unwrap());
