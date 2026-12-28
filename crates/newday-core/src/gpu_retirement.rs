@@ -1,0 +1,600 @@
+//! Device-owned retirement for GPU-resident allocations.
+//!
+//! The queue owns resources after they are sealed against new consumers. The
+//! application/device owner drives `poll_retirements`; the queue never spawns
+//! a hidden thread. Dropping the owner performs a final synchronous drain so a
+//! native allocation is not silently abandoned while the backend is healthy.
+
+use crate::{
+    gpu::{GpuBackend, GpuError, GpuSubmission},
+    gpu_residency::{GpuResidentAllocation, ResidencyError, RetirementOwner},
+};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::{Arc, Mutex, PoisonError},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RetirementTicket(u64);
+
+impl RetirementTicket {
+    pub fn sequence(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RetirementPoll {
+    pub completed_allocations: usize,
+    pub pending_allocations: usize,
+    pub failed_allocations: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RetirementQueueError {
+    QueuePoisoned,
+    DeviceMismatch,
+    Allocation(GpuError),
+    Residency(ResidencyError),
+    Completion(GpuError),
+    UnknownTicket(RetirementTicket),
+}
+
+impl std::fmt::Display for RetirementQueueError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::QueuePoisoned => formatter.write_str("GPU retirement queue lock is poisoned"),
+            Self::DeviceMismatch => {
+                formatter.write_str("GPU allocation belongs to a different device owner")
+            }
+            Self::Allocation(error) => {
+                write!(formatter, "GPU allocation retirement failed: {error}")
+            }
+            Self::Residency(error) => {
+                write!(formatter, "GPU residency transition failed: {error}")
+            }
+            Self::Completion(error) => {
+                write!(formatter, "GPU completion polling failed: {error}")
+            }
+            Self::UnknownTicket(ticket) => {
+                write!(formatter, "unknown GPU retirement ticket {}", ticket.sequence())
+            }
+        }
+    }
+}
+
+impl std::error::Error for RetirementQueueError {}
+
+struct PendingRetirement {
+    ticket: RetirementTicket,
+    owner: RetirementOwner,
+    release_failure: Option<GpuError>,
+}
+
+#[derive(Default)]
+struct QueueState {
+    next_ticket: u64,
+    pending: VecDeque<PendingRetirement>,
+    completed: BTreeMap<u64, ()>,
+    failed: BTreeMap<u64, GpuError>,
+}
+
+/// Queue state is intentionally private to the device owner. Each allocation
+/// remains strongly owned until all normal and quarantined queue submissions
+/// are completed and the native release succeeds.
+struct GpuRetirementQueue {
+    state: Mutex<QueueState>,
+}
+
+impl GpuRetirementQueue {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(QueueState {
+                next_ticket: 1,
+                ..QueueState::default()
+            }),
+        }
+    }
+
+    fn enqueue(
+        &self,
+        allocation: GpuResidentAllocation,
+    ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(_) => {
+                return Err((allocation, RetirementQueueError::QueuePoisoned));
+            }
+        };
+        let Some(next_ticket) = state.next_ticket.checked_add(1) else {
+            return Err((
+                allocation,
+                RetirementQueueError::Allocation(GpuError::SizeOverflow),
+            ));
+        };
+
+        // This is the last fallible step before ownership is committed to the
+        // queue. On failure it returns the still-active allocation to the caller.
+        let owner = match allocation.enqueue_retirement() {
+            Ok(owner) => owner,
+            Err((allocation, error)) => {
+                return Err((allocation, RetirementQueueError::Allocation(error)));
+            }
+        };
+
+        let ticket = RetirementTicket(state.next_ticket);
+        state.next_ticket = next_ticket;
+        state.pending.push_back(PendingRetirement {
+            ticket,
+            owner,
+            release_failure: None,
+        });
+        Ok(ticket)
+    }
+
+    fn poll(&self, backend: &dyn GpuBackend) -> Result<RetirementPoll, RetirementQueueError> {
+        // Drive callbacks once per owner tick, then inspect every outstanding
+        // sequence. A false result is non-blocking and does not lose ownership.
+        backend
+            .poll_device()
+            .map_err(RetirementQueueError::Completion)?;
+
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| RetirementQueueError::QueuePoisoned)?;
+        let mut result = RetirementPoll::default();
+        let initial_len = state.pending.len();
+
+        for _ in 0..initial_len {
+            let Some(mut pending) = state.pending.pop_front() else {
+                break;
+            };
+
+            if pending.release_failure.is_some() {
+                result.failed_allocations += 1;
+                state.pending.push_back(pending);
+                continue;
+            }
+
+            let submissions = match pending.owner.pending_submissions() {
+                Ok(submissions) => submissions,
+                Err(error) => {
+                    state.pending.push_front(pending);
+                    return Err(RetirementQueueError::Residency(error));
+                }
+            };
+
+            let mut has_incomplete_submission = false;
+            for submission in submissions {
+                match backend.is_submission_complete(submission) {
+                    Ok(true) => {
+                        if let Err(error) = pending.owner.acknowledge_completed(submission) {
+                            state.pending.push_front(pending);
+                            return Err(RetirementQueueError::Residency(error));
+                        }
+                    }
+                    Ok(false) => {
+                        // Continue checking other sequences: queue submissions
+                        // may complete out of order on backend-neutral providers.
+                        has_incomplete_submission = true;
+                    }
+                    Err(error) => {
+                        state.pending.push_front(pending);
+                        return Err(RetirementQueueError::Completion(error));
+                    }
+                }
+            }
+
+            if has_incomplete_submission {
+                result.pending_allocations += 1;
+                state.pending.push_back(pending);
+                continue;
+            }
+
+            match pending.owner.finish() {
+                Ok(()) => {
+                    state.completed.insert(pending.ticket.sequence(), ());
+                    result.completed_allocations += 1;
+                }
+                Err(error) => {
+                    // A native release failure is ambiguous and must never be
+                    // retried. Keep the owner alive and expose a terminal status.
+                    pending.release_failure = Some(error.clone());
+                    state
+                        .failed
+                        .insert(pending.ticket.sequence(), error);
+                    result.failed_allocations += 1;
+                    state.pending.push_back(pending);
+                }
+            }
+        }
+
+        Ok(result)
+    }
+
+    fn is_complete(&self, ticket: RetirementTicket) -> Result<bool, RetirementQueueError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| RetirementQueueError::QueuePoisoned)?;
+        Ok(state.completed.contains_key(&ticket.sequence()))
+    }
+
+    fn failure(&self, ticket: RetirementTicket) -> Result<Option<GpuError>, RetirementQueueError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| RetirementQueueError::QueuePoisoned)?;
+        Ok(state.failed.get(&ticket.sequence()).cloned())
+    }
+
+    fn pending_count(&self) -> Result<usize, RetirementQueueError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| RetirementQueueError::QueuePoisoned)?
+            .pending
+            .len())
+    }
+}
+
+impl Drop for GpuRetirementQueue {
+    fn drop(&mut self) {
+        let state = match self.state.get_mut() {
+            Ok(state) => state,
+            Err(PoisonError { .. }) => {
+                // A poisoned queue cannot safely be polled asynchronously. The
+                // retained entries are dropped below; their allocation lifecycle
+                // is already Releasing, so ResidentAllocationInner will not issue
+                // an unsafe duplicate release.
+                return;
+            }
+        };
+
+        // Final-owner fallback: if the device owner itself is dropped before all
+        // poll ticks complete, wait synchronously as a last resort. A failed
+        // native release is terminal and is never attempted again.
+        for pending in state.pending.drain(..) {
+            if pending.release_failure.is_none() {
+                let _ = pending.owner.synchronize_and_finish();
+            }
+        }
+    }
+}
+
+/// Owns a GPU backend and its retirement queue.
+///
+/// Create one owner for each backend/device instance, use that same owner for
+/// resources allocated by that backend, and call `poll_retirements` from the
+/// application/device event loop. There is deliberately no background worker.
+pub struct GpuDeviceOwner {
+    // Drop the queue before the owner-level backend handle. Each queued allocation
+    // also retains its own backend Arc, including during the synchronous fallback.
+    retirement_queue: GpuRetirementQueue,
+    backend: Arc<dyn GpuBackend>,
+}
+
+impl GpuDeviceOwner {
+    pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
+        Self {
+            retirement_queue: GpuRetirementQueue::new(),
+            backend,
+        }
+    }
+
+    /// Transfer a uniquely owned allocation into this device's retirement queue.
+    ///
+    /// On error the original allocation handle is returned unchanged.
+    pub fn retire(
+        &self,
+        allocation: GpuResidentAllocation,
+    ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
+        if !allocation.is_managed_by(&self.backend) {
+            return Err((allocation, RetirementQueueError::DeviceMismatch));
+        }
+        self.retirement_queue.enqueue(allocation)
+    }
+
+    /// Advance all queued retirements without blocking for GPU work.
+    pub fn poll_retirements(&self) -> Result<RetirementPoll, RetirementQueueError> {
+        self.retirement_queue.poll(self.backend.as_ref())
+    }
+
+    pub fn is_retired(&self, ticket: RetirementTicket) -> Result<bool, RetirementQueueError> {
+        self.retirement_queue.is_complete(ticket)
+    }
+
+    pub fn retirement_failure(
+        &self,
+        ticket: RetirementTicket,
+    ) -> Result<Option<GpuError>, RetirementQueueError> {
+        self.retirement_queue.failure(ticket)
+    }
+
+    pub fn pending_retirements(&self) -> Result<usize, RetirementQueueError> {
+        self.retirement_queue.pending_count()
+    }
+
+    pub fn adapter_id(&self) -> crate::gpu::AdapterId {
+        self.backend.adapter_id()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpu::{
+        AdapterId, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
+        GpuKernelParameters, GpuPixelFormat, GpuReadback,
+    };
+    use crate::gpu_residency::GpuResidentAllocation;
+    use std::{
+        collections::BTreeSet,
+        sync::{
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+            Mutex,
+        },
+    };
+
+    struct MockBackend {
+        completed: Mutex<BTreeSet<u64>>,
+        fail_poll_sequence: Mutex<Option<u64>>,
+        fail_next_release: AtomicBool,
+        release_attempts: AtomicUsize,
+        release_successes: AtomicUsize,
+        synchronize_count: AtomicUsize,
+        device_poll_count: AtomicUsize,
+    }
+
+    impl MockBackend {
+        fn new() -> Self {
+            Self {
+                completed: Mutex::new(BTreeSet::new()),
+                fail_poll_sequence: Mutex::new(None),
+                fail_next_release: AtomicBool::new(false),
+                release_attempts: AtomicUsize::new(0),
+                release_successes: AtomicUsize::new(0),
+                synchronize_count: AtomicUsize::new(0),
+                device_poll_count: AtomicUsize::new(0),
+            }
+        }
+
+        fn complete(&self, sequence: u64) {
+            self.completed.lock().unwrap().insert(sequence);
+        }
+
+        fn fail_poll_once(&self, sequence: u64) {
+            *self.fail_poll_sequence.lock().unwrap() = Some(sequence);
+        }
+    }
+
+    impl GpuBackend for MockBackend {
+        fn adapter_id(&self) -> AdapterId {
+            AdapterId(1)
+        }
+
+        fn capabilities(&self) -> GpuCapabilities {
+            GpuCapabilities {
+                max_buffer_size: 1 << 20,
+                max_storage_buffer_binding_size: 1 << 20,
+                max_workgroups_per_dimension: 1,
+                supports_f32_storage: true,
+            }
+        }
+
+        fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
+            Ok(GpuBufferDescriptor {
+                id: GpuBufferId(1),
+                adapter: self.adapter_id(),
+                allocation_bytes: layout.byte_len()?,
+                layout,
+            })
+        }
+
+        fn release(&self, _: GpuBufferId) -> Result<(), GpuError> {
+            self.release_attempts.fetch_add(1, Ordering::SeqCst);
+            if self.fail_next_release.swap(false, Ordering::SeqCst) {
+                return Err(GpuError::Backend("injected native release failure".into()));
+            }
+            self.release_successes.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            _: &[u8],
+        ) -> Result<GpuBufferDescriptor, GpuError> {
+            self.allocate(layout)
+        }
+
+        fn readback(&self, _: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            Err(GpuError::Backend("unused readback".into()))
+        }
+
+        fn dispatch(
+            &self,
+            _: GpuBufferId,
+            _: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            Err(GpuError::Backend("unused dispatch".into()))
+        }
+
+        fn dispatch_into(
+            &self,
+            _: GpuBufferId,
+            _: GpuBufferId,
+            _: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            Err(GpuError::Backend("unused dispatch".into()))
+        }
+
+        fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+            self.synchronize_count.fetch_add(1, Ordering::SeqCst);
+            self.complete(submission.sequence);
+            Ok(())
+        }
+
+        fn poll_device(&self) -> Result<(), GpuError> {
+            self.device_poll_count.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn is_submission_complete(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
+            let mut failure = self.fail_poll_sequence.lock().unwrap();
+            if *failure == Some(submission.sequence) {
+                *failure = None;
+                return Err(GpuError::Backend("injected completion poll failure".into()));
+            }
+            Ok(self
+                .completed
+                .lock()
+                .unwrap()
+                .contains(&submission.sequence))
+        }
+    }
+
+    fn allocation(backend: &Arc<MockBackend>) -> GpuResidentAllocation {
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuResidentAllocation::new(trait_backend, descriptor)
+    }
+
+    fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
+        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn allocation_is_retained_until_every_normal_and_quarantined_use_completes() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let first = GpuSubmission { sequence: 10 };
+        let second = GpuSubmission { sequence: 11 };
+        allocation.record_submission(first).unwrap();
+        allocation.quarantine_submission(second).unwrap();
+
+        let ticket = owner.retire(allocation).unwrap();
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.pending_allocations, 1);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 0);
+        assert_eq!(backend.device_poll_count.load(Ordering::SeqCst), 1);
+
+        backend.complete(first.sequence);
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.pending_allocations, 1);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 0);
+
+        backend.complete(second.sequence);
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert!(owner.is_retired(ticket).unwrap());
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn completion_poll_error_preserves_ownership_for_retry() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let submission = GpuSubmission { sequence: 20 };
+        allocation.record_submission(submission).unwrap();
+
+        let ticket = owner.retire(allocation).unwrap();
+        backend.fail_poll_once(submission.sequence);
+        assert!(matches!(
+            owner.poll_retirements(),
+            Err(RetirementQueueError::Completion(_))
+        ));
+        assert_eq!(owner.pending_retirements().unwrap(), 1);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 0);
+        assert!(!owner.is_retired(ticket).unwrap());
+
+        backend.complete(submission.sequence);
+        assert_eq!(
+            owner.poll_retirements().unwrap().completed_allocations,
+            1
+        );
+        assert!(owner.is_retired(ticket).unwrap());
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let lease = allocation.acquire_read_lease().unwrap();
+
+        let allocation = match owner.retire(allocation) {
+            Ok(_) => panic!("allocation with an active lease must not be queued"),
+            Err((allocation, RetirementQueueError::Allocation(_))) => allocation,
+            Err((_, error)) => panic!("unexpected retirement error: {error}"),
+        };
+        assert_eq!(owner.pending_retirements().unwrap(), 0);
+        drop(lease);
+
+        let ticket = owner.retire(allocation).unwrap();
+        assert_eq!(
+            owner.poll_retirements().unwrap().completed_allocations,
+            1
+        );
+        assert!(owner.is_retired(ticket).unwrap());
+    }
+
+    #[test]
+    fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
+        let allocation_backend = Arc::new(MockBackend::new());
+        let foreign_device = device_owner(&Arc::new(MockBackend::new()));
+        let allocation = allocation(&allocation_backend);
+
+        let allocation = match foreign_device.retire(allocation) {
+            Ok(_) => panic!("foreign backend allocation must be rejected"),
+            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
+            Err((_, error)) => panic!("unexpected retirement error: {error}"),
+        };
+        drop(allocation);
+        assert_eq!(
+            allocation_backend.release_successes.load(Ordering::SeqCst),
+            1
+        );
+    }
+
+    #[test]
+    fn failed_native_release_is_terminal_and_is_never_retried() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let ticket = owner.retire(allocation).unwrap();
+        backend.fail_next_release.store(true, Ordering::SeqCst);
+
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.failed_allocations, 1);
+        assert!(owner.retirement_failure(ticket).unwrap().is_some());
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.failed_allocations, 1);
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn dropping_the_device_owner_performs_a_synchronous_final_fallback() {
+        let backend = Arc::new(MockBackend::new());
+        {
+            let owner = device_owner(&backend);
+            let allocation = allocation(&backend);
+            allocation
+                .record_submission(GpuSubmission { sequence: 31 })
+                .unwrap();
+            owner.retire(allocation).unwrap();
+        }
+
+        assert_eq!(backend.synchronize_count.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+    }
+}
