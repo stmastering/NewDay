@@ -827,6 +827,7 @@ fn dispatch_resident_kernel(
     }
     if input.descriptor().id == output.allocation.descriptor().id
         || input.adapter_id() != output.allocation.adapter_id()
+        || input.device_generation() != output.allocation.device_generation()
         || input.layout() != output.allocation.layout()
         || roi != output.roi
     {
@@ -1035,11 +1036,6 @@ mod gpu_resident_tests {
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_residency::ResidencyError;
     use crate::gpu_retirement::GpuDeviceOwner;
-
-    fn test_device(backend: &Arc<MockGpu>) -> GpuDeviceOwner {
-        let backend: Arc<dyn GpuBackend> = backend.clone();
-        GpuDeviceOwner::new(backend)
-    }
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
@@ -1056,6 +1052,12 @@ mod gpu_resident_tests {
         allocations: AtomicUsize,
         readbacks: AtomicUsize,
         dispatches: AtomicUsize,
+    }
+
+
+    fn test_device(backend: &Arc<MockGpu>) -> GpuDeviceOwner {
+        let backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(backend)
     }
 
     impl MockGpu {
