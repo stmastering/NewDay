@@ -5,7 +5,12 @@
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
+
+static NEXT_RESIDENCY_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResidencyId(pub u64);
@@ -121,13 +126,18 @@ impl GpuResidentAllocation {
     pub(crate) fn new(
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
-        residency_id: ResidencyId,
     ) -> Self {
+        let id = NEXT_RESIDENCY_ID
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                current.checked_add(1)
+            })
+            .map(ResidencyId)
+            .expect("GPU residency ID space exhausted");
         Self {
             inner: Arc::new(ResidentAllocationInner {
                 backend,
                 descriptor,
-                residency: GpuResidency::new(residency_id),
+                residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
             }),
         }
@@ -174,7 +184,16 @@ impl GpuResidentAllocation {
         self.inner.residency.record_submission(submission)
     }
 
-    /// Wait for all uses recorded on this allocation.
+    /// Seal the allocation against new consumers and wait before host readback.
+    pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
+        self.inner
+            .residency
+            .begin_retirement()
+            .map_err(residency_error_to_gpu)?;
+        self.inner.synchronize_pending()
+    }
+
+    /// Wait for all uses recorded on this allocation without sealing it.
     pub fn synchronize_pending(&self) -> Result<(), GpuError> {
         self.inner.synchronize_pending()
     }
@@ -665,7 +684,7 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(101));
+            GpuResidentAllocation::new(backend.clone(), descriptor);
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -679,7 +698,7 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(102));
+            GpuResidentAllocation::new(backend.clone(), descriptor);
         allocation.record_submission(GpuSubmission { sequence: 2 }).unwrap();
         allocation.record_submission(GpuSubmission { sequence: 4 }).unwrap();
         allocation.record_submission(GpuSubmission { sequence: 2 }).unwrap();
@@ -696,7 +715,7 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(103));
+            GpuResidentAllocation::new(backend.clone(), descriptor);
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -711,7 +730,7 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(104));
+            GpuResidentAllocation::new(backend.clone(), descriptor);
         allocation.record_submission(GpuSubmission { sequence: 9 }).unwrap();
 
         backend.fail_next_sync();
@@ -730,7 +749,7 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(105));
+            GpuResidentAllocation::new(backend.clone(), descriptor);
         let shared = allocation.clone();
 
         assert!(allocation.release().is_err());
