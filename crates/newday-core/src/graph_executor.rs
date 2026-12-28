@@ -1051,7 +1051,6 @@ mod gpu_resident_tests {
         dispatches: AtomicUsize,
     }
 
-
     fn test_device(backend: &Arc<MockGpu>) -> GpuDeviceOwner {
         let backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(backend)
