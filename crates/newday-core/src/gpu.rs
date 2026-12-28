@@ -264,6 +264,13 @@ pub trait GpuBackend: Send + Sync {
         parameters: GpuKernelParameters,
     ) -> Result<GpuSubmission, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;
+
+    /// Return the highest submission sequence known to be complete without
+    /// blocking the caller. Backends without an asynchronous completion source
+    /// return None and retain the existing explicit synchronize fallback.
+    fn completed_submission(&self) -> Result<Option<GpuSubmission>, GpuError> {
+        Ok(None)
+    }
 }
 
 #[cfg(test)]
