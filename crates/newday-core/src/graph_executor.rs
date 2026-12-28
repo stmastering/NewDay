@@ -663,7 +663,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: GpuResidentAllocation::new(backend, descriptor),
+            allocation: device.create_allocation(descriptor),
             roi: tile.roi,
         })
     }
@@ -803,7 +803,7 @@ fn allocate_resident_output(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor),
+        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor, input.device_generation()),
         roi,
     })
 }
@@ -822,6 +822,7 @@ fn dispatch_resident_kernel(
     }
     if input.descriptor().id == output.allocation.descriptor().id
         || input.adapter_id() != output.allocation.adapter_id()
+        || input.device_generation() != output.allocation.device_generation()
         || input.layout() != output.allocation.layout()
         || roi != output.roi
     {
