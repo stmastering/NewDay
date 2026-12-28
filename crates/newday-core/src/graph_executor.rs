@@ -2139,6 +2139,11 @@ mod wgpu_residency_tests {
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_wgpu::WgpuBackend;
 
+    fn test_device(backend: &Arc<WgpuBackend>) -> GpuDeviceOwner {
+        let backend: Arc<dyn crate::gpu::GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(backend)
+    }
+
     struct ExposureGpu;
 
     impl GpuGraphOperation for ExposureGpu {
