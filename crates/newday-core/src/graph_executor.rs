@@ -1038,6 +1038,10 @@ mod gpu_resident_tests {
         releases: Mutex<Vec<GpuBufferId>>,
         synchronizations: Mutex<Vec<GpuSubmission>>,
         fail_dispatch_into: Mutex<bool>,
+        uploads: AtomicUsize,
+        allocations: AtomicUsize,
+        readbacks: AtomicUsize,
+        dispatches: AtomicUsize,
     }
 
     impl MockGpu {
@@ -1048,6 +1052,10 @@ mod gpu_resident_tests {
                 releases: Mutex::new(Vec::new()),
                 synchronizations: Mutex::new(Vec::new()),
                 fail_dispatch_into: Mutex::new(false),
+                uploads: AtomicUsize::new(0),
+                allocations: AtomicUsize::new(0),
+                readbacks: AtomicUsize::new(0),
+                dispatches: AtomicUsize::new(0),
             })
         }
 
@@ -1098,6 +1106,7 @@ mod gpu_resident_tests {
             &self,
             layout: GpuBufferLayout,
         ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            self.allocations.fetch_add(1, Ordering::Relaxed);
             let len =
                 usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             Ok(self.create_buffer(layout, vec![0; len]))
@@ -1114,6 +1123,7 @@ mod gpu_resident_tests {
             layout: GpuBufferLayout,
             bytes: &[u8],
         ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            self.uploads.fetch_add(1, Ordering::Relaxed);
             let expected =
                 usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             if bytes.len() != expected {
@@ -1126,6 +1136,7 @@ mod gpu_resident_tests {
         }
 
         fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            self.readbacks.fetch_add(1, Ordering::Relaxed);
             let buffers = self.buffers.lock().unwrap();
             let (layout, bytes) = buffers
                 .get(&id)
@@ -1138,6 +1149,7 @@ mod gpu_resident_tests {
             id: GpuBufferId,
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
+            self.dispatches.fetch_add(1, Ordering::Relaxed);
             let stops = match params {
                 GpuKernelParameters::Exposure { stops } => stops,
             };
@@ -1157,6 +1169,7 @@ mod gpu_resident_tests {
             output: GpuBufferId,
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
+            self.dispatches.fetch_add(1, Ordering::Relaxed);
             if std::mem::take(&mut *self.fail_dispatch_into.lock().unwrap()) {
                 return Err(GpuError::Backend("injected dispatch_into failure".into()));
             }
