@@ -1494,8 +1494,12 @@ mod gpu_resident_tests {
         let submission = GpuSubmission { sequence: 101 };
         input.allocation.record_submission(submission).unwrap();
 
-        let input_ticket = input.retire(&device).unwrap();
-        let output_ticket = output.retire(&device).unwrap();
+        let input_ticket = input
+            .retire(&device)
+            .unwrap_or_else(|(_, error)| panic!("input retirement failed: {error}"));
+        let output_ticket = output
+            .retire(&device)
+            .unwrap_or_else(|(_, error)| panic!("output retirement failed: {error}"));
 
         assert_eq!(device.pending_retirements().unwrap(), 2);
         assert!(backend.releases.lock().unwrap().is_empty());
