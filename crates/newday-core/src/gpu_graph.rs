@@ -96,13 +96,14 @@ impl GpuGraphPlan {
             let node = graph.node(*id).ok_or(GraphError::UnknownNode(*id))?;
             let execution = execution_by_node[id];
             for input in &node.inputs {
-                let input_execution = execution_by_node
-                    .get(input)
-                    .copied()
-                    .ok_or(GraphError::MissingInput {
-                        node: *id,
-                        input: *input,
-                    })?;
+                let input_execution =
+                    execution_by_node
+                        .get(input)
+                        .copied()
+                        .ok_or(GraphError::MissingInput {
+                            node: *id,
+                            input: *input,
+                        })?;
                 if input_execution != execution {
                     transfers.insert(GpuTransfer {
                         resource: *input,
@@ -123,10 +124,8 @@ impl GpuGraphPlan {
             });
         }
 
-        let mut last_use: BTreeMap<NodeId, usize> = positions
-            .iter()
-            .map(|(id, index)| (*id, *index))
-            .collect();
+        let mut last_use: BTreeMap<NodeId, usize> =
+            positions.iter().map(|(id, index)| (*id, *index)).collect();
         for consumer in &required_order {
             let consumer_index = positions[consumer];
             let node = graph
@@ -231,10 +230,14 @@ mod tests {
         let plan = GpuGraphPlan::compile(&graph, NodeId(5), roi(), &supported).unwrap();
 
         assert!(plan.transfers.contains(&GpuTransfer {
-            resource: NodeId(1), at_node: NodeId(2), kind: TransferKind::Upload,
+            resource: NodeId(1),
+            at_node: NodeId(2),
+            kind: TransferKind::Upload,
         }));
         assert!(plan.transfers.contains(&GpuTransfer {
-            resource: NodeId(2), at_node: NodeId(4), kind: TransferKind::Readback,
+            resource: NodeId(2),
+            at_node: NodeId(4),
+            kind: TransferKind::Readback,
         }));
         assert!(!plan.transfers.iter().any(|transfer| {
             transfer.resource == NodeId(2)
