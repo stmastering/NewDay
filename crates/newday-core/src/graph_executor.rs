@@ -1401,9 +1401,7 @@ mod gpu_resident_tests {
             .unwrap();
 
         // Simulate an accepted command followed by a failed input registration.
-        input.allocation
-            .quarantine_submission(submission)
-            .unwrap();
+        input.allocation.quarantine_submission(submission).unwrap();
         assert_eq!(
             input.allocation.record_submission(submission),
             Err(ResidencyError::DuplicateSubmissionRegistration(submission))
@@ -1412,7 +1410,11 @@ mod gpu_resident_tests {
         // synchronized the queue sequence successfully.
         drop(output);
         drop(input);
-        assert!(backend.synchronizations.lock().unwrap().contains(&submission));
+        assert!(backend
+            .synchronizations
+            .lock()
+            .unwrap()
+            .contains(&submission));
         assert!(backend.releases.lock().unwrap().contains(&input_id));
         assert!(backend.releases.lock().unwrap().contains(&output_id));
     }
