@@ -826,13 +826,28 @@ fn dispatch_resident_kernel(
     // Register the accepted submission against both resources before dropping
     // the read lease. If the second registration fails, both owners still keep
     // their allocations alive and their final cleanup synchronizes the input.
-    input
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-    output
-        .allocation
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+    let input_tracking = input.record_submission(submission);
+    let output_tracking = output.allocation.record_submission(submission);
+    if let Err(error) = input_tracking {
+        let sync = input.backend().synchronize(submission);
+        let message = match sync {
+            Ok(()) => format!("input submission tracking failed: {error:?}"),
+            Err(sync_error) => format!(
+                "input submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
+            ),
+        };
+        return Err(TileExecutionError::Operation(message));
+    }
+    if let Err(error) = output_tracking {
+        let sync = input.backend().synchronize(submission);
+        let message = match sync {
+            Ok(()) => format!("output submission tracking failed: {error:?}"),
+            Err(sync_error) => format!(
+                "output submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
+            ),
+        };
+        return Err(TileExecutionError::Operation(message));
+    }
     Ok(())
 }
 
