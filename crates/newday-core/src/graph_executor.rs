@@ -1124,6 +1124,7 @@ mod gpu_resident_tests {
         fail_dispatch_into: Mutex<bool>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
+        cancel_after_dispatch: Mutex<Option<crate::scheduler::CancellationToken>>,
         next_submission: AtomicUsize,
         uploads: AtomicUsize,
         allocations: AtomicUsize,
@@ -1141,6 +1142,7 @@ mod gpu_resident_tests {
                 fail_dispatch_into: Mutex::new(false),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
+                cancel_after_dispatch: Mutex::new(None),
                 next_submission: AtomicUsize::new(1),
                 uploads: AtomicUsize::new(0),
                 allocations: AtomicUsize::new(0),
@@ -1163,6 +1165,10 @@ mod gpu_resident_tests {
 
         fn fail_next_readback(&self) {
             *self.fail_readback.lock().unwrap() = true;
+        }
+
+        fn cancel_after_next_dispatch(&self, token: crate::scheduler::CancellationToken) {
+            *self.cancel_after_dispatch.lock().unwrap() = Some(token);
         }
 
         fn create_buffer(
@@ -1313,10 +1319,15 @@ mod gpu_resident_tests {
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
             }
-            Ok(GpuSubmission {
+            let submission = GpuSubmission {
                 sequence: u64::try_from(self.next_submission.fetch_add(1, Ordering::Relaxed))
                     .map_err(|_| GpuError::SizeOverflow)?,
-            })
+            };
+            drop(buffers);
+            if let Some(token) = self.cancel_after_dispatch.lock().unwrap().take() {
+                token.cancel();
+            }
+            Ok(submission)
         }
 
         fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
@@ -1745,6 +1756,41 @@ mod gpu_resident_tests {
         assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn cancellation_after_accepted_dispatch_synchronizes_before_releasing_resources() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let executor = GpuLinearChainExecutor::new(device);
+        let cancellation = crate::scheduler::CancellationToken::default();
+        backend.cancel_after_next_dispatch(cancellation.clone());
+
+        assert_eq!(
+            executor.execute_cancellable(
+                &graph,
+                NodeId(3),
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                cancellation,
+            ),
+            Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
+        );
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.synchronizations.lock().unwrap().len(), 2);
+        assert!(backend.buffers.lock().unwrap().is_empty());
     }
 
     #[test]
