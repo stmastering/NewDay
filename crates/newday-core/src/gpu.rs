@@ -167,6 +167,13 @@ pub struct GpuSubmission {
 /// Backend-neutral compute operation identifiers. Concrete shaders are selected
 /// by the backend, while the graph deals only in stable operation IDs and scalar
 /// parameters.
+/// Typed GPU implementation for one stable graph operation.
+/// The node's parameter fingerprint is a cache digest, not a serialization format.
+pub trait GpuGraphOperation: Send + Sync {
+    fn operation_id(&self) -> &'static str;
+    fn parameters_for(&self, node: &crate::graph::Node) -> Result<GpuKernelParameters, GpuError>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GpuKernel {
     ExposureRgba32Float,
