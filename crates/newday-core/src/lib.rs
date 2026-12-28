@@ -1136,6 +1136,10 @@ pub mod executor;
 pub mod gpu;
 pub mod gpu_graph;
 pub mod gpu_residency;
+pub mod gpu_retirement;
+pub use gpu_retirement::{
+    GpuDeviceOwner, RetirementPoll, RetirementQueueError, RetirementTicket,
+};
 pub use gpu_graph::{
     GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry, GpuRegistryError,
 };
