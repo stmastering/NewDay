@@ -65,7 +65,8 @@ Real adapter:
 3. Readback seals the allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases the native ID at most once. Tests cover sync retry, ambiguous release failure, shared handles and lease/pin retention.
 4. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
 5. Still required before fan-out: a device-owned retirement queue, a real backend/device-generation token (not just adapter identity), cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, and explicit error-path accounting for any submission-registration failure.
-6. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
+6. Serialize handle duplication with retirement so the final-owner check cannot race a concurrent clone; keep ordinary handles non-Clone and use the fallible lifecycle gate.
+7. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
 
 ## Non-goals of this increment
 
