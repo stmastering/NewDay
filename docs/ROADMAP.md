@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-29. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
 
 ## Core foundation
 
@@ -66,3 +66,15 @@ Updated 2026-12-29. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e3199577
 - Windows CI run #858 (`52385988405`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on this exact head.
 - PR #16 is still two commits behind current `main`; the four-file code diff must be synchronized and revalidated before merge.
 - Device-generation ownership is not equivalent to full device-loss recovery. GPU fan-out remains disabled.
+
+
+## PR #20 — resident GPU device-generation lifetime (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/20
+- Merge commit: `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
+- Final PR head: `02594fcc520218641b5176abdcfab684b5fd3254`.
+- Resident allocations are stamped with the exact `GpuDeviceGeneration` and shared activity gate belonging to their owner.
+- Retirement rejects a resource from a different owner generation even when the backend `Arc` is reused.
+- Resident upload, dispatch, output allocation and readback acquire an activity read guard. Invalidation takes the write side, waits for admitted operations to finish and rejects subsequent operations. Dropping the owner invalidates surviving handles; retirement remains available to drain old resources.
+- Windows PR CI #907 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head. Post-merge main CI #908 was still running at the last observation.
+- This does not detect native device loss, recreate a wgpu device, recover work or implement CPU fallback. Fan-out remains disabled.

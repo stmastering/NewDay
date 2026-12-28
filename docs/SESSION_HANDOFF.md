@@ -181,3 +181,15 @@ Always refresh live branch, PR and CI state before merging.
 - The PR adds process-unique owner-generation identity, stamps resident allocations, and rejects cross-generation retirement/dispatch even when a backend `Arc` is reused.
 - This is not full stale-handle invalidation or active device-loss recovery. GPU fan-out remains disabled.
 - At this update the PR is behind `main` by the PR #17 and #18 commits; synchronize and rerun full CI on the final synchronized head before merge.
+
+
+## Verified continuation snapshot — 2026-12-29 (PR #20 merged)
+
+- Current `main` merge commit: `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
+- PR #20: https://github.com/stmastering/NewDay/pull/20; merged from clean branch `work/gpu-generation-v2-clean`.
+- Final PR head: `02594fcc520218641b5176abdcfab684b5fd3254`; PR CI #907 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on that exact head.
+- PR #16 was superseded and closed without merging. Do not reopen or merge its stale divergent branch.
+- PR #20 stamps resident allocations with the exact owner generation and shared activity gate; retirement rejects cross-generation resources even when a backend `Arc` is reused. Upload, dispatch, output allocation and readback are gated. Invalidation waits for admitted operations and blocks new work. Dropping the owner invalidates surviving handles; retirement remains possible to drain resources.
+- Post-merge Windows CI #908 is running on exact main SHA `7c9591eea1cc6eb269a895389cea0fb4f6114abf` at this snapshot. Verify it before the next code change/merge.
+- Native device-loss detection/recreation, deterministic CPU fallback, cancellation-safe alias/output-retention, multi-branch parity, VRAM budget/eviction and fan-out remain unimplemented. Fan-out must stay disabled.
+- Next engineering priority: complete cancellation-safe alias/output-retention and multi-branch CPU/GPU parity design/tests; then implement a bounded GPU resident cache and VRAM eviction. Do not claim general graph GPU acceleration: `GraphTileExecutor` remains CPU-backed and `GpuLinearChainExecutor` remains a narrow unary zero-halo path.

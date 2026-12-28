@@ -1,6 +1,6 @@
 # GPU engine design
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
 ## Current implementation
 
@@ -10,6 +10,7 @@ Updated: 2026-12-28
 - `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place passes can chain resident outputs without intermediate readback.
 - `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
 - `GpuLinearChainExecutor` executes a deliberately narrow single-source, unary, zero-halo RGBA32F chain. It preflights graph shape, registered operations and parameter fingerprints before GPU work; uploads once, dispatches into distinct resident outputs and reads back only the terminal result.
+- Every resident allocation carries the creating owner's process-unique generation and shared activity gate. Resident upload, dispatch, output allocation and readback are admitted only while that gate is active. Invalidation waits for already-admitted host-side operations and prevents later work; owner drop invalidates surviving handles. Retirement remains available for draining old allocations.
 - The general `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache. Do not describe the general graph tile executor as GPU accelerated or GPU resident.
 
 ## Target execution model
@@ -55,9 +56,10 @@ The backend dispatch API should accept a list of input handles, one or more outp
 ## Delivery sequence
 
 1. Validate the strict unary RGBA32F runner with CPU/GPU parity and the available fallback adapter (PR #9).
-2. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
-3. Add device-loss recovery and deterministic CPU fallback.
-4. Expand operation coverage only after the execution contract is stable.
+2. Add cancellation-safe alias/output-retention tests, multi-branch CPU/GPU parity and a safe last-consumer model before enabling fan-out.
+3. Add a global VRAM budget, pinned in-flight allocations and deterministic eviction.
+4. Add native device-loss detection/recreation and deterministic CPU fallback; owner invalidation is implemented, but recovery is not.
+5. Expand operation coverage only after the execution contract is stable.
 
 ## Validation gates
 
@@ -81,3 +83,13 @@ The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner 
 ## PR #16 — device owner-generation identity (verified 2026-12-29)
 
 A process-unique `GpuDeviceGeneration` now identifies each `GpuDeviceOwner` lifetime. Resident allocations carry that generation, and retirement/dispatch reject cross-generation use even when the same backend `Arc` is reused. Windows CI #858 passed on the exact PR head `a6db7b100c45e343c7f71174af8c7d37a7563ea`. This is not full stale-handle invalidation or active device-loss recovery; GPU fan-out remains disabled. PR #16 still requires synchronization with current `main` and a fresh full CI run on the resulting head.
+
+
+## PR #20 — resident device-generation lifetime (merged 2026-12-29)
+
+- Merge commit: `7c9591eea1cc6eb269a895389cea0fb4f6114abf`; final PR head: `02594fcc520218641b5176abdcfab684b5fd3254`.
+- `GpuDeviceOwner` creates a process-unique generation and shared activity gate. Each resident allocation stores both, so backend pointer reuse cannot make a resource from an old owner valid for a new owner.
+- Upload, resident dispatch, output allocation and readback acquire a read-side work guard. `invalidate()` obtains the write side, waits for admitted host-side operations to finish, then blocks subsequent work. Dropping the owner invalidates any handles that outlive it.
+- Retirement does not require the gate to remain active, so old resources can still be drained.
+- Windows PR CI #907 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head. Post-merge main CI #908 must also pass.
+- Scope limitation: this does not observe native device-loss events, recreate the native device/backend, restore GPU allocations or reroute failed work to CPU. GPU fan-out remains disabled.
