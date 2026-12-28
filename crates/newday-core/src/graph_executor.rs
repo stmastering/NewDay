@@ -827,16 +827,25 @@ fn dispatch_resident_kernel(
         kernel_parameters,
     )?;
 
-    // Register the accepted command on both allocations before releasing either
-    // lease. The leases keep them alive and prevent retirement from racing the
-    // accounting operation.
-    input
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.message()))?;
-    output
-        .allocation
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    // Register the accepted command on both allocations before releasing
+    // either lease. If either accounting operation fails, quarantine both
+    // allocations so final-owner cleanup must prove completion before release.
+    if let Err(input_error) = input.record_submission(submission) {
+        let input_quarantine = input.quarantine_submission(submission);
+        let output_quarantine = output.allocation.quarantine_submission(submission);
+        return Err(TileExecutionError::Operation(format!(
+            "accepted GPU submission {} input tracking failed ({input_error}); quarantine input={input_quarantine:?}, output={output_quarantine:?}",
+            submission.sequence
+        )));
+    }
+    if let Err(output_error) = output.allocation.record_submission(submission) {
+        let input_quarantine = input.quarantine_submission(submission);
+        let output_quarantine = output.allocation.quarantine_submission(submission);
+        return Err(TileExecutionError::Operation(format!(
+            "accepted GPU submission {} output tracking failed ({output_error}); quarantine input={input_quarantine:?}, output={output_quarantine:?}",
+            submission.sequence
+        )));
+    }
     Ok(())
 }
 
@@ -983,6 +992,7 @@ mod gpu_resident_tests {
         GpuSubmission,
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
+    use crate::gpu_residency::ResidencyError;
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
@@ -994,6 +1004,7 @@ mod gpu_resident_tests {
         fail_dispatch_into: Mutex<bool>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
+        next_submission: AtomicUsize,
         uploads: AtomicUsize,
         allocations: AtomicUsize,
         readbacks: AtomicUsize,
@@ -1010,6 +1021,7 @@ mod gpu_resident_tests {
                 fail_dispatch_into: Mutex::new(false),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
+                next_submission: AtomicUsize::new(1),
                 uploads: AtomicUsize::new(0),
                 allocations: AtomicUsize::new(0),
                 readbacks: AtomicUsize::new(0),
@@ -1132,7 +1144,10 @@ mod gpu_resident_tests {
                 .get_mut(&id)
                 .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             apply_exposure_bytes(bytes, multiplier)?;
-            Ok(GpuSubmission { sequence: 1 })
+            Ok(GpuSubmission {
+                sequence: u64::try_from(self.next_submission.fetch_add(1, Ordering::Relaxed))
+                    .map_err(|_| GpuError::SizeOverflow)?,
+            })
         }
 
         fn dispatch_into(
@@ -1178,7 +1193,10 @@ mod gpu_resident_tests {
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
             }
-            Ok(GpuSubmission { sequence: 2 })
+            Ok(GpuSubmission {
+                sequence: u64::try_from(self.next_submission.fetch_add(1, Ordering::Relaxed))
+                    .map_err(|_| GpuError::SizeOverflow)?,
+            })
         }
 
         fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
@@ -1356,6 +1374,50 @@ mod gpu_resident_tests {
 
         assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
         assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
+    }
+
+    #[test]
+    fn accepted_submission_tracking_failure_quarantines_both_allocations() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let output = input.allocate_output().unwrap();
+        let input_id = input.allocation.descriptor().id;
+        let output_id = output.allocation.descriptor().id;
+        let submission = GpuSubmission { sequence: 91 };
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        // Simulate an accepted command followed by a failed input registration.
+        input.allocation.quarantine_submission(submission).unwrap();
+        assert_eq!(
+            input.allocation.record_submission(submission),
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission))
+        );
+        // Explicit quarantine markers remain visible until retirement has
+        // synchronized the queue sequence successfully.
+        drop(output);
+        drop(input);
+        assert!(backend
+            .synchronizations
+            .lock()
+            .unwrap()
+            .contains(&submission));
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+        assert!(backend.releases.lock().unwrap().contains(&output_id));
     }
 
     #[test]

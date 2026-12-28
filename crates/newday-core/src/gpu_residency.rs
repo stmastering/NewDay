@@ -21,6 +21,7 @@ pub enum ResidencyError {
     InUse,
     PendingSubmissions,
     UnknownSubmission(GpuSubmission),
+    DuplicateSubmissionRegistration(GpuSubmission),
     LockPoisoned,
 }
 
@@ -36,6 +37,13 @@ impl std::fmt::Display for ResidencyError {
             }
             Self::UnknownSubmission(submission) => {
                 write!(formatter, "unknown GPU submission {}", submission.sequence)
+            }
+            Self::DuplicateSubmissionRegistration(submission) => {
+                write!(
+                    formatter,
+                    "GPU submission {} was already registered",
+                    submission.sequence
+                )
             }
             Self::LockPoisoned => formatter.write_str("GPU residency state lock is poisoned"),
         }
@@ -55,6 +63,9 @@ struct ResidencyState {
     read_leases: usize,
     cache_pins: usize,
     in_flight: BTreeMap<u64, usize>,
+    /// A submitted command whose returned receipt could not be fully registered.
+    /// Keep a strong reference to its resource allocations until completion is proven.
+    quarantined_submissions: BTreeMap<u64, usize>,
     retiring: bool,
     retired: bool,
 }
@@ -77,8 +88,19 @@ struct ResidentAllocationInner {
 impl ResidentAllocationInner {
     fn synchronize_pending(&self) -> Result<(), GpuError> {
         let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
-        for submission in &pending {
-            self.backend.synchronize(*submission)?;
+        let quarantined = self
+            .residency
+            .quarantined_submissions()
+            .map_err(residency_error_to_gpu)?;
+        let all: BTreeMap<u64, ()> = pending
+            .iter()
+            .chain(quarantined.iter())
+            .map(|submission| (submission.sequence, ()))
+            .collect();
+        for sequence in all.keys() {
+            self.backend.synchronize(GpuSubmission {
+                sequence: *sequence,
+            })?;
         }
         // Only acknowledge the tracked use set after every wait succeeded.
         // Partial completion tracking would make retries synchronize an
@@ -86,6 +108,11 @@ impl ResidentAllocationInner {
         for submission in &pending {
             self.residency
                 .complete_submission_all(*submission)
+                .map_err(residency_error_to_gpu)?;
+        }
+        for submission in quarantined {
+            self.residency
+                .complete_quarantined_submission(submission)
                 .map_err(residency_error_to_gpu)?;
         }
         Ok(())
@@ -251,6 +278,16 @@ impl GpuResidentAllocation {
         self.inner.residency.record_submission(submission)
     }
 
+    /// Place an accepted submission in quarantine when the executor cannot
+    /// register it against every resource. Quarantine keeps this allocation
+    /// alive and prevents an early release until a later sync proves completion.
+    pub(crate) fn quarantine_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        self.inner.residency.quarantine_submission(submission)
+    }
+
     /// Seal the allocation against new consumers and wait before host readback.
     pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
         self.inner
@@ -378,6 +415,18 @@ impl GpuResidency {
             .collect())
     }
 
+    fn quarantined_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .quarantined_submissions
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
+    }
+
     pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
         let mut state = self
             .state
@@ -410,17 +459,64 @@ impl GpuResidency {
         })
     }
 
-    /// Register one use of this physical allocation by a submitted GPU workload.
+    /// Record one accepted queue submission against a physical resource.
+    ///
+    /// Submission sequences are unique for one backend queue. Duplicates are
+    /// rejected so every sequence has one unambiguous completion receipt.
     pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_active(&state)?;
-        let uses = state.in_flight.entry(submission.sequence).or_default();
-        *uses = uses
-            .checked_add(1)
-            .expect("GPU submission use count overflow");
+        if state.in_flight.contains_key(&submission.sequence)
+            || state
+                .quarantined_submissions
+                .contains_key(&submission.sequence)
+        {
+            return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
+        }
+        state.in_flight.insert(submission.sequence, 1);
+        Ok(())
+    }
+
+    /// Retain an accepted command when registration was only partially applied.
+    /// This marker blocks retirement until the backend proves completion.
+    fn quarantine_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        if state.in_flight.contains_key(&submission.sequence)
+            || state
+                .quarantined_submissions
+                .contains_key(&submission.sequence)
+        {
+            return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
+        }
+        state.quarantined_submissions.insert(submission.sequence, 1);
+        Ok(())
+    }
+
+    /// Clear a quarantine marker only after backend synchronization succeeds.
+    fn complete_quarantined_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        let Some(uses) = state.quarantined_submissions.get_mut(&submission.sequence) else {
+            return Err(ResidencyError::UnknownSubmission(submission));
+        };
+        *uses -= 1;
+        if *uses == 0 {
+            state.quarantined_submissions.remove(&submission.sequence);
+        }
         Ok(())
     }
 
@@ -466,7 +562,8 @@ impl GpuResidency {
             && !state.retired
             && state.read_leases == 0
             && state.cache_pins == 0
-            && state.in_flight.is_empty())
+            && state.in_flight.is_empty()
+            && state.quarantined_submissions.is_empty())
     }
 
     /// Atomically prevent new leases/submissions and start retirement.
@@ -496,7 +593,7 @@ impl GpuResidency {
         if !state.retiring {
             return Err(ResidencyError::Retired);
         }
-        if !state.in_flight.is_empty() {
+        if !state.in_flight.is_empty() || !state.quarantined_submissions.is_empty() {
             return Err(ResidencyError::PendingSubmissions);
         }
         state.retiring = false;
@@ -514,7 +611,7 @@ impl GpuResidency {
         if state.read_leases != 0 || state.cache_pins != 0 {
             return Err(ResidencyError::InUse);
         }
-        if !state.in_flight.is_empty() {
+        if !state.in_flight.is_empty() || !state.quarantined_submissions.is_empty() {
             return Err(ResidencyError::PendingSubmissions);
         }
         state.retired = true;
@@ -614,18 +711,21 @@ mod tests {
     }
 
     #[test]
-    fn out_of_order_and_repeated_submission_uses_are_counted() {
+    fn duplicate_submission_receipt_is_rejected_without_leaking_a_use() {
         let residency = GpuResidency::new(ResidencyId(2));
         let lease = residency.acquire_read_lease().unwrap();
         residency.record_submission(submission(11)).unwrap();
         residency.record_submission(submission(12)).unwrap();
-        residency.record_submission(submission(11)).unwrap();
 
+        assert_eq!(
+            residency.record_submission(submission(11)),
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission(
+                11
+            )))
+        );
         residency.complete_submission(submission(12)).unwrap();
         residency.complete_submission(submission(11)).unwrap();
-        assert_eq!(residency.in_flight().unwrap(), vec![submission(11)]);
-        assert!(!residency.is_retirable().unwrap());
-        residency.complete_submission(submission(11)).unwrap();
+        assert!(residency.in_flight().unwrap().is_empty());
         assert!(!residency.is_retirable().unwrap());
         drop(lease);
         assert!(residency.is_retirable().unwrap());
@@ -841,10 +941,10 @@ mod allocation_tests {
             .record_submission(GpuSubmission { sequence: 4 })
             .unwrap();
         allocation
-            .record_submission(GpuSubmission { sequence: 2 })
+            .record_submission(GpuSubmission { sequence: 6 })
             .unwrap();
         allocation.release().unwrap();
-        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 3);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
         allocation.release().unwrap();
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
@@ -880,6 +980,25 @@ mod allocation_tests {
         assert!(allocation
             .record_submission(GpuSubmission { sequence: 10 })
             .is_err());
+
+        allocation.release().unwrap();
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn quarantined_submission_blocks_retirement_until_successful_retry() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let submission = GpuSubmission { sequence: 91 };
+
+        allocation.quarantine_submission(submission).unwrap();
+        backend.fail_next_sync();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(!allocation.is_released().unwrap());
 
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
