@@ -9,10 +9,8 @@ Updated: 2026-12-28
 - The backend exposes allocation, upload, readback, synchronization, in-place exposure dispatch and out-of-place dispatch into a distinct output.
 - `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place passes can chain resident outputs without intermediate readback.
 - `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
-- `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache.
-- A strict `GpuLinearChainExecutor` is implemented on branch `work/gpu-chain-executor-v1`, pending full CI validation. It accepts a single source and unary, zero-halo RGBA32F operations whose implementations and parameter fingerprints pass preflight before any GPU work. Its target contract is one source upload, resident out-of-place dispatch between operations and one terminal readback; mock tests check transfer counts and failure cleanup.
-
-Do not describe the general graph tile executor as GPU accelerated or GPU resident. The current chain runner is deliberately narrow; it is not a general DAG executor.
+- `GpuLinearChainExecutor` executes a deliberately narrow single-source, unary, zero-halo RGBA32F chain. It preflights graph shape, registered operations and parameter fingerprints before GPU work; uploads once, dispatches into distinct resident outputs and reads back only the terminal result.
+- The general `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache. Do not describe the general graph tile executor as GPU accelerated or GPU resident.
 
 ## Target execution model
 
@@ -56,11 +54,10 @@ The backend dispatch API should accept a list of input handles, one or more outp
 
 ## Delivery sequence
 
-1. Define typed GPU operation/resource contracts and mock-backend tests for multi-input/multi-output dispatch, alias safety, lifetime and failure cleanup.
-2. Validate the strict unary RGBA32F runner (current branch) with CPU/GPU parity and a real/fallback adapter.
-3. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
-4. Add device-loss recovery and deterministic CPU fallback.
-5. Expand operation coverage only after the execution contract is stable.
+1. Validate the strict unary RGBA32F runner with CPU/GPU parity and the available fallback adapter (PR #9).
+2. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
+3. Add device-loss recovery and deterministic CPU fallback.
+4. Expand operation coverage only after the execution contract is stable.
 
 ## Validation gates
 

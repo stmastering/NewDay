@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. PR #8 graph-planning and resident-dispatch primitives are merged in `main` at `2cfbc8a`. The strict unary chain runner is being validated on `work/gpu-chain-executor-v1`; keep its milestone unchecked until full CI passes.
+Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain executor is merged at `e464762a2e95ed9c131dcae6a85e41ee4e54765b`.
 
 ## Core foundation
 
@@ -21,11 +21,11 @@ Updated 2026-12-28. PR #8 graph-planning and resident-dispatch primitives are me
 - [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
 - [x] Add optional wgpu 31.0.1 backend and RGBA32F exposure compute kernel with CPU parity coverage.
 - [x] Add low-level GPU-resident RGBA32F tile ownership, repeated in-place exposure dispatch and explicit readback.
-- [x] Define typed graph GPU operation registry and fingerprint-checked per-node parameter contract (PR #8 merged).
-- [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8 merged; planner only).
-- [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8 merged; not yet a general graph executor).
-- [ ] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (implementation on `work/gpu-chain-executor-v1`, CI pending).
-- [ ] Add GPU-resident intermediate cache, fan-out and consumer-lifetime tracking.
+- [x] Define typed graph GPU operation registry and fingerprint-checked per-node parameter contract (PR #8).
+- [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8; planner only).
+- [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8).
+- [x] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (PR #9; strict single-source, zero-halo scope).
+- [ ] Add GPU-resident intermediate cache, graph fan-out and consumer-lifetime tracking.
 - [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
 - [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.

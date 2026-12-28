@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-12-28 (PR #9 merged)
+
+- Added a strict `GpuLinearChainExecutor` for one-source, unary, zero-halo RGBA32F paths.
+- Preflight validates graph shape, registered operations and per-node parameter fingerprints before GPU work; validated kernel parameter snapshots are used during dispatch.
+- The executor uploads the source once, writes each operation to a distinct resident output, performs no intermediate host readback and reads back only the terminal result.
+- Added mock-backend coverage for transfer counts, source immutability, unsupported preflight, allocation/dispatch/readback cleanup, plus fallback-adapter numerical parity.
+- Windows PR run #52308423927 and push run #52308416469 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final head `9e238fcdedb107e6941e4d6a047fe2e05e3cb75f`.
+- Merge commit: `e464762a2e95ed9c131dcae6a85e41ee4e54765b`.
+
 ## Unreleased — 2026-12-28 (PR #8 merged)
 
 - Added typed GPU operation registry and fingerprint-validated per-node parameter snapshots.
@@ -7,12 +16,6 @@
 - Added out-of-place GPU dispatch into distinct resident RGBA32F outputs and sequential low-level GPU pass tests.
 - Added tests for fan-out input preservation, dispatch failure cleanup and synchronization before releasing in-flight resources.
 - Fixed RCD native Bayer interior-loop precedence; Windows PR CI #509 and push CI #508 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
-
-## In progress — strict unary GPU chain executor
-
-- Implemented `GpuLinearChainExecutor` on `work/gpu-chain-executor-v1`: source upload once, distinct resident output per unary operation and terminal-only readback.
-- Added mock-backend tests for transfer counts, preflight without backend activity and cleanup on dispatch failure.
-- Full CI for this branch is pending; this work is not yet merged into `main`.
 
 ## Unreleased — 2026-12-28 (PR #7 merged)
 
