@@ -1794,6 +1794,91 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn aliased_fan_out_is_rejected_before_gpu_backend_work() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let mut graph = ProcessingGraph::default();
+        let source_node = Node {
+            id: NodeId(1),
+            inputs: vec![],
+            operation: "source".into(),
+            parameter_fingerprint: [1; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let first = Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [2; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let alias = Node {
+            id: NodeId(3),
+            inputs: vec![NodeId(2)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [3; 32],
+            algorithm_version: 1,
+            enabled: false,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let branch = Node {
+            id: NodeId(4),
+            inputs: vec![NodeId(2)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [4; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let join = Node {
+            id: NodeId(5),
+            inputs: vec![NodeId(3), NodeId(4)],
+            operation: "combine".into(),
+            parameter_fingerprint: [5; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        for node in [source_node, first.clone(), alias, branch.clone(), join] {
+            graph.insert(node).unwrap();
+        }
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let mut parameters = GpuGraphParameters::default();
+        for node in [&first, &branch] {
+            parameters
+                .insert(
+                    node.id,
+                    GpuNodeParameters::new(
+                        node.parameter_fingerprint,
+                        GpuKernelParameters::Exposure { stops: 0.5 },
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+        }
+        let source = TileRgba32f::new(roi(), vec![[0.2, 0.3, 0.4, 1.0]; 2]).unwrap();
+        let executor = GpuLinearChainExecutor::new(device);
+
+        assert!(matches!(
+            executor.execute(&graph, NodeId(5), roi(), &source, &registry, &parameters,),
+            Err(GpuLinearChainError::Preflight(
+                crate::gpu_graph::GpuPreflightError::NotLinearChain(_)
+            ))
+        ));
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert!(backend.buffers.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn rejected_graph_does_not_touch_gpu_backend() {
         let backend = MockGpu::new();
         let device = test_device(&backend);
