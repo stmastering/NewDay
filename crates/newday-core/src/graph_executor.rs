@@ -879,6 +879,7 @@ mod gpu_resident_tests {
         next: Mutex<u64>,
         releases: Mutex<Vec<GpuBufferId>>,
         synchronizations: Mutex<Vec<GpuSubmission>>,
+        fail_dispatch_into: Mutex<bool>,
     }
 
     impl MockGpu {
@@ -888,11 +889,16 @@ mod gpu_resident_tests {
                 next: Mutex::new(1),
                 releases: Mutex::new(Vec::new()),
                 synchronizations: Mutex::new(Vec::new()),
+                fail_dispatch_into: Mutex::new(false),
             })
         }
 
         fn buffer(&self, id: GpuBufferId) -> Vec<u8> {
             self.buffers.lock().unwrap().get(&id).unwrap().1.clone()
+        }
+
+        fn fail_next_dispatch_into(&self) {
+            *self.fail_dispatch_into.lock().unwrap() = true;
         }
 
         fn create_buffer(
@@ -993,6 +999,9 @@ mod gpu_resident_tests {
             output: GpuBufferId,
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
+            if std::mem::take(&mut *self.fail_dispatch_into.lock().unwrap()) {
+                return Err(GpuError::Backend("injected dispatch_into failure".into()));
+            }
             if input == output {
                 return Err(GpuError::Backend("input and output must differ".into()));
             }
@@ -1123,6 +1132,44 @@ mod gpu_resident_tests {
             &[[0.5, 1.0, 2.0, 0.3], [0.2, 0.4, 0.6, 0.7]]
         );
         assert!(!backend.releases.lock().unwrap().contains(&input_id));
+        drop(input);
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+    }
+
+    #[test]
+    fn failed_gpu_dispatch_keeps_input_valid_and_releases_temporary_output() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        backend.fail_next_dispatch_into();
+        assert!(input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .is_err());
+
+        assert_eq!(backend.buffer(input_id), tile.to_le_bytes().unwrap().to_vec());
+        assert!(!backend.releases.lock().unwrap().contains(&input_id));
+        drop(output);
+        assert!(backend.releases.lock().unwrap().contains(&output_id));
+        assert_eq!(*backend.synchronizations.lock().unwrap(), Vec::<GpuSubmission>::new());
         drop(input);
         assert!(backend.releases.lock().unwrap().contains(&input_id));
     }
