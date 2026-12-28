@@ -11,24 +11,8 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Mutex,
-    },
+    sync::{Arc, Mutex},
 };
-
-static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct GpuDeviceGeneration(pub u64);
-
-impl GpuDeviceGeneration {
-    fn next() -> Self {
-        let generation = NEXT_DEVICE_GENERATION.fetch_add(1, Ordering::Relaxed);
-        assert_ne!(generation, 0, "GPU device generation space exhausted");
-        Self(generation)
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RetirementTicket(u64);
@@ -327,7 +311,6 @@ impl Drop for GpuRetirementQueue {
 pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
-    generation: GpuDeviceGeneration,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -335,7 +318,6 @@ pub struct GpuDeviceOwner {
 impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
-            generation: GpuDeviceGeneration::next(),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
@@ -381,12 +363,6 @@ impl GpuDeviceOwner {
         ticket: RetirementTicket,
     ) -> Result<Option<Result<(), GpuError>>, RetirementQueueError> {
         self.retirement_queue.take_result(ticket)
-    }
-
-    /// Unique identity for this owner lifetime. Allocations are not yet stamped
-    /// with this value; stale-handle invalidation remains a separate milestone.
-    pub fn generation(&self) -> GpuDeviceGeneration {
-        self.generation
     }
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
