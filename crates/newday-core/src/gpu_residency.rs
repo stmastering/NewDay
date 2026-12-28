@@ -455,7 +455,8 @@ impl RetirementOwner {
             AllocationLifecycle::ReleaseFailed => {
                 return Err(ReleaseAttemptError::Terminal(ReleaseFailure::NativeRelease(
                     GpuError::Backend(
-                        "GPU allocation native release previously failed and will not be retried".into(),
+                        "GPU allocation native release previously failed and will not be retried"
+                            .into(),
                     ),
                 )))
             }
@@ -470,9 +471,9 @@ impl RetirementOwner {
         if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
             let bookkeeping = self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed);
             let error = bookkeeping.err().unwrap_or(error);
-            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::NativeRelease(
-                error,
-            )));
+            return Err(ReleaseAttemptError::Terminal(
+                ReleaseFailure::NativeRelease(error),
+            ));
         }
 
         // Record the native release before final bookkeeping so a poisoned state
