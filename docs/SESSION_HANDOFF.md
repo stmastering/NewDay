@@ -134,3 +134,10 @@ Always refresh live branch, PR and CI state before merging.
 - Exposed the existing helper as `pub(super)` and removed an unused `GpuDeviceOwner::owns` helper to prevent a later Clippy failure.
 - Follow-up commits: `c75fc2da4fe776bcc35ec164fa906b8513c68100` and `dd4766a558e2b8897ee86ae6b997ab69f8b34c3d`.
 - The corrected final head requires a fresh Windows CI run. No success is claimed yet; do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests pass on that exact head.
+
+
+## PR #16 current correction
+
+- CI run #863 exposed a compile error in the generation-token insertion: a derive attribute was incorrectly attached to a static, and atomic imports were missing. Both compile issues were corrected.
+- The initial PR description overstated the implementation: `GpuResidentAllocation` is not stamped with an owner generation. The increment now exposes a unique `GpuDeviceOwner::generation()` identity and a uniqueness regression test only. Cross-generation retirement rejection and stale-handle invalidation remain unimplemented and must not be claimed.
+- Re-run the complete Windows CI on the latest head. Keep fan-out disabled.
