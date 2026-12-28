@@ -838,6 +838,10 @@ mod gpu_resident_tests {
             })
         }
 
+        fn buffer(&self, id: GpuBufferId) -> Vec<u8> {
+            self.buffers.lock().unwrap().get(&id).unwrap().1.clone()
+        }
+
         fn create_buffer(
             &self,
             layout: GpuBufferLayout,
