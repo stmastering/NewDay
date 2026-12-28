@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. PR #13 is merged at `bd57c48bc1247172b9777fd24b2a7ad4702306df`; the device-owned retirement queue is implemented in the current working branch.
+Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb`.
 
 ## Core foundation
 
@@ -36,7 +36,7 @@ Updated 2026-12-28. PR #13 is merged at `bd57c48bc1247172b9777fd24b2a7ad4702306d
 - [x] Remove infallible handle cloning and serialize handle creation against final-owner retirement (PR #11).
 - [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
-- [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (current PR).
+- [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
 - [ ] Add a real device-generation token and device-loss invalidation; current backend-instance identity is not a generation token.
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
