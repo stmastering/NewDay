@@ -607,7 +607,7 @@ mod tests {
     fn failed_native_release_is_terminal_across_every_later_poll() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -629,7 +629,7 @@ mod tests {
     fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let lease = allocation.acquire_read_lease().unwrap();
 
         let allocation = match owner.retire(allocation) {
@@ -667,7 +667,7 @@ mod tests {
     fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
         let allocation_backend = Arc::new(MockBackend::new());
         let foreign_device = device_owner(&Arc::new(MockBackend::new()));
-        let allocation = allocation(&allocation_backend);
+        let allocation = allocation(&foreign_device, &allocation_backend);
 
         let allocation = match foreign_device.retire(allocation) {
             Ok(_) => panic!("foreign backend allocation must be rejected"),
@@ -685,7 +685,7 @@ mod tests {
     fn failed_native_release_is_terminal_and_is_never_retried() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -708,7 +708,7 @@ mod tests {
         let backend = Arc::new(MockBackend::new());
         {
             let owner = device_owner(&backend);
-            let allocation = allocation(&backend);
+            let allocation = allocation(&owner, &backend);
             allocation
                 .record_submission(GpuSubmission { sequence: 31 })
                 .unwrap();
