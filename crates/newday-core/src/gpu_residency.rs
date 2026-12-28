@@ -118,7 +118,7 @@ pub struct GpuResidentAllocation {
 }
 
 impl GpuResidentAllocation {
-    pub fn new(
+    pub(crate) fn new(
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
         residency_id: ResidencyId,
@@ -169,7 +169,7 @@ impl GpuResidentAllocation {
         })
     }
 
-    /// Register the input/output access caused by one backend submission.
+    /// Register one use after acquiring a read lease for the submitted work.
     pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.inner.residency.record_submission(submission)
     }
@@ -179,8 +179,13 @@ impl GpuResidentAllocation {
         self.inner.synchronize_pending()
     }
 
-    /// Release immediately only after all consumer/cache leases and GPU uses end.
+    /// Release after all external handles, consumer/cache leases and GPU uses end.
     pub fn release(&self) -> Result<(), GpuError> {
+        if Arc::strong_count(&self.inner) != 1 {
+            return Err(GpuError::Backend(
+                "GPU allocation still has shared owners".into(),
+            ));
+        }
         self.inner.release()
     }
 
@@ -579,6 +584,7 @@ mod allocation_tests {
         next_id: AtomicU64,
         release_count: AtomicUsize,
         sync_count: AtomicUsize,
+        fail_next_sync: std::sync::atomic::AtomicBool,
     }
 
     impl MockBackend {
@@ -587,7 +593,12 @@ mod allocation_tests {
                 next_id: AtomicU64::new(1),
                 release_count: AtomicUsize::new(0),
                 sync_count: AtomicUsize::new(0),
+                fail_next_sync: std::sync::atomic::AtomicBool::new(false),
             })
+        }
+
+        fn fail_next_sync(&self) {
+            self.fail_next_sync.store(true, Ordering::SeqCst);
         }
     }
 
@@ -641,6 +652,9 @@ mod allocation_tests {
 
         fn synchronize(&self, _submission: GpuSubmission) -> Result<(), GpuError> {
             self.sync_count.fetch_add(1, Ordering::SeqCst);
+            if self.fail_next_sync.swap(false, Ordering::SeqCst) {
+                return Err(GpuError::Backend("injected synchronization failure".into()));
+            }
             Ok(())
         }
     }
@@ -692,17 +706,37 @@ mod allocation_tests {
     }
 
     #[test]
-    fn failed_backend_synchronization_keeps_native_memory_allocated() {
-        // Failure-path behavior is covered by the same mock in downstream tests.
-        // The release implementation only reaches release() after every
-        // synchronize succeeds.
+    fn failed_backend_synchronization_keeps_native_memory_allocated_and_can_retry() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
             GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(104));
         allocation.record_submission(GpuSubmission { sequence: 9 }).unwrap();
-        allocation.synchronize_pending().unwrap();
-        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 1);
+
+        backend.fail_next_sync();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation.record_submission(GpuSubmission { sequence: 10 }).is_err());
+
+        allocation.release().unwrap();
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn extra_shared_handle_prevents_explicit_release() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation =
+            GpuResidentAllocation::new(backend.clone(), descriptor, ResidencyId(105));
+        let shared = allocation.clone();
+
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        drop(shared);
+        allocation.release().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
     }
 }
