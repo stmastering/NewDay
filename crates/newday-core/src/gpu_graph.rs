@@ -1,0 +1,249 @@
+//! Compile the existing image-processing DAG into a backend-aware GPU execution plan.
+//!
+//! This is a planning layer only: it identifies CPU/GPU passes, explicit transfer
+//! boundaries, per-node ROIs and resource lifetimes. It does not submit GPU work.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::graph::{GraphError, NodeId, ProcessingGraph, Roi};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeExecution { Cpu, Gpu }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TransferKind { Upload, Readback }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GpuTransfer {
+    pub resource: NodeId,
+    pub at_node: NodeId,
+    pub kind: TransferKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GpuGraphPass {
+    pub node: NodeId,
+    pub execution: NodeExecution,
+    pub inputs: Vec<NodeId>,
+    pub output: NodeId,
+    pub roi: Roi,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GpuResourceLifetime {
+    pub resource: NodeId,
+    pub first_use: usize,
+    pub last_use: usize,
+    pub gpu_resident: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GpuGraphPlan {
+    pub output: NodeId,
+    pub passes: Vec<GpuGraphPass>,
+    pub transfers: Vec<GpuTransfer>,
+    pub resources: Vec<GpuResourceLifetime>,
+}
+
+impl GpuGraphPlan {
+    /// Compile only nodes required to produce the requested output at the ROI.
+    ///
+    /// gpu_operations contains stable operation IDs with validated GPU
+    /// implementations. Source nodes and unsupported/disabled nodes stay on CPU.
+    /// Transfers are emitted only where adjacent node backends differ.
+    pub fn compile(
+        graph: &ProcessingGraph,
+        output: NodeId,
+        requested_roi: Roi,
+        gpu_operations: &BTreeSet<String>,
+    ) -> Result<Self, GraphError> {
+        let required_rois = graph.required_rois(output, requested_roi)?;
+        let order = graph.topological_order()?;
+        let required_order: Vec<NodeId> = order
+            .into_iter()
+            .filter(|id| required_rois.contains_key(id))
+            .collect();
+
+        let positions: BTreeMap<NodeId, usize> = required_order
+            .iter()
+            .enumerate()
+            .map(|(index, id)| (*id, index))
+            .collect();
+
+        let mut execution_by_node = BTreeMap::new();
+        for id in &required_order {
+            let node = graph.node(*id).ok_or(GraphError::UnknownNode(*id))?;
+            let execution = if node.enabled
+                && !node.inputs.is_empty()
+                && gpu_operations.contains(&node.operation)
+            {
+                NodeExecution::Gpu
+            } else {
+                NodeExecution::Cpu
+            };
+            execution_by_node.insert(*id, execution);
+        }
+
+        let mut passes = Vec::with_capacity(required_order.len());
+        let mut transfers = BTreeSet::new();
+        for id in &required_order {
+            let node = graph.node(*id).ok_or(GraphError::UnknownNode(*id))?;
+            let execution = execution_by_node[id];
+            for input in &node.inputs {
+                let input_execution = execution_by_node
+                    .get(input)
+                    .copied()
+                    .ok_or(GraphError::MissingInput { node: *id, input: *input })?;
+                if input_execution != execution {
+                    transfers.insert(GpuTransfer {
+                        resource: *input,
+                        at_node: *id,
+                        kind: match execution {
+                            NodeExecution::Gpu => TransferKind::Upload,
+                            NodeExecution::Cpu => TransferKind::Readback,
+                        },
+                    });
+                }
+            }
+            passes.push(GpuGraphPass {
+                node: *id,
+                execution,
+                inputs: node.inputs.clone(),
+                output: *id,
+                roi: required_rois[id],
+            });
+        }
+
+        let mut last_use: BTreeMap<NodeId, usize> = positions
+            .iter()
+            .map(|(id, index)| (*id, *index))
+            .collect();
+        for consumer in &required_order {
+            let consumer_index = positions[consumer];
+            let node = graph.node(*consumer).ok_or(GraphError::UnknownNode(*consumer))?;
+            for input in &node.inputs {
+                if let Some(last) = last_use.get_mut(input) {
+                    *last = (*last).max(consumer_index);
+                }
+            }
+        }
+
+        let resources = required_order
+            .iter()
+            .map(|id| GpuResourceLifetime {
+                resource: *id,
+                first_use: positions[id],
+                last_use: last_use[id],
+                gpu_resident: execution_by_node[id] == NodeExecution::Gpu,
+            })
+            .collect();
+
+        Ok(Self {
+            output,
+            passes,
+            transfers: transfers.into_iter().collect(),
+            resources,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{Node, RoiHalo};
+
+    fn roi() -> Roi {
+        Roi { x: 4, y: 6, width: 32, height: 24, scale_milli: 1000 }
+    }
+
+    fn insert(
+        graph: &mut ProcessingGraph,
+        id: u64,
+        inputs: &[u64],
+        operation: &str,
+        enabled: bool,
+        halo: RoiHalo,
+    ) {
+        graph.insert(Node {
+            id: NodeId(id),
+            inputs: inputs.iter().copied().map(NodeId).collect(),
+            operation: operation.into(),
+            parameter_fingerprint: [id as u8; 32],
+            algorithm_version: 1,
+            enabled,
+            input_halo: halo,
+        }).unwrap();
+    }
+
+    #[test]
+    fn gpu_chain_has_one_upload_and_no_intermediate_readback() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default());
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(3), roi(), &supported).unwrap();
+
+        assert_eq!(plan.passes.len(), 3);
+        assert_eq!(plan.passes[0].execution, NodeExecution::Cpu);
+        assert_eq!(plan.passes[1].execution, NodeExecution::Gpu);
+        assert_eq!(plan.passes[2].execution, NodeExecution::Gpu);
+        assert_eq!(plan.transfers, vec![GpuTransfer {
+            resource: NodeId(1), at_node: NodeId(2), kind: TransferKind::Upload,
+        }]);
+        assert_eq!(plan.resources[1].last_use, 2);
+        assert!(plan.resources[1].gpu_resident);
+    }
+
+    #[test]
+    fn fan_out_reads_back_only_for_the_cpu_consumer() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 4, &[2], "cpu-only", true, RoiHalo::default());
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(4), roi(), &supported).unwrap();
+
+        assert!(plan.transfers.contains(&GpuTransfer {
+            resource: NodeId(1), at_node: NodeId(2), kind: TransferKind::Upload,
+        }));
+        assert!(plan.transfers.contains(&GpuTransfer {
+            resource: NodeId(2), at_node: NodeId(4), kind: TransferKind::Readback,
+        }));
+        assert!(!plan.transfers.iter().any(|transfer| {
+            transfer.resource == NodeId(2)
+                && transfer.at_node == NodeId(3)
+                && transfer.kind == TransferKind::Readback
+        }));
+        assert_eq!(plan.resources[1].last_use, 3);
+    }
+
+    #[test]
+    fn unsupported_and_disabled_nodes_stay_on_cpu() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", false, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "unregistered", true, RoiHalo::default());
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(3), roi(), &supported).unwrap();
+        assert!(plan.passes.iter().all(|pass| pass.execution == NodeExecution::Cpu));
+        assert!(plan.transfers.is_empty());
+    }
+
+    #[test]
+    fn roi_halos_are_preserved_in_compiled_passes() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo {
+            left: 2, top: 1, right: 3, bottom: 4,
+        });
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(2), roi(), &supported).unwrap();
+        assert_eq!(plan.passes[1].roi, roi());
+        assert_eq!(plan.passes[0].roi.x, roi().x - 2);
+        assert_eq!(plan.passes[0].roi.y, roi().y - 1);
+        assert_eq!(plan.passes[0].roi.width, roi().width + 5);
+        assert_eq!(plan.passes[0].roi.height, roi().height + 5);
+    }
+}
