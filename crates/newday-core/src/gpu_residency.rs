@@ -288,6 +288,49 @@ impl GpuResidentAllocation {
         self.inner.residency.quarantine_submission(submission)
     }
 
+    /// Transfer the unique allocation handle into a device-owned retirement path.
+    /// No new consumer can acquire this allocation after this transition.
+    pub(crate) fn enqueue_retirement(
+        self,
+    ) -> Result<RetirementOwner, (Self, GpuError)> {
+        {
+            let mut lifecycle = match self.inner.lifecycle.lock() {
+                Ok(lifecycle) => lifecycle,
+                Err(_) => {
+                    return Err((
+                        self,
+                        GpuError::Backend("GPU allocation lifecycle lock poisoned".into()),
+                    ))
+                }
+            };
+            if *lifecycle != AllocationLifecycle::Active {
+                return Err((
+                    self,
+                    GpuError::Backend("GPU allocation is already retiring or retired".into()),
+                ));
+            }
+            if Arc::strong_count(&self.inner) != 1 {
+                return Err((
+                    self,
+                    GpuError::Backend(
+                        "GPU allocation still has shared owners or active leases".into(),
+                    ),
+                ));
+            }
+            if let Err(error) = self.inner.residency.begin_retirement() {
+                return Err((self, residency_error_to_gpu(error)));
+            }
+            *lifecycle = AllocationLifecycle::Releasing;
+        }
+
+        let GpuResidentAllocation { inner } = self;
+        Ok(RetirementOwner { inner })
+    }
+
+    pub(crate) fn is_managed_by(&self, backend: &Arc<dyn GpuBackend>) -> bool {
+        Arc::ptr_eq(&self.inner.backend, backend)
+    }
+
     /// Seal the allocation against new consumers and wait before host readback.
     pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
         self.inner
@@ -334,6 +377,82 @@ impl GpuResidentAllocation {
             .lock()
             .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
         Ok(*lifecycle == AllocationLifecycle::Released)
+    }
+}
+
+/// Unique strong ownership transferred to a device-owned retirement queue.
+pub(crate) struct RetirementOwner {
+    inner: Arc<ResidentAllocationInner>,
+}
+
+impl RetirementOwner {
+    pub(crate) fn pending_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        self.inner.residency.pending_submissions()
+    }
+
+    pub(crate) fn acknowledge_completed(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        self.inner.residency.complete_pending_submission(submission)
+    }
+
+    /// Release after the device owner has proven that no submission remains in flight.
+    pub(crate) fn finish(&self) -> Result<(), GpuError> {
+        if !self.pending_submissions().map_err(residency_error_to_gpu)?.is_empty() {
+            return Err(GpuError::Backend(
+                "GPU retirement attempted native release with pending submissions".into(),
+            ));
+        }
+        let lifecycle = *self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
+        match lifecycle {
+            AllocationLifecycle::Released => return Ok(()),
+            AllocationLifecycle::ReleaseFailed => {
+                return Err(GpuError::Backend(
+                    "GPU allocation native release previously failed and will not be retried".into(),
+                ))
+            }
+            AllocationLifecycle::Releasing => {}
+            AllocationLifecycle::Active => {
+                return Err(GpuError::Backend(
+                    "GPU retirement owner does not own a sealed allocation".into(),
+                ))
+            }
+        }
+
+        if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
+            self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed)?;
+            return Err(error);
+        }
+
+        // Record the native release before final bookkeeping so a poisoned state
+        // lock can never cause a second release of the same backend ID.
+        self.inner.set_lifecycle(AllocationLifecycle::Released)?;
+        self.inner
+            .residency
+            .finish_retirement()
+            .map_err(residency_error_to_gpu)
+    }
+
+    /// Synchronous final-owner fallback used only when the device queue is dropped.
+    pub(crate) fn synchronize_and_finish(&self) -> Result<(), GpuError> {
+        if self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?
+            .eq(&AllocationLifecycle::ReleaseFailed)
+        {
+            return Err(GpuError::Backend(
+                "GPU allocation native release previously failed and will not be retried".into(),
+            ));
+        }
+        self.inner.synchronize_pending()?;
+        self.finish()
     }
 }
 
@@ -421,6 +540,23 @@ impl GpuResidency {
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?
             .quarantined_submissions
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
+    }
+
+    fn pending_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        let state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut sequences = BTreeMap::new();
+        for sequence in state
+            .in_flight
+            .keys()
+            .chain(state.quarantined_submissions.keys())
+        {
+            sequences.insert(*sequence, ());
+        }
+        Ok(sequences
             .keys()
             .copied()
             .map(|sequence| GpuSubmission { sequence })
@@ -518,6 +654,27 @@ impl GpuResidency {
             state.quarantined_submissions.remove(&submission.sequence);
         }
         Ok(())
+    }
+
+    /// Complete a sequence from either normal tracking or quarantine.
+    fn complete_pending_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        if state.in_flight.remove(&submission.sequence).is_some()
+            || state.quarantined_submissions.remove(&submission.sequence).is_some()
+        {
+            Ok(())
+        } else {
+            Err(ResidencyError::UnknownSubmission(submission))
+        }
     }
 
     /// Acknowledge one previously recorded use after backend completion.
