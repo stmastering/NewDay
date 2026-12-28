@@ -1,3 +1,9 @@
+## 2026-12-28 — PR #11
+
+- Removed infallible Clone from GPU resident allocation handles.
+- Serialized lifecycle-gated handle duplication and explicit retirement to eliminate the concurrent final-owner check race.
+- Added a threaded clone-vs-release regression test. Windows CI passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final PR head `5060f19e0730fe032369a895575d1a39836c8c64`.
+
 ## 2026-12-28 — PR #10
 
 - Added shared GPU allocation ownership, typed read leases and independent cache pins.
