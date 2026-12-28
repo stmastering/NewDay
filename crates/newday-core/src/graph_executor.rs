@@ -1997,6 +1997,75 @@ mod wgpu_residency_tests {
     }
 
     #[test]
+    fn strict_chain_executor_matches_cpu_math_on_fallback_adapter() {
+        let Some(backend) = request_backend() else {
+            return;
+        };
+        let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
+        let first = gpu_node(2, 1, [2; 32]);
+        let second = gpu_node(3, 2, [3; 32]);
+        let mut graph = ProcessingGraph::default();
+        graph
+            .insert(Node {
+                id: NodeId(1),
+                inputs: vec![],
+                operation: "source".into(),
+                parameter_fingerprint: [1; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: crate::graph::RoiHalo::default(),
+            })
+            .unwrap();
+        graph.insert(first.clone()).unwrap();
+        graph.insert(second.clone()).unwrap();
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(ExposureGpu)).unwrap();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                first.id,
+                GpuNodeParameters::new(
+                    first.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 0.5 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        parameters
+            .insert(
+                second.id,
+                GpuNodeParameters::new(
+                    second.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let executor = GpuLinearChainExecutor::new(backend);
+        let result = executor
+            .execute(
+                &graph,
+                NodeId(3),
+                test_roi(),
+                &source,
+                &registry,
+                &parameters,
+            )
+            .unwrap();
+
+        let multiplier = 2.0_f32.powf(0.5) * 2.0;
+        for pixel in result.pixels() {
+            assert!((pixel[0] - 0.1 * multiplier).abs() <= 1e-5);
+            assert!((pixel[1] - 0.2 * multiplier).abs() <= 1e-5);
+            assert!((pixel[2] - 2.0 * multiplier).abs() <= 1e-5);
+            assert!((pixel[3] - 0.25).abs() <= 1e-5);
+        }
+        assert_eq!(source.pixels(), &[[0.1, 0.2, 2.0, 0.25]; 4]);
+    }
+
+    #[test]
     fn graph_parameters_drive_two_distinct_out_of_place_gpu_passes() {
         let Some(backend) = request_backend() else {
             return;
