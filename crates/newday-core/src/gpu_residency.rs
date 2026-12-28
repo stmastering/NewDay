@@ -39,7 +39,11 @@ impl std::fmt::Display for ResidencyError {
                 write!(formatter, "unknown GPU submission {}", submission.sequence)
             }
             Self::DuplicateSubmissionRegistration(submission) => {
-                write!(formatter, "GPU submission {} was already registered", submission.sequence)
+                write!(
+                    formatter,
+                    "GPU submission {} was already registered",
+                    submission.sequence
+                )
             }
             Self::LockPoisoned => formatter.write_str("GPU residency state lock is poisoned"),
         }
@@ -84,14 +88,19 @@ struct ResidentAllocationInner {
 impl ResidentAllocationInner {
     fn synchronize_pending(&self) -> Result<(), GpuError> {
         let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
-        let quarantined = self.residency.quarantined_submissions()
+        let quarantined = self
+            .residency
+            .quarantined_submissions()
             .map_err(residency_error_to_gpu)?;
-        let all: BTreeMap<u64, ()> = pending.iter()
+        let all: BTreeMap<u64, ()> = pending
+            .iter()
             .chain(quarantined.iter())
             .map(|submission| (submission.sequence, ()))
             .collect();
         for sequence in all.keys() {
-            self.backend.synchronize(GpuSubmission { sequence: *sequence })?;
+            self.backend.synchronize(GpuSubmission {
+                sequence: *sequence,
+            })?;
         }
         // Only acknowledge the tracked use set after every wait succeeded.
         // Partial completion tracking would make retries synchronize an
@@ -466,7 +475,9 @@ impl GpuResidency {
             return Err(ResidencyError::Retired);
         }
         if state.in_flight.contains_key(&submission.sequence)
-            || state.quarantined_submissions.contains_key(&submission.sequence)
+            || state
+                .quarantined_submissions
+                .contains_key(&submission.sequence)
         {
             return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
         }
@@ -693,7 +704,9 @@ mod tests {
 
         assert_eq!(
             residency.record_submission(submission(11)),
-            Err(ResidencyError::DuplicateSubmissionRegistration(submission(11)))
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission(
+                11
+            )))
         );
         residency.complete_submission(submission(12)).unwrap();
         residency.complete_submission(submission(11)).unwrap();
