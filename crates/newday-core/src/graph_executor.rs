@@ -957,12 +957,23 @@ impl GpuLinearChainExecutor {
 
     /// Execute without caller-owned cancellation.
     pub fn execute(
-        &self, graph: &ProcessingGraph, output: NodeId, roi: Roi,
-        source: &TileRgba32f, registry: &crate::gpu_graph::GpuOperationRegistry,
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<TileRgba32f, GpuLinearChainError> {
-        self.execute_cancellable(graph, output, roi, source, registry, parameters,
-            crate::scheduler::CancellationToken::default())
+        self.execute_cancellable(
+            graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            crate::scheduler::CancellationToken::default(),
+        )
     }
 
     /// Execute a GPU-resident unary chain with caller-owned cooperative cancellation.
@@ -971,59 +982,99 @@ impl GpuLinearChainExecutor {
     /// submission, local RAII owners remain alive until their drop paths synchronize
     /// pending work and safely retire the underlying allocations.
     pub fn execute_cancellable(
-        &self, graph: &ProcessingGraph, output: NodeId, roi: Roi,
-        source: &TileRgba32f, registry: &crate::gpu_graph::GpuOperationRegistry,
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
         cancellation: crate::scheduler::CancellationToken,
     ) -> Result<TileRgba32f, GpuLinearChainError> {
-        let order = registry.validate_linear_chain(graph, output, roi, parameters)
+        let order = registry
+            .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
         if !self.device.is_valid() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::UnsupportedGpuTile,
+            ));
         }
         if source.roi != roi {
-            return Err(GpuLinearChainError::SourceRoiMismatch { expected: roi, actual: source.roi });
+            return Err(GpuLinearChainError::SourceRoiMismatch {
+                expected: roi,
+                actual: source.roi,
+            });
         }
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(id))))?;
-            if !node.enabled || node.inputs.is_empty() { continue; }
-            let kernel_parameters = registry.parameters_for(node, parameters).map_err(|error|
-                GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry { node: id, error }))?;
+                crate::gpu_graph::GpuPreflightError::Graph(
+                    crate::graph::GraphError::UnknownNode(id),
+                ),
+            ))?;
+            if !node.enabled || node.inputs.is_empty() {
+                continue;
+            }
+            let kernel_parameters =
+                registry.parameters_for(node, parameters).map_err(|error| {
+                    GpuLinearChainError::Preflight(
+                        crate::gpu_graph::GpuPreflightError::Registry { node: id, error },
+                    )
+                })?;
             operations.push((id, kernel_parameters));
         }
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
-        if operations.is_empty() { return Ok(source.clone()); }
+        if operations.is_empty() {
+            return Ok(source.clone());
+        }
         let mut resident = ResidentResource::Source(
-            GpuResidentTile::upload(&self.device, source).map_err(GpuLinearChainError::Execution)?,
+            GpuResidentTile::upload(&self.device, source)
+                .map_err(GpuLinearChainError::Execution)?,
         );
         for (node_id, expected_parameters) in operations {
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
             }
             let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(node_id))))?;
-            let mut next = resident.allocate_output().map_err(GpuLinearChainError::Execution)?;
+                crate::gpu_graph::GpuPreflightError::Graph(
+                    crate::graph::GraphError::UnknownNode(node_id),
+                ),
+            ))?;
+            let mut next = resident
+                .allocate_output()
+                .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
             }
-            resident.dispatch_into_prevalidated(&mut next, node, expected_parameters)
+            resident
+                .dispatch_into_prevalidated(&mut next, node, expected_parameters)
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
                 // Both owners stay alive through this return; their RAII drop paths
                 // synchronize accepted work before releasing resident allocations.
-                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
             }
             resident = ResidentResource::Output(next);
         }
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
         resident.readback().map_err(GpuLinearChainError::Execution)
     }
@@ -1676,9 +1727,17 @@ mod gpu_resident_tests {
 
         assert_eq!(
             executor.execute_cancellable(
-                &graph, NodeId(3), roi(), &source, &registry, &parameters, cancellation,
+                &graph,
+                NodeId(3),
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                cancellation,
             ),
-            Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled))
+            Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
         );
         assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
         assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
