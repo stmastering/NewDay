@@ -45,32 +45,60 @@ impl GpuResidency {
     }
 
     pub fn read_leases(&self) -> Result<usize, ResidencyError> {
-        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.read_leases)
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .read_leases)
     }
 
     pub fn cache_pins(&self) -> Result<usize, ResidencyError> {
-        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.cache_pins)
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .cache_pins)
     }
 
     pub fn in_flight(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
-        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?
-            .in_flight.keys().copied().map(|sequence| GpuSubmission { sequence }).collect())
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .in_flight
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
     }
 
     pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
-        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
-        state.read_leases = state.read_leases.checked_add(1)
+        state.read_leases = state
+            .read_leases
+            .checked_add(1)
             .expect("GPU read lease count overflow");
-        Ok(ReadLease { state: Arc::clone(&self.state), active: true })
+        Ok(ReadLease {
+            state: Arc::clone(&self.state),
+            active: true,
+        })
     }
 
     pub fn acquire_cache_pin(&self) -> Result<CachePin, ResidencyError> {
         let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
-        state.cache_pins = state.cache_pins.checked_add(1)
+        state.cache_pins = state
+            .cache_pins
+            .checked_add(1)
             .expect("GPU cache pin count overflow");
-        Ok(CachePin { state: Arc::clone(&self.state), active: true })
+        Ok(CachePin {
+            state: Arc::clone(&self.state),
+            active: true,
+        })
     }
 
     /// Register one use of this physical allocation by a submitted GPU workload.
@@ -78,7 +106,9 @@ impl GpuResidency {
         let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
         let uses = state.in_flight.entry(submission.sequence).or_default();
-        *uses = uses.checked_add(1).expect("GPU submission use count overflow");
+        *uses = uses
+            .checked_add(1)
+            .expect("GPU submission use count overflow");
         Ok(())
     }
 
@@ -98,8 +128,10 @@ impl GpuResidency {
 
     pub fn is_retirable(&self) -> Result<bool, ResidencyError> {
         let state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
-        Ok(!state.retired && state.read_leases == 0
-            && state.cache_pins == 0 && state.in_flight.is_empty())
+        Ok(!state.retired
+            && state.read_leases == 0
+            && state.cache_pins == 0
+            && state.in_flight.is_empty())
     }
 
     /// Mark retirement once the device owner has actually released the buffer.
@@ -114,11 +146,19 @@ impl GpuResidency {
     }
 
     pub fn is_retired(&self) -> Result<bool, ResidencyError> {
-        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.retired)
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .retired)
     }
 
     fn ensure_live(state: &ResidencyState) -> Result<(), ResidencyError> {
-        if state.retired { Err(ResidencyError::Retired) } else { Ok(()) }
+        if state.retired {
+            Err(ResidencyError::Retired)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -224,7 +264,10 @@ mod tests {
         residency.complete_submission(submission(5)).unwrap();
         residency.mark_retired().unwrap();
         assert!(residency.is_retired().unwrap());
-        assert!(matches!(residency.acquire_cache_pin(), Err(ResidencyError::Retired)));
+        assert!(matches!(
+            residency.acquire_cache_pin(),
+            Err(ResidencyError::Retired)
+        ));
     }
 
     #[test]
