@@ -469,7 +469,11 @@ impl GpuResidency {
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_active(&state)?;
-        if state.in_flight.contains_key(&submission.sequence) {
+        if state.in_flight.contains_key(&submission.sequence)
+            || state
+                .quarantined_submissions
+                .contains_key(&submission.sequence)
+        {
             return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
         }
         state.in_flight.insert(submission.sequence, 1);
@@ -937,7 +941,7 @@ mod allocation_tests {
             .record_submission(GpuSubmission { sequence: 4 })
             .unwrap();
         allocation
-            .record_submission(GpuSubmission { sequence: 2 })
+            .record_submission(GpuSubmission { sequence: 6 })
             .unwrap();
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
