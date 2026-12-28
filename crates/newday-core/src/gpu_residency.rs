@@ -208,6 +208,21 @@ mod tests {
     }
 
     #[test]
+    fn repeated_buffer_uses_with_same_submission_are_counted_separately() {
+        let mut residency = GpuResidency::new(ResidencyId(12));
+        let submission = submission(5);
+        residency.record_submission(submission).unwrap();
+        residency.record_submission(submission).unwrap();
+
+        residency.complete_submission(submission).unwrap();
+        assert_eq!(residency.in_flight().collect::<Vec<_>>(), vec![submission]);
+        assert!(!residency.is_retirable());
+
+        residency.complete_submission(submission).unwrap();
+        assert!(residency.is_retirable());
+    }
+
+    #[test]
     fn retired_residency_rejects_new_ownership_or_completion() {
         let mut residency = GpuResidency::new(ResidencyId(10));
         residency.mark_retired().unwrap();
