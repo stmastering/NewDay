@@ -488,6 +488,16 @@ impl RetirementOwner {
         Ok(())
     }
 
+    /// Returns true only after a native release attempt failed ambiguously.
+    pub(crate) fn release_failed(&self) -> Result<bool, GpuError> {
+        Ok(*self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?
+            == AllocationLifecycle::ReleaseFailed)
+    }
+
     /// Synchronous final-owner fallback used only when the device queue is dropped.
     pub(crate) fn synchronize_and_finish(&self) -> Result<(), GpuError> {
         if self
