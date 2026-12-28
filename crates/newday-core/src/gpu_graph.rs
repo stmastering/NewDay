@@ -673,7 +673,8 @@ mod registry_tests {
         let value = GpuNodeParameters::new(
             node.parameter_fingerprint,
             GpuKernelParameters::Exposure { stops: 1.0 },
-        ).unwrap();
+        )
+        .unwrap();
         values.insert(node.id, value).unwrap();
         assert_eq!(
             values.insert(node.id, value),
