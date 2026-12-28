@@ -700,14 +700,14 @@ impl GpuResidentTile {
         let _read_lease = self
             .allocation
             .acquire_read_lease()
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+            .map_err(|error| TileExecutionError::Operation(error.message()))?;
         let submission = self
             .allocation
             .backend()
             .dispatch(self.allocation.descriptor().id, kernel_parameters)?;
         self.allocation
             .record_submission(submission)
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+            .map_err(|error| TileExecutionError::Operation(error.message()))?;
         Ok(())
     }
 
@@ -716,14 +716,14 @@ impl GpuResidentTile {
         let _read_lease = self
             .allocation
             .acquire_read_lease()
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+            .map_err(|error| TileExecutionError::Operation(error.message()))?;
         let submission = self.allocation.backend().dispatch(
             self.allocation.descriptor().id,
             GpuKernelParameters::Exposure { stops },
         )?;
         self.allocation
             .record_submission(submission)
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+            .map_err(|error| TileExecutionError::Operation(error.message()))?;
         Ok(())
     }
 
@@ -815,7 +815,7 @@ fn dispatch_resident_kernel(
 
     let _read_lease = input
         .acquire_read_lease()
-        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
     let submission = input.backend().dispatch_into(
         input.descriptor().id,
         output.allocation.descriptor().id,
