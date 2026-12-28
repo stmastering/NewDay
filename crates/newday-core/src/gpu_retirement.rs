@@ -473,6 +473,14 @@ impl GpuDeviceOwner {
     }
 }
 
+impl Drop for GpuDeviceOwner {
+    fn drop(&mut self) {
+        // Any handle that outlives its owner must stop submitting new work.
+        // The shared activity gate waits for already-admitted host-side operations.
+        self.active.invalidate();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +624,19 @@ mod tests {
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn dropping_the_device_owner_invalidates_surviving_allocation_handles() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&owner, &backend);
+
+        drop(owner);
+
+        assert!(allocation.acquire_device_work().is_none());
+        drop(allocation);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
     }
 
     #[test]
