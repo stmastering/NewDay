@@ -40,7 +40,9 @@ impl Default for GpuDeviceActivity {
 
 impl GpuDeviceActivity {
     pub(crate) fn new() -> Self {
-        Self { active: RwLock::new(true) }
+        Self {
+            active: RwLock::new(true),
+        }
     }
 
     pub(crate) fn acquire(&self) -> Option<GpuDeviceWorkGuard<'_>> {
