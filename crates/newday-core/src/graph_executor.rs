@@ -762,6 +762,59 @@ impl GpuResidentTile {
 }
 
 impl GpuResidentOutput {
+    /// Allocate the next graph output while keeping this intermediate resident.
+    pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
+        let descriptor = self.backend.allocate(self.descriptor.layout)?;
+        if descriptor.layout != self.descriptor.layout
+            || descriptor.adapter != self.descriptor.adapter
+            || descriptor.allocation_bytes < self.descriptor.layout.byte_len()?
+        {
+            let _ = self.backend.release(descriptor.id);
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        Ok(GpuResidentOutput {
+            backend: Arc::clone(&self.backend),
+            descriptor,
+            roi: self.roi,
+            last_submission: None,
+            released: false,
+        })
+    }
+
+    /// Dispatch another registered unary operation into a distinct resident output.
+    pub fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        if self.descriptor.id == output.descriptor.id
+            || self.descriptor.adapter != output.descriptor.adapter
+            || self.descriptor.layout != output.descriptor.layout
+            || self.roi != output.roi
+        {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self.backend.dispatch_into(
+            self.descriptor.id,
+            output.descriptor.id,
+            kernel_parameters,
+        )?;
+        self.last_submission = Some(submission);
+        output.last_submission = Some(submission);
+        Ok(())
+    }
+
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
         self.descriptor.adapter
     }
