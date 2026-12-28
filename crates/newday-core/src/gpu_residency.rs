@@ -267,10 +267,11 @@ impl GpuResidentAllocation {
     /// handle from appearing between those two operations.
     pub fn release(&self) -> Result<(), GpuError> {
         {
-            let mut lifecycle =
-                self.inner.lifecycle.lock().map_err(|_| {
-                    GpuError::Backend("GPU allocation lifecycle lock poisoned".into())
-                })?;
+            let mut lifecycle = self
+                .inner
+                .lifecycle
+                .lock()
+                .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
             match *lifecycle {
                 AllocationLifecycle::Released => return Ok(()),
                 AllocationLifecycle::Releasing | AllocationLifecycle::ReleaseFailed => {
