@@ -11,8 +11,66 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, RwLock, RwLockReadGuard,
+    },
 };
+
+static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GpuDeviceGeneration(pub u64);
+
+/// Shared admission gate for operations bound to one native device lifetime.
+pub(crate) struct GpuDeviceActivity {
+    active: RwLock<bool>,
+}
+
+/// A read-side admission lease. Device invalidation waits until all such leases drop.
+pub(crate) struct GpuDeviceWorkGuard<'a> {
+    _guard: RwLockReadGuard<'a, bool>,
+}
+
+impl Default for GpuDeviceActivity {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GpuDeviceActivity {
+    pub(crate) fn new() -> Self {
+        Self {
+            active: RwLock::new(true),
+        }
+    }
+
+    pub(crate) fn acquire(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        let guard = self.active.read().ok()?;
+        if !*guard {
+            return None;
+        }
+        Some(GpuDeviceWorkGuard { _guard: guard })
+    }
+
+    pub(crate) fn is_valid(&self) -> bool {
+        self.active.read().map(|guard| *guard).unwrap_or(false)
+    }
+
+    pub(crate) fn invalidate(&self) {
+        if let Ok(mut active) = self.active.write() {
+            *active = false;
+        }
+    }
+}
+
+impl GpuDeviceGeneration {
+    fn next() -> Self {
+        let generation = NEXT_DEVICE_GENERATION.fetch_add(1, Ordering::Relaxed);
+        assert_ne!(generation, 0, "GPU device generation space exhausted");
+        Self(generation)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RetirementTicket(u64);
@@ -311,6 +369,8 @@ impl Drop for GpuRetirementQueue {
 pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
+    generation: GpuDeviceGeneration,
+    active: Arc<GpuDeviceActivity>,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -318,9 +378,44 @@ pub struct GpuDeviceOwner {
 impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
+            generation: GpuDeviceGeneration::next(),
+            active: Arc::new(GpuDeviceActivity::new()),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
+    }
+
+    /// Mark this owner obsolete after native device loss or explicit recreation.
+    /// Existing allocations remain retire-able, but cannot submit additional work.
+    pub fn invalidate(&self) {
+        self.active.invalidate();
+    }
+
+    /// Whether this owner can accept new GPU work.
+    pub fn is_valid(&self) -> bool {
+        self.active.is_valid()
+    }
+
+    pub(crate) fn acquire_work_guard(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        self.active.acquire()
+    }
+
+    /// Backend handle bound to this exact device lifetime.
+    pub(crate) fn backend(&self) -> Arc<dyn GpuBackend> {
+        Arc::clone(&self.backend)
+    }
+
+    /// Create a resident allocation stamped with this owner's generation.
+    pub(crate) fn create_allocation(
+        &self,
+        descriptor: crate::gpu::GpuBufferDescriptor,
+    ) -> GpuResidentAllocation {
+        GpuResidentAllocation::new(
+            Arc::clone(&self.backend),
+            descriptor,
+            self.generation,
+            Arc::clone(&self.active),
+        )
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.
@@ -330,7 +425,10 @@ impl GpuDeviceOwner {
         &self,
         allocation: GpuResidentAllocation,
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
-        if !allocation.is_managed_by(&self.backend) {
+        if !allocation.is_managed_by(&self.backend)
+            || allocation.device_generation() != self.generation
+            || !Arc::ptr_eq(&self.active, allocation.device_activity())
+        {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
         self.retirement_queue.enqueue(allocation)
@@ -365,8 +463,21 @@ impl GpuDeviceOwner {
         self.retirement_queue.take_result(ticket)
     }
 
+    /// Unique lifetime identity for this owner. Recreated devices get a new token.
+    pub fn generation(&self) -> GpuDeviceGeneration {
+        self.generation
+    }
+
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
         self.backend.adapter_id()
+    }
+}
+
+impl Drop for GpuDeviceOwner {
+    fn drop(&mut self) {
+        // Any handle that outlives its owner must stop submitting new work.
+        // The shared activity gate waits for already-admitted host-side operations.
+        self.active.invalidate();
     }
 }
 
@@ -504,11 +615,10 @@ mod tests {
         }
     }
 
-    fn allocation(backend: &Arc<MockBackend>) -> GpuResidentAllocation {
+    fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
-        GpuResidentAllocation::new(trait_backend, descriptor)
+        owner.create_allocation(descriptor)
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
@@ -517,10 +627,42 @@ mod tests {
     }
 
     #[test]
+    fn dropping_the_device_owner_invalidates_surviving_allocation_handles() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&owner, &backend);
+
+        drop(owner);
+
+        assert!(allocation.acquire_device_work().is_none());
+        drop(allocation);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_new_owner_generation_rejects_resources_from_an_old_device_lifetime() {
+        let backend = Arc::new(MockBackend::new());
+        let old_owner = device_owner(&backend);
+        let new_owner = device_owner(&backend);
+        let allocation = allocation(&old_owner, &backend);
+        let returned = match new_owner.retire(allocation) {
+            Ok(_) => panic!("a new owner must reject allocations from an earlier generation"),
+            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
+            Err((_, error)) => panic!("unexpected retirement error: {error}"),
+        };
+        let ticket = old_owner.retire(returned).unwrap();
+        assert_eq!(
+            old_owner.poll_retirements().unwrap().completed_allocations,
+            1
+        );
+        assert!(old_owner.is_retired(ticket).unwrap());
+    }
+
+    #[test]
     fn allocation_is_retained_until_every_normal_and_quarantined_use_completes() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let first = GpuSubmission { sequence: 10 };
         let second = GpuSubmission { sequence: 11 };
         allocation.record_submission(first).unwrap();
@@ -558,7 +700,7 @@ mod tests {
     fn completion_poll_error_preserves_ownership_for_retry() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let submission = GpuSubmission { sequence: 20 };
         allocation.record_submission(submission).unwrap();
 
@@ -582,7 +724,7 @@ mod tests {
     fn failed_native_release_is_terminal_across_every_later_poll() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -604,7 +746,7 @@ mod tests {
     fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let lease = allocation.acquire_read_lease().unwrap();
 
         let allocation = match owner.retire(allocation) {
@@ -623,8 +765,9 @@ mod tests {
     #[test]
     fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
         let allocation_backend = Arc::new(MockBackend::new());
+        let allocation_owner = device_owner(&allocation_backend);
         let foreign_device = device_owner(&Arc::new(MockBackend::new()));
-        let allocation = allocation(&allocation_backend);
+        let allocation = allocation(&allocation_owner, &allocation_backend);
 
         let allocation = match foreign_device.retire(allocation) {
             Ok(_) => panic!("foreign backend allocation must be rejected"),
@@ -642,7 +785,7 @@ mod tests {
     fn failed_native_release_is_terminal_and_is_never_retried() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -665,7 +808,7 @@ mod tests {
         let backend = Arc::new(MockBackend::new());
         {
             let owner = device_owner(&backend);
-            let allocation = allocation(&backend);
+            let allocation = allocation(&owner, &backend);
             allocation
                 .record_submission(GpuSubmission { sequence: 31 })
                 .unwrap();

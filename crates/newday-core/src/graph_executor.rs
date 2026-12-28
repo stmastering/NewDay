@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
-    gpu::{GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
+    gpu::{GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_residency::GpuResidentAllocation,
     gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
@@ -645,10 +645,11 @@ pub struct GpuResidentTile {
 }
 
 impl GpuResidentTile {
-    pub fn upload(
-        backend: Arc<dyn GpuBackend>,
-        tile: &TileRgba32f,
-    ) -> Result<Self, TileExecutionError> {
+    pub fn upload(device: &GpuDeviceOwner, tile: &TileRgba32f) -> Result<Self, TileExecutionError> {
+        let _device_work = device
+            .acquire_work_guard()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
         backend
@@ -663,7 +664,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: GpuResidentAllocation::new(backend, descriptor),
+            allocation: device.create_allocation(descriptor),
             roi: tile.roi,
         })
     }
@@ -689,10 +690,12 @@ impl GpuResidentTile {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
+        let _device_work = self
+            .allocation
+            .acquire_device_work()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
         if !node.enabled || node.inputs.len() != 1 {
-            return Err(TileExecutionError::Operation(
-                "GPU tile operation requires an enabled unary graph node".into(),
-            ));
+            return Err(TileExecutionError::UnsupportedGpuTile);
         }
         let kernel_parameters = registry
             .parameters_for(node, parameters)
@@ -713,6 +716,10 @@ impl GpuResidentTile {
 
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
+        let _device_work = self
+            .allocation
+            .acquire_device_work()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
         let _read_lease = self
             .allocation
             .acquire_read_lease()
@@ -775,6 +782,9 @@ fn readback_resident(
     allocation: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<TileRgba32f, TileExecutionError> {
+    let _device_work = allocation
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     allocation.prepare_readback()?;
     let readback = allocation.backend().readback(allocation.descriptor().id)?;
     if readback.layout != allocation.layout() {
@@ -789,6 +799,9 @@ fn allocate_resident_output(
     input: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<GpuResidentOutput, TileExecutionError> {
+    let _device_work = input
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     let descriptor = input.backend().allocate(input.layout())?;
     // A broken backend must not return the live input ID for a new allocation;
     // releasing that ID here would destroy the still-owned input resource.
@@ -803,7 +816,12 @@ fn allocate_resident_output(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor),
+        allocation: GpuResidentAllocation::new(
+            Arc::clone(input.backend()),
+            descriptor,
+            input.device_generation(),
+            Arc::clone(input.device_activity()),
+        ),
         roi,
     })
 }
@@ -815,6 +833,12 @@ fn dispatch_resident_kernel(
     node: &Node,
     kernel_parameters: crate::gpu::GpuKernelParameters,
 ) -> Result<(), TileExecutionError> {
+    if !Arc::ptr_eq(input.device_activity(), output.allocation.device_activity()) {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
+    let _device_work = input
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     if !node.enabled || node.inputs.len() != 1 {
         return Err(TileExecutionError::Operation(
             "GPU tile operation requires an enabled unary graph node".into(),
@@ -822,6 +846,7 @@ fn dispatch_resident_kernel(
     }
     if input.descriptor().id == output.allocation.descriptor().id
         || input.adapter_id() != output.allocation.adapter_id()
+        || input.device_generation() != output.allocation.device_generation()
         || input.layout() != output.allocation.layout()
         || roi != output.roi
     {
@@ -917,12 +942,17 @@ impl GpuResidentOutput {
 
 /// Execute a GPU-resident unary chain for one RGBA32F tile.
 pub struct GpuLinearChainExecutor {
-    backend: Arc<dyn GpuBackend>,
+    device: GpuDeviceOwner,
 }
 
 impl GpuLinearChainExecutor {
-    pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
-        Self { backend }
+    pub fn new(device: GpuDeviceOwner) -> Self {
+        Self { device }
+    }
+
+    /// Invalidate this executor after the native GPU device is reported lost.
+    pub fn invalidate_device(&self) {
+        self.device.invalidate();
     }
 
     /// The graph and all operation parameters are validated before the first
@@ -940,6 +970,11 @@ impl GpuLinearChainExecutor {
             .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
 
+        if !self.device.is_valid() {
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::UnsupportedGpuTile,
+            ));
+        }
         if source.roi != roi {
             return Err(GpuLinearChainError::SourceRoiMismatch {
                 expected: roi,
@@ -972,7 +1007,7 @@ impl GpuLinearChainExecutor {
         }
 
         let mut resident = ResidentResource::Source(
-            GpuResidentTile::upload(Arc::clone(&self.backend), source)
+            GpuResidentTile::upload(&self.device, source)
                 .map_err(GpuLinearChainError::Execution)?,
         );
 
@@ -1017,14 +1052,19 @@ impl std::error::Error for GpuLinearChainError {}
 mod gpu_resident_tests {
     use super::*;
     use crate::gpu::{
-        AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
-        GpuSubmission,
+        AdapterId, GpuBackend, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters,
+        GpuReadback, GpuSubmission,
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_residency::ResidencyError;
     use crate::gpu_retirement::GpuDeviceOwner;
     use std::collections::BTreeMap;
     use std::sync::Mutex;
+
+    fn test_device<B: GpuBackend + 'static>(backend: &Arc<B>) -> GpuDeviceOwner {
+        let backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(backend)
+    }
 
     struct MockGpu {
         buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
@@ -1286,9 +1326,10 @@ mod gpu_resident_tests {
     #[test]
     fn separate_output_dispatch_preserves_input_for_fan_out_and_reads_back_expected_pixels() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile =
             TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
-        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut input = GpuResidentTile::upload(&device, &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
         let mut output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
@@ -1330,8 +1371,9 @@ mod gpu_resident_tests {
     #[test]
     fn failed_gpu_dispatch_keeps_input_valid_and_releases_temporary_output() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
-        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut input = GpuResidentTile::upload(&device, &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
         let mut output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
@@ -1374,8 +1416,9 @@ mod gpu_resident_tests {
     #[test]
     fn dropping_input_after_dispatch_into_synchronizes_before_releasing_input() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
         let output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
@@ -1394,8 +1437,9 @@ mod gpu_resident_tests {
     #[test]
     fn dropping_pending_output_synchronizes_before_releasing_it() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 9 };
@@ -1409,8 +1453,9 @@ mod gpu_resident_tests {
     #[test]
     fn accepted_submission_tracking_failure_quarantines_both_allocations() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
         let output_id = output.allocation.descriptor().id;
@@ -1453,8 +1498,9 @@ mod gpu_resident_tests {
     #[test]
     fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut input = GpuResidentTile::upload(&device, &tile).unwrap();
         let mut output = input.allocate_output().unwrap();
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
@@ -1481,13 +1527,28 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn invalidated_owner_rejects_submission_through_stale_tile() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &tile).unwrap();
+
+        device.invalidate();
+        assert!(resident.dispatch_exposure(1.0).is_err());
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        // Retirement remains allowed so invalidated allocations can be drained.
+        assert!(resident.retire(&device).is_ok());
+        let _ = device.poll_retirements();
+    }
+
+    #[test]
     fn resident_tile_and_output_can_be_retired_through_the_device_owner() {
         let backend = MockGpu::new();
         let backend_trait: Arc<dyn GpuBackend> = backend.clone();
         let device = GpuDeviceOwner::new(Arc::clone(&backend_trait));
         let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
 
-        let input = GpuResidentTile::upload(Arc::clone(&backend_trait), &tile).unwrap();
+        let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
         let output_id = output.allocation.descriptor().id;
@@ -1575,6 +1636,7 @@ mod gpu_resident_tests {
     #[test]
     fn linear_chain_uses_one_upload_no_intermediate_readback_and_one_terminal_readback() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
         let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
@@ -1582,7 +1644,7 @@ mod gpu_resident_tests {
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
 
-        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let executor = GpuLinearChainExecutor::new(device);
         let result = executor
             .execute(&graph, NodeId(3), roi(), &source, &registry, &parameters)
             .unwrap();
@@ -1605,6 +1667,7 @@ mod gpu_resident_tests {
     #[test]
     fn rejected_graph_does_not_touch_gpu_backend() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let mut graph = ProcessingGraph::default();
         graph
             .insert(Node {
@@ -1633,7 +1696,7 @@ mod gpu_resident_tests {
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
         let parameters = GpuGraphParameters::default();
-        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let executor = GpuLinearChainExecutor::new(device);
 
         assert!(matches!(
             executor.execute(&graph, NodeId(2), roi(), &source, &registry, &parameters),
@@ -1648,6 +1711,7 @@ mod gpu_resident_tests {
     #[test]
     fn failed_chain_dispatch_releases_temporaries_without_readback() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
         let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
@@ -1655,7 +1719,7 @@ mod gpu_resident_tests {
         registry.register(Arc::new(Exposure)).unwrap();
         backend.fail_next_dispatch_into();
 
-        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let executor = GpuLinearChainExecutor::new(device);
         assert!(matches!(
             executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
             Err(GpuLinearChainError::Execution(_))
@@ -1670,6 +1734,7 @@ mod gpu_resident_tests {
     #[test]
     fn allocation_failure_releases_source_without_dispatch_or_readback() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
         let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
@@ -1677,7 +1742,7 @@ mod gpu_resident_tests {
         registry.register(Arc::new(Exposure)).unwrap();
         backend.fail_next_allocate();
 
-        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let executor = GpuLinearChainExecutor::new(device);
         assert!(matches!(
             executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
             Err(GpuLinearChainError::Execution(_))
@@ -1692,6 +1757,7 @@ mod gpu_resident_tests {
     #[test]
     fn readback_failure_releases_terminal_resource_after_synchronization() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
         let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
@@ -1699,7 +1765,7 @@ mod gpu_resident_tests {
         registry.register(Arc::new(Exposure)).unwrap();
         backend.fail_next_readback();
 
-        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let executor = GpuLinearChainExecutor::new(device);
         assert!(matches!(
             executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
             Err(GpuLinearChainError::Execution(_))
@@ -2118,6 +2184,13 @@ mod wgpu_residency_tests {
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_wgpu::WgpuBackend;
 
+    use crate::gpu_retirement::GpuDeviceOwner;
+
+    fn test_device(backend: &Arc<WgpuBackend>) -> GpuDeviceOwner {
+        let backend: Arc<dyn crate::gpu::GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(backend)
+    }
+
     struct ExposureGpu;
 
     impl GpuGraphOperation for ExposureGpu {
@@ -2165,8 +2238,9 @@ mod wgpu_residency_tests {
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
-        let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &source).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         let output = resident.readback().unwrap();
@@ -2178,6 +2252,7 @@ mod wgpu_residency_tests {
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
         let first = gpu_node(2, 1, [2; 32]);
         let second = gpu_node(3, 2, [3; 32]);
@@ -2220,7 +2295,7 @@ mod wgpu_residency_tests {
             )
             .unwrap();
 
-        let executor = GpuLinearChainExecutor::new(backend);
+        let executor = GpuLinearChainExecutor::new(device);
         let result = executor
             .execute(
                 &graph,
@@ -2247,8 +2322,9 @@ mod wgpu_residency_tests {
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
-        let mut first_input = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut first_input = GpuResidentTile::upload(&device, &source).unwrap();
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(ExposureGpu)).unwrap();
 
