@@ -614,16 +614,31 @@ impl ResidentResource {
         }
     }
 
-    fn dispatch_into(
+    fn dispatch_into_prevalidated(
         &mut self,
         output: &mut GpuResidentOutput,
         node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
+        parameters: crate::gpu::GpuKernelParameters,
     ) -> Result<(), TileExecutionError> {
         match self {
-            Self::Source(input) => input.dispatch_into(output, node, registry, parameters),
-            Self::Output(input) => input.dispatch_into(output, node, registry, parameters),
+            Self::Source(input) => dispatch_resident_kernel(
+                &input.backend,
+                input.descriptor,
+                input.roi,
+                &mut input.last_submission,
+                output,
+                node,
+                parameters,
+            ),
+            Self::Output(input) => dispatch_resident_kernel(
+                &input.backend,
+                input.descriptor,
+                input.roi,
+                &mut input.last_submission,
+                output,
+                node,
+                parameters,
+            ),
         }
     }
 
@@ -803,15 +818,14 @@ fn allocate_resident_output(
     })
 }
 
-fn dispatch_resident_into(
+fn dispatch_resident_kernel(
     backend: &Arc<dyn GpuBackend>,
     input: GpuBufferDescriptor,
     roi: Roi,
     input_submission: &mut Option<GpuSubmission>,
     output: &mut GpuResidentOutput,
     node: &Node,
-    registry: &crate::gpu_graph::GpuOperationRegistry,
-    parameters: &crate::gpu_graph::GpuGraphParameters,
+    kernel_parameters: crate::gpu::GpuKernelParameters,
 ) -> Result<(), TileExecutionError> {
     if !node.enabled || node.inputs.len() != 1 {
         return Err(TileExecutionError::Operation(
@@ -825,13 +839,34 @@ fn dispatch_resident_into(
     {
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
-    let kernel_parameters = registry
-        .parameters_for(node, parameters)
-        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
     let submission = backend.dispatch_into(input.id, output.descriptor.id, kernel_parameters)?;
     *input_submission = Some(submission);
     output.last_submission = Some(submission);
     Ok(())
+}
+
+fn dispatch_resident_into(
+    backend: &Arc<dyn GpuBackend>,
+    input: GpuBufferDescriptor,
+    roi: Roi,
+    input_submission: &mut Option<GpuSubmission>,
+    output: &mut GpuResidentOutput,
+    node: &Node,
+    registry: &crate::gpu_graph::GpuOperationRegistry,
+    parameters: &crate::gpu_graph::GpuGraphParameters,
+) -> Result<(), TileExecutionError> {
+    let kernel_parameters = registry
+        .parameters_for(node, parameters)
+        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+    dispatch_resident_kernel(
+        backend,
+        input,
+        roi,
+        input_submission,
+        output,
+        node,
+        kernel_parameters,
+    )
 }
 
 impl GpuResidentOutput {
@@ -971,21 +1006,8 @@ impl GpuLinearChainExecutor {
             let mut next = resident
                 .allocate_output()
                 .map_err(GpuLinearChainError::Execution)?;
-            // Revalidate against the preflight snapshot to detect accidental changes
-            // in the supplied parameter map between planning and execution.
-            let actual = registry.parameters_for(node, parameters).map_err(|error| {
-                GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry {
-                    node: node_id,
-                    error,
-                })
-            })?;
-            if actual != expected_parameters {
-                return Err(GpuLinearChainError::Execution(
-                    "GPU parameters changed after preflight".into(),
-                ));
-            }
             resident
-                .dispatch_into(&mut next, node, registry, parameters)
+                .dispatch_into_prevalidated(&mut next, node, expected_parameters)
                 .map_err(GpuLinearChainError::Execution)?;
             // Retire the prior input only after submission has been accepted.
             // Its Drop synchronizes before releasing the allocation.
