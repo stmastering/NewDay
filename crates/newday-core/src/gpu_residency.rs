@@ -269,6 +269,16 @@ impl GpuResidentAllocation {
         self.inner.residency.record_submission(submission)
     }
 
+    /// Place an accepted submission in quarantine when the executor cannot
+    /// register it against every resource. Quarantine keeps this allocation
+    /// alive and prevents an early release until a later sync proves completion.
+    pub(crate) fn quarantine_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        self.inner.residency.quarantine_submission(submission)
+    }
+
     /// Seal the allocation against new consumers and wait before host readback.
     pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
         self.inner
