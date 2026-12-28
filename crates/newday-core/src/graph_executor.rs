@@ -653,7 +653,7 @@ impl GpuResidentTile {
     pub fn dispatch_operation(
         &mut self,
         node: &Node,
-        operation: &dyn crate::gpu_graph::GpuGraphOperation,
+        operation: &dyn crate::gpu::GpuGraphOperation,
     ) -> Result<(), TileExecutionError> {
         if !node.enabled || node.inputs.len() != 1 {
             return Err(TileExecutionError::Operation(
