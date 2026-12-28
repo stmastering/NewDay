@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::gpu::{GpuError, GpuGraphOperation, GpuKernelParameters};
+use crate::gpu::{GpuError, GpuGraphOperation, GpuKernel, GpuKernelParameters};
 use crate::graph::{GraphError, Node, NodeId, ProcessingGraph, Roi};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +101,18 @@ impl GpuOperationRegistry {
                 node.operation.clone(),
             ));
         }
-        graph_parameters.parameters_for(node)
+        let operation = self
+            .get(&node.operation)
+            .expect("operation presence checked above");
+        let parameters = graph_parameters.parameters_for(node)?;
+        if parameters.kernel() != operation.kernel() {
+            return Err(GpuRegistryError::KernelMismatch {
+                operation: node.operation.clone(),
+                expected: operation.kernel(),
+                actual: parameters.kernel(),
+            });
+        }
+        Ok(parameters)
     }
 }
 
@@ -178,6 +189,11 @@ pub enum GpuRegistryError {
     MissingNodeParameters(NodeId),
     DuplicateNodeParameters(NodeId),
     ParameterFingerprintMismatch { node: NodeId },
+    KernelMismatch {
+        operation: String,
+        expected: GpuKernel,
+        actual: GpuKernel,
+    },
 }
 
 impl std::fmt::Display for GpuRegistryError {
