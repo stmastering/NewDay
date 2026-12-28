@@ -11,8 +11,25 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
 };
+
+
+static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GpuDeviceGeneration(pub u64);
+
+impl GpuDeviceGeneration {
+    fn next() -> Self {
+        let generation = NEXT_DEVICE_GENERATION.fetch_add(1, Ordering::Relaxed);
+        assert_ne!(generation, 0, "GPU device generation space exhausted");
+        Self(generation)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RetirementTicket(u64);
@@ -311,6 +328,7 @@ impl Drop for GpuRetirementQueue {
 pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
+    generation: GpuDeviceGeneration,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -318,9 +336,18 @@ pub struct GpuDeviceOwner {
 impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
+            generation: GpuDeviceGeneration::next(),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
+    }
+
+    /// Create a resident allocation bound to this exact device-owner lifetime.
+    pub(crate) fn create_allocation(
+        &self,
+        descriptor: crate::gpu::GpuBufferDescriptor,
+    ) -> GpuResidentAllocation {
+        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.
@@ -330,7 +357,9 @@ impl GpuDeviceOwner {
         &self,
         allocation: GpuResidentAllocation,
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
-        if !allocation.is_managed_by(&self.backend) {
+        if !allocation.is_managed_by(&self.backend)
+            || allocation.device_generation() != self.generation
+        {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
         self.retirement_queue.enqueue(allocation)
@@ -363,6 +392,11 @@ impl GpuDeviceOwner {
         ticket: RetirementTicket,
     ) -> Result<Option<Result<(), GpuError>>, RetirementQueueError> {
         self.retirement_queue.take_result(ticket)
+    }
+
+    /// Unique lifetime identity for this owner. Recreated devices get a new token.
+    pub fn generation(&self) -> GpuDeviceGeneration {
+        self.generation
     }
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
