@@ -605,9 +605,15 @@ mod registry_tests {
     use crate::graph::RoiHalo;
 
     struct ExposureGpu;
+
     impl GpuGraphOperation for ExposureGpu {
-        fn operation_id(&self) -> &'static str { "exposure" }
-        fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
     }
 
     fn node(id: u64, fingerprint: [u8; 32]) -> Node {
@@ -626,7 +632,8 @@ mod registry_tests {
         GpuNodeParameters::new(
             node.parameter_fingerprint,
             GpuKernelParameters::Exposure { stops },
-        ).unwrap()
+        )
+        .unwrap()
     }
 
     #[test]
@@ -674,15 +681,21 @@ mod registry_tests {
         assert!(GpuNodeParameters::new(
             node.parameter_fingerprint,
             GpuKernelParameters::Exposure { stops: f32::NAN },
-        ).is_err());
+        )
+        .is_err());
     }
 
     #[test]
     fn rejects_empty_duplicate_and_unknown_operation_ids() {
         struct EmptyOperation;
         impl GpuGraphOperation for EmptyOperation {
-            fn operation_id(&self) -> &'static str { " " }
-            fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+            fn operation_id(&self) -> &'static str {
+                " "
+            }
+
+            fn kernel(&self) -> GpuKernel {
+                GpuKernel::ExposureRgba32Float
+            }
         }
 
         let mut registry = GpuOperationRegistry::new();
