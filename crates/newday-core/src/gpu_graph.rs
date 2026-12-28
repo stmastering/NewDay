@@ -668,6 +668,37 @@ mod tests {
     }
 
     #[test]
+    fn aliased_fan_out_keeps_gpu_resource_until_last_physical_consumer() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        // This disabled node aliases node 2 rather than allocating a new resource.
+        insert(&mut graph, 3, &[2], "exposure", false, RoiHalo::default());
+        insert(&mut graph, 4, &[2], "exposure", true, RoiHalo::default());
+        // The terminal CPU node consumes both the alias and the GPU branch.
+        insert(&mut graph, 5, &[3, 4], "combine", true, RoiHalo::default());
+
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(5), roi(), &supported).unwrap();
+
+        assert_eq!(plan.aliases.get(&NodeId(3)), Some(&NodeId(2)));
+        let shared = plan
+            .resources
+            .iter()
+            .find(|resource| resource.resource == NodeId(2))
+            .unwrap();
+        // Node 2 is physically consumed by node 4 and remains live through
+        // node 5, which consumes the disabled alias (node 3).
+        assert_eq!(shared.last_use, 4);
+        assert!(shared.gpu_resident);
+        assert!(plan.transfers.contains(&GpuTransfer {
+            resource: NodeId(2),
+            at_node: NodeId(5),
+            kind: TransferKind::Readback,
+        }));
+    }
+
+    #[test]
     fn requested_gpu_output_lives_until_terminal_readback() {
         let mut graph = ProcessingGraph::default();
         insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
