@@ -1379,13 +1379,14 @@ mod gpu_resident_tests {
     fn accepted_submission_tracking_failure_quarantines_both_allocations() {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
         let mut output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
         let output_id = output.allocation.descriptor().id;
-        let node = exposure_node();
+
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
         let mut parameters = GpuGraphParameters::default();
         parameters
             .insert(
@@ -1398,18 +1399,25 @@ mod gpu_resident_tests {
             )
             .unwrap();
 
-        // Retire the output while keeping its wrapper alive. Its read lease then
-        // fails after the input lease is acquired but before queue submission.
-        // This deterministic test exercises pre-submit failure only.
-        output.allocation.prepare_readback().unwrap();
+        // Occupy the next backend queue receipt on the output so the dispatch
+        // is accepted but registering its returned receipt on the output fails.
+        output.allocation.record_submission(GpuSubmission { sequence: 1 }).unwrap();
         assert!(input
             .dispatch_into(&mut output, &node, &registry, &parameters)
             .is_err());
-        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+
+        // A quarantined use is retained until backend completion is proven.
         drop(output);
         drop(input);
-        assert!(backend.releases.lock().unwrap().contains(&input_id));
-        assert!(backend.releases.lock().unwrap().contains(&output_id));
+        assert_eq!(
+            *backend.synchronizations.lock().unwrap(),
+            vec![GpuSubmission { sequence: 1 }, GpuSubmission { sequence: 1 }]
+        );
+        assert_eq!(
+            *backend.releases.lock().unwrap(),
+            vec![output_id, input_id]
+        );
     }
 
     #[test]
