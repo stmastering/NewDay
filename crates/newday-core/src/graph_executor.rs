@@ -1513,9 +1513,7 @@ mod tests {
 #[cfg(all(test, feature = "gpu-wgpu"))]
 mod wgpu_residency_tests {
     use super::*;
-    use crate::gpu::{
-        GpuGraphOperation, GpuKernel, GpuKernelParameters,
-    };
+    use crate::gpu::{GpuGraphOperation, GpuKernel, GpuKernelParameters};
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_wgpu::WgpuBackend;
 
