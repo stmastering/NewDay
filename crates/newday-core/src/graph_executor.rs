@@ -992,6 +992,7 @@ mod gpu_resident_tests {
         GpuSubmission,
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
+    use crate::gpu_residency::ResidencyError;
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
