@@ -202,8 +202,9 @@ mod tests {
         insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
         insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default());
         insert(&mut graph, 4, &[2], "cpu-only", true, RoiHalo::default());
+        insert(&mut graph, 5, &[3, 4], "combine", true, RoiHalo::default());
         let supported = BTreeSet::from(["exposure".to_string()]);
-        let plan = GpuGraphPlan::compile(&graph, NodeId(4), roi(), &supported).unwrap();
+        let plan = GpuGraphPlan::compile(&graph, NodeId(5), roi(), &supported).unwrap();
 
         assert!(plan.transfers.contains(&GpuTransfer {
             resource: NodeId(1), at_node: NodeId(2), kind: TransferKind::Upload,
