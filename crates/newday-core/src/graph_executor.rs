@@ -645,10 +645,7 @@ pub struct GpuResidentTile {
 }
 
 impl GpuResidentTile {
-    pub fn upload(
-        device: &GpuDeviceOwner,
-        tile: &TileRgba32f,
-    ) -> Result<Self, TileExecutionError> {
+    pub fn upload(device: &GpuDeviceOwner, tile: &TileRgba32f) -> Result<Self, TileExecutionError> {
         let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
