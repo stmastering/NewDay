@@ -998,7 +998,7 @@ mod allocation_tests {
         backend.fail_next_sync();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
-        assert!(allocation.is_released().unwrap() == false);
+        assert!(!allocation.is_released().unwrap());
 
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
