@@ -3,7 +3,7 @@
 Updated: 2026-12-29
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `9c631509e5162cd59c99922d401ac26cf898b148` (PR #17 plus documentation PR #18).
+Latest merge: `bb2592371275313ee8f99d57646534f0e7eeaf7d` (PR #22; PR #21 documentation update also merged earlier).
 
 ## Product direction
 
@@ -40,6 +40,7 @@ Work in bounded, verified steps:
 - CPU-side `GpuGraphPlan`, typed GPU operation registry and parameter fingerprint preflight.
 - Explicit `GpuDeviceOwner` retirement queue with tickets, non-blocking wgpu completion watermarks, retryable poll errors, terminal native-release failure handling and synchronous final-owner fallback. The application must poll the owner from its device/event loop; there is no hidden worker.
 - Strict `GpuLinearChainExecutor` for one source and unary, zero-halo RGBA32F operations; one source upload, resident out-of-place passes and terminal-only readback.
+- Cooperative `execute_cancellable` support using the scheduler's `CancellationToken`; cancellation checks surround GPU work, but cannot interrupt a native command already submitted.
 
 ## Critical GPU boundary
 
@@ -103,7 +104,7 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 
 ## Next engineering increment
 
-Add a real device-generation token and device-loss invalidation, then cancellation-safe alias/output-retention tests and multi-branch CPU/GPU parity. Only then enable GPU-resident intermediate caching and fan-out. Next after those GPU safety gates, resume image-quality work (DCP/ICC, transform caching, high-quality demosaic), then non-destructive document/history, preview/export and the native Windows UI. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
+PR #20 already added process-unique owner-generation identity and active-operation invalidation; PR #22 added cooperative cancellation for the strict unary GPU chain. Next, close the remaining safety gates: cancellation-safe alias/output retention, multi-branch CPU/GPU parity and a safe last-consumer model. Only then enable GPU-resident intermediate caching and fan-out. Follow with bounded VRAM budgeting/eviction and native device-loss detection/recreation with deterministic CPU fallback. After the GPU safety gates, resume image-quality work (DCP/ICC, transform caching, high-quality demosaic), then non-destructive document/history, preview/export and the native Windows UI. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
 
 ## Documentation map
 
@@ -193,3 +194,12 @@ Always refresh live branch, PR and CI state before merging.
 - Post-merge Windows CI #908 passed on exact main SHA `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
 - Native device-loss detection/recreation, deterministic CPU fallback, cancellation-safe alias/output-retention, multi-branch parity, VRAM budget/eviction and fan-out remain unimplemented. Fan-out must stay disabled.
 - Next engineering priority: complete cancellation-safe alias/output-retention and multi-branch CPU/GPU parity design/tests; then implement a bounded GPU resident cache and VRAM eviction. Do not claim general graph GPU acceleration: `GraphTileExecutor` remains CPU-backed and `GpuLinearChainExecutor` remains a narrow unary zero-halo path.
+
+
+## PR #22 — cooperative GPU-chain cancellation (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/22; final head `ab450596dcee8d896670c874ce7a00ad0ae355a0`; merge commit `bb2592371275313ee8f99d57646534f0e7eeaf7d`.
+- Added `GpuLinearChainExecutor::execute_cancellable` with the scheduler's `CancellationToken`; existing `execute` remains a compatibility wrapper.
+- Checks cancellation before GPU work, around each allocation/dispatch, after accepted dispatches and before readback. Already-submitted native commands are not interrupted; resident resource ownership remains alive through the existing RAII/synchronization path.
+- Windows CI #924 and #925 passed all checks on the exact PR head: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- This does not enable fan-out or change the CPU-backed `GraphTileExecutor`.
