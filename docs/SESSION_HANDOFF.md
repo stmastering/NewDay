@@ -203,3 +203,12 @@ Always refresh live branch, PR and CI state before merging.
 - Checks cancellation before GPU work, around each allocation/dispatch, after accepted dispatches and before readback. Already-submitted native commands are not interrupted; resident resource ownership remains alive through the existing RAII/synchronization path.
 - Windows CI #924 and #925 passed all checks on the exact PR head: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This does not enable fan-out or change the CPU-backed `GraphTileExecutor`.
+
+
+## Verified continuation snapshot — 2026-12-29 (PR #25 / #27 merged)
+
+- PR #25, https://github.com/stmastering/NewDay/pull/25, merged as `348121fa2bbcf9e332bbbbe706c2f7913ebd6e3f`. It adds planner coverage for a disabled alias retaining a shared GPU resource through its final physical consumer and the CPU-boundary readback.
+- PR #27, https://github.com/stmastering/NewDay/pull/27, merged as `6659f0df8a0a921f99c7fc8f21546c6526072c9d`. It adds a runtime guardrail: aliased fan-out is rejected before any GPU upload/allocation/dispatch/readback.
+- Both exact PR heads passed the complete Windows CI job: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- GPU fan-out remains disabled. The general graph executor remains CPU-backed; the narrow GPU executor is still unary and zero-halo.
+- Next priority: define and test a bounded resident GPU cache / VRAM budget with checked accounting, cache pins, in-flight submission protection, deterministic eviction and cancellation-safe retirement. Do not evict pinned, leased, or incomplete resources. Follow with device-loss recovery and deterministic CPU fallback. Only then proceed to executable multi-branch parity and fan-out.
