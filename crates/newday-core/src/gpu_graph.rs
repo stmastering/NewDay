@@ -96,14 +96,9 @@ impl GpuOperationRegistry {
         node: &Node,
         graph_parameters: &GpuGraphParameters,
     ) -> Result<GpuKernelParameters, GpuRegistryError> {
-        if self.get(&node.operation).is_none() {
-            return Err(GpuRegistryError::UnsupportedOperation(
-                node.operation.clone(),
-            ));
-        }
         let operation = self
             .get(&node.operation)
-            .expect("operation presence checked above");
+            .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
         let parameters = graph_parameters.parameters_for(node)?;
         if parameters.kernel() != operation.kernel() {
             return Err(GpuRegistryError::KernelMismatch {
@@ -114,7 +109,6 @@ impl GpuOperationRegistry {
         }
         Ok(parameters)
     }
-}
 
 /// A typed GPU parameter snapshot tied to the exact cache fingerprint of a node.
 #[derive(Debug, Clone, Copy, PartialEq)]
