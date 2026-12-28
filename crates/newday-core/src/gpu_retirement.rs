@@ -659,7 +659,10 @@ mod tests {
             Err((_, error)) => panic!("unexpected generation error: {error}"),
         };
         let ticket = old_owner.retire(allocation).unwrap();
-        assert_eq!(old_owner.poll_retirements().unwrap().completed_allocations, 1);
+        assert_eq!(
+            old_owner.poll_retirements().unwrap().completed_allocations,
+            1
+        );
         assert!(old_owner.is_retired(ticket).unwrap());
     }
 
