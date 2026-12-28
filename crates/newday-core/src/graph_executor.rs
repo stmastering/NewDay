@@ -1071,6 +1071,26 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn dropping_input_after_dispatch_into_synchronizes_before_releasing_input() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+        let submission = GpuSubmission { sequence: 10 };
+        input.last_submission = Some(submission);
+        output.last_submission = Some(submission);
+
+        drop(input);
+
+        assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
+        assert_eq!(*backend.releases.lock().unwrap(), vec![input_id]);
+        assert!(!backend.releases.lock().unwrap().contains(&output_id));
+        drop(output);
+    }
+
+    #[test]
     fn dropping_pending_output_synchronizes_before_releasing_it() {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
