@@ -3,7 +3,7 @@
 Updated: 2026-12-28
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `8cd1f6cf64bf891e7b3e849232b25d18b467b055` (PR #11).
+Latest merge: `48c2ce9a6671c3b50de238d2d644b2a4d2623644` (PR #12).
 
 ## Product direction
 
@@ -94,7 +94,7 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 
 ## Next engineering increment
 
-Study mature upstream render-graph/resource-lifetime implementations before designing NewDay's fan-out runtime. Evaluate transient allocation lifetime planning, alias safety, last-consumer release, cache pins and explicit execution receipts. Keep NewDay's RAW/color contracts and CPU reference operations authoritative. Do not add a dependency until its exact license, MSRV, wgpu compatibility and maintenance status are checked.
+Implement the accepted-submission recovery receipt and a device-owned asynchronous retirement queue, then add a real device-generation token. Only after these invariants and cancellation-safe branch tests pass should fan-out and GPU cache integration be enabled. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
 
 ## Documentation map
 
@@ -107,3 +107,15 @@ Study mature upstream render-graph/resource-lifetime implementations before desi
 - `docs/THIRD_PARTY.md`: dependency and license provenance.
 
 Always refresh live branch, PR and CI state before merging.
+
+
+## PR #12 — merged
+
+- https://github.com/stmastering/NewDay/pull/12
+- Final head: `1935672f499a29c23547381d0118eaca9903b184`.
+- Merge commit: `48c2ce9a6671c3b50de238d2d644b2a4d2623644`.
+- `dispatch_resident_kernel` acquires read leases for both input and output before the GPU queue accepts an out-of-place operation, then records the accepted submission against both allocations before releasing either lease. This prevents allocation retirement from racing the dispatch-to-accounting window.
+- Added regression tests that retirement rejects a new read lease and a GPU dispatch before queue submission.
+- Windows push run #688 and PR run #689 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head.
+- Scope remains strict unary, zero-halo RGBA32F linear-chain execution. There is still no general accepted-submission recovery receipt, device-owned asynchronous retirement queue, real device-generation invalidation, GPU fan-out, global VRAM budget or device-loss fallback.
+
