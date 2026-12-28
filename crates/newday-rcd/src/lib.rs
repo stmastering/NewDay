@@ -14,7 +14,8 @@ pub enum RcdError {
     UnsupportedBayerPattern,
     NonFiniteSample,
     AllocationFailed,
-    NativeFailure,
+    NonFiniteOutput { pixel: usize, channel: usize },
+    NativeStatus(i32),
 }
 
 impl fmt::Display for RcdError {
@@ -101,14 +102,18 @@ pub fn demosaic_in_place(
 
     match status {
         1 => {
-            if rgb.iter().flatten().all(|sample| sample.is_finite()) {
-                Ok(())
-            } else {
-                Err(RcdError::NativeFailure)
+            for (pixel_index, pixel) in rgb.iter().enumerate() {
+                if let Some(channel) = pixel.iter().position(|sample| !sample.is_finite()) {
+                    return Err(RcdError::NonFiniteOutput {
+                        pixel: pixel_index,
+                        channel,
+                    });
+                }
             }
+            Ok(())
         }
         0 => Err(RcdError::AllocationFailed),
-        _ => Err(RcdError::NativeFailure),
+        status => Err(RcdError::NativeStatus(status)),
     }
 }
 
