@@ -329,7 +329,7 @@ pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
     generation: GpuDeviceGeneration,
-    active: AtomicBool,
+    active: Arc<AtomicBool>,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -338,7 +338,7 @@ impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
             generation: GpuDeviceGeneration::next(),
-            active: AtomicBool::new(true),
+            active: Arc::new(AtomicBool::new(true)),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
@@ -355,13 +355,6 @@ impl GpuDeviceOwner {
         self.active.load(Ordering::Acquire)
     }
 
-    /// Check exact backend and generation identity for a resident allocation.
-    pub(crate) fn owns(&self, allocation: &GpuResidentAllocation) -> bool {
-        self.is_valid()
-            && allocation.is_managed_by(&self.backend)
-            && allocation.device_generation() == self.generation
-    }
-
     /// Backend handle bound to this exact device lifetime.
     pub(crate) fn backend(&self) -> Arc<dyn GpuBackend> {
         Arc::clone(&self.backend)
@@ -372,7 +365,7 @@ impl GpuDeviceOwner {
         &self,
         descriptor: crate::gpu::GpuBufferDescriptor,
     ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
+        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation, Arc::clone(&self.active))
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.

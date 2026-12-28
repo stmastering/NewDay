@@ -7,7 +7,7 @@ use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
 use crate::gpu_retirement::GpuDeviceGeneration;
 use std::collections::BTreeMap;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
 };
 
@@ -109,6 +109,7 @@ struct ResidentAllocationInner {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
     device_generation: GpuDeviceGeneration,
+    device_active: Arc<AtomicBool>,
     residency: GpuResidency,
     lifecycle: Mutex<AllocationLifecycle>,
 }
@@ -242,6 +243,7 @@ impl GpuResidentAllocation {
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
         device_generation: GpuDeviceGeneration,
+        device_active: Arc<AtomicBool>,
     ) -> Self {
         let id = loop {
             let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
@@ -260,6 +262,7 @@ impl GpuResidentAllocation {
                 backend,
                 descriptor,
                 device_generation,
+                device_active,
                 residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
             }),
@@ -294,6 +297,14 @@ impl GpuResidentAllocation {
 
     pub(crate) fn device_generation(&self) -> GpuDeviceGeneration {
         self.inner.device_generation
+    }
+
+    pub(crate) fn device_active(&self) -> &Arc<AtomicBool> {
+        &self.inner.device_active
+    }
+
+    pub(crate) fn is_current(&self) -> bool {
+        self.inner.device_active.load(Ordering::Acquire)
     }
 
     pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
@@ -1158,7 +1169,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -1171,7 +1182,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         let owner = allocation.enqueue_retirement().unwrap();
 
         owner.finish().unwrap();
@@ -1185,7 +1196,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
             .unwrap();
@@ -1207,7 +1218,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -1221,7 +1232,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         allocation
             .record_submission(GpuSubmission { sequence: 9 })
             .unwrap();
@@ -1243,7 +1254,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         let submission = GpuSubmission { sequence: 91 };
 
         allocation.quarantine_submission(submission).unwrap();
@@ -1262,7 +1273,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
 
         backend.fail_next_release();
         assert!(allocation.release().is_err());
@@ -1279,7 +1290,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
 
         allocation.prepare_readback().unwrap();
         assert!(matches!(
@@ -1341,7 +1352,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
         let shared = allocation.try_clone_handle().unwrap();
 
         assert!(allocation.release().is_err());

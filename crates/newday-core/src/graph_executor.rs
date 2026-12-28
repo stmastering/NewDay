@@ -646,9 +646,13 @@ pub struct GpuResidentTile {
 
 impl GpuResidentTile {
     pub fn upload(
-        backend: Arc<dyn GpuBackend>,
+        device: &GpuDeviceOwner,
         tile: &TileRgba32f,
     ) -> Result<Self, TileExecutionError> {
+        if !device.is_valid() {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
         backend
@@ -663,7 +667,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: GpuResidentAllocation::new(backend, descriptor),
+            allocation: device.create_allocation(descriptor),
             roi: tile.roi,
         })
     }
@@ -689,10 +693,8 @@ impl GpuResidentTile {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
-        if !node.enabled || node.inputs.len() != 1 {
-            return Err(TileExecutionError::Operation(
-                "GPU tile operation requires an enabled unary graph node".into(),
-            ));
+        if !self.allocation.is_current() || !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::UnsupportedGpuTile);
         }
         let kernel_parameters = registry
             .parameters_for(node, parameters)
@@ -713,6 +715,9 @@ impl GpuResidentTile {
 
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
+        if !self.allocation.is_current() {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
         let _read_lease = self
             .allocation
             .acquire_read_lease()
@@ -775,6 +780,9 @@ fn readback_resident(
     allocation: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<TileRgba32f, TileExecutionError> {
+    if !allocation.is_current() {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
     allocation.prepare_readback()?;
     let readback = allocation.backend().readback(allocation.descriptor().id)?;
     if readback.layout != allocation.layout() {
@@ -789,6 +797,9 @@ fn allocate_resident_output(
     input: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<GpuResidentOutput, TileExecutionError> {
+    if !input.is_current() {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
     let descriptor = input.backend().allocate(input.layout())?;
     // A broken backend must not return the live input ID for a new allocation;
     // releasing that ID here would destroy the still-owned input resource.
@@ -803,7 +814,7 @@ fn allocate_resident_output(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor, input.device_generation()),
+        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor, input.device_generation(), Arc::clone(input.device_active())),
         roi,
     })
 }
@@ -815,6 +826,9 @@ fn dispatch_resident_kernel(
     node: &Node,
     kernel_parameters: crate::gpu::GpuKernelParameters,
 ) -> Result<(), TileExecutionError> {
+    if !input.is_current() || !output.allocation.is_current() {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
     if !node.enabled || node.inputs.len() != 1 {
         return Err(TileExecutionError::Operation(
             "GPU tile operation requires an enabled unary graph node".into(),
@@ -926,6 +940,11 @@ impl GpuLinearChainExecutor {
         Self { device }
     }
 
+    /// Invalidate this executor after the native GPU device is reported lost.
+    pub fn invalidate_device(&self) {
+        self.device.invalidate();
+    }
+
     /// The graph and all operation parameters are validated before the first
     /// device allocation or upload. On preflight error no GPU work is submitted.
     pub fn execute(
@@ -941,6 +960,9 @@ impl GpuLinearChainExecutor {
             .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
 
+        if !self.device.is_valid() {
+            return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
+        }
         if source.roi != roi {
             return Err(GpuLinearChainError::SourceRoiMismatch {
                 expected: roi,
@@ -1490,6 +1512,21 @@ mod gpu_resident_tests {
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
         drop(output);
         drop(input);
+    }
+
+    #[test]
+    fn invalidated_owner_rejects_submission_through_stale_tile() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &tile).unwrap();
+
+        device.invalidate();
+        assert!(resident.dispatch_exposure(1.0).is_err());
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        // Retirement remains allowed so invalidated allocations can be drained.
+        assert!(resident.retire(&device).is_ok());
+        let _ = device.poll_retirements();
     }
 
     #[test]
