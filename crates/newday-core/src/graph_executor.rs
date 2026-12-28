@@ -1360,7 +1360,6 @@ mod gpu_resident_tests {
 
 
     #[test]
-    #[test]
     fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
