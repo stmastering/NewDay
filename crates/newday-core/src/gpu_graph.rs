@@ -819,10 +819,25 @@ mod preflight_tests {
             })
         ));
 
-        let mut unsupported = graph.clone();
-        let mut node = unsupported.node(NodeId(2)).unwrap().clone();
-        node.operation = "other".into();
-        unsupported.insert(node).unwrap();
+        let mut unsupported = ProcessingGraph::default();
+        insert(
+            &mut unsupported,
+            1,
+            &[],
+            "source",
+            true,
+            RoiHalo::default(),
+            1,
+        );
+        insert(
+            &mut unsupported,
+            2,
+            &[1],
+            "other",
+            true,
+            RoiHalo::default(),
+            2,
+        );
         assert!(matches!(
             registry.validate_linear_chain(&unsupported, NodeId(2), roi(), &complete),
             Err(GpuPreflightError::Registry {
