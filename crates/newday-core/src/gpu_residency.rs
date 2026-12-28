@@ -4,6 +4,7 @@
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
+use crate::gpu_retirement::GpuDeviceGeneration;
 use std::collections::BTreeMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -107,6 +108,7 @@ impl ReleaseFailure {
 struct ResidentAllocationInner {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
+    device_generation: GpuDeviceGeneration,
     residency: GpuResidency,
     lifecycle: Mutex<AllocationLifecycle>,
 }
@@ -236,7 +238,11 @@ impl std::fmt::Debug for GpuResidentAllocation {
 }
 
 impl GpuResidentAllocation {
-    pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
+    pub(crate) fn new(
+        backend: Arc<dyn GpuBackend>,
+        descriptor: GpuBufferDescriptor,
+        device_generation: GpuDeviceGeneration,
+    ) -> Self {
         let id = loop {
             let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
             let next = current
@@ -253,6 +259,7 @@ impl GpuResidentAllocation {
             inner: Arc::new(ResidentAllocationInner {
                 backend,
                 descriptor,
+                device_generation,
                 residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
             }),
@@ -287,6 +294,10 @@ impl GpuResidentAllocation {
 
     pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
         &self.inner.backend
+    }
+
+    pub(crate) fn device_generation(&self) -> GpuDeviceGeneration {
+        self.inner.device_generation
     }
 
     pub fn acquire_read_lease(&self) -> Result<GpuResidentReadLease, ResidencyError> {
@@ -1147,7 +1158,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1));
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
