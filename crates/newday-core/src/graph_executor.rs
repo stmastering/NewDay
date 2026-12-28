@@ -1348,6 +1348,7 @@ mod gpu_resident_tests {
     #[test]
     fn failed_gpu_dispatch_keeps_input_valid_and_releases_temporary_output() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
         let mut input = GpuResidentTile::upload(&device, &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
@@ -1392,6 +1393,7 @@ mod gpu_resident_tests {
     #[test]
     fn dropping_input_after_dispatch_into_synchronizes_before_releasing_input() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
@@ -1412,6 +1414,7 @@ mod gpu_resident_tests {
     #[test]
     fn dropping_pending_output_synchronizes_before_releasing_it() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let output = input.allocate_output().unwrap();
@@ -1427,6 +1430,7 @@ mod gpu_resident_tests {
     #[test]
     fn accepted_submission_tracking_failure_quarantines_both_allocations() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let input = GpuResidentTile::upload(&device, &tile).unwrap();
         let output = input.allocate_output().unwrap();
@@ -1471,6 +1475,7 @@ mod gpu_resident_tests {
     #[test]
     fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
         let backend = MockGpu::new();
+        let device = test_device(&backend);
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let mut input = GpuResidentTile::upload(&device, &tile).unwrap();
         let mut output = input.allocate_output().unwrap();
@@ -2183,6 +2188,7 @@ mod wgpu_residency_tests {
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
         let mut resident = GpuResidentTile::upload(&device, &source).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
@@ -2265,6 +2271,7 @@ mod wgpu_residency_tests {
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
         let mut first_input = GpuResidentTile::upload(&device, &source).unwrap();
         let mut registry = GpuOperationRegistry::new();
