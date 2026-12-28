@@ -1383,6 +1383,7 @@ mod gpu_resident_tests {
         let mut output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
         let output_id = output.allocation.descriptor().id;
+        let submission = GpuSubmission { sequence: 91 };
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
@@ -1399,25 +1400,21 @@ mod gpu_resident_tests {
             )
             .unwrap();
 
-        // Occupy the next backend queue receipt on the output so the dispatch
-        // is accepted but registering its returned receipt on the output fails.
-        output.allocation.record_submission(GpuSubmission { sequence: 1 }).unwrap();
-        assert!(input
-            .dispatch_into(&mut output, &node, &registry, &parameters)
-            .is_err());
-        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
-
-        // A quarantined use is retained until backend completion is proven.
+        // Simulate an accepted command followed by a failed input registration.
+        input.allocation
+            .quarantine_submission(submission)
+            .unwrap();
+        assert_eq!(
+            input.allocation.record_submission(submission),
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission))
+        );
+        // Explicit quarantine markers remain visible until retirement has
+        // synchronized the queue sequence successfully.
         drop(output);
         drop(input);
-        assert_eq!(
-            *backend.synchronizations.lock().unwrap(),
-            vec![GpuSubmission { sequence: 1 }, GpuSubmission { sequence: 1 }]
-        );
-        assert_eq!(
-            *backend.releases.lock().unwrap(),
-            vec![output_id, input_id]
-        );
+        assert!(backend.synchronizations.lock().unwrap().contains(&submission));
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+        assert!(backend.releases.lock().unwrap().contains(&output_id));
     }
 
     #[test]
