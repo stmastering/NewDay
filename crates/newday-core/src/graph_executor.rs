@@ -1513,6 +1513,124 @@ mod tests {
 #[cfg(all(test, feature = "gpu-wgpu"))]
 mod wgpu_residency_tests {
     use super::*;
+    use crate::gpu::{
+        GpuGraphOperation, GpuKernel, GpuKernelParameters,
+    };
+    use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
+    use crate::gpu_wgpu::WgpuBackend;
+
+    struct ExposureGpu;
+
+    impl GpuGraphOperation for ExposureGpu {
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
+    }
+
+    fn gpu_node(id: u64, input: u64, fingerprint: [u8; 32]) -> Node {
+        Node {
+            id: NodeId(id),
+            inputs: vec![NodeId(input)],
+            operation: "exposure".into(),
+            parameter_fingerprint: fingerprint,
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }
+    }
+
+    fn test_roi() -> Roi {
+        Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+            scale_milli: 1000,
+        }
+    }
+
+    fn request_backend() -> Option<Arc<WgpuBackend>> {
+        match WgpuBackend::request(true) {
+            Ok(backend) => Some(Arc::new(backend)),
+            Err(GpuError::AdapterUnavailable) => None,
+            Err(error) => panic!("GPU initialization failed: {error}"),
+        }
+    }
+
+    #[test]
+    fn repeated_gpu_dispatches_keep_intermediate_tile_resident_until_readback() {
+        let Some(backend) = request_backend() else {
+            return;
+        };
+        let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
+        let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
+        resident.dispatch_exposure(1.0).unwrap();
+        resident.dispatch_exposure(1.0).unwrap();
+        let output = resident.readback().unwrap();
+        assert_eq!(output.pixels(), &[[0.4, 0.8, 8.0, 0.25]; 4]);
+    }
+
+    #[test]
+    fn graph_parameters_drive_two_distinct_out_of_place_gpu_passes() {
+        let Some(backend) = request_backend() else {
+            return;
+        };
+        let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
+        let mut first_input = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(ExposureGpu)).unwrap();
+
+        let first = gpu_node(2, 1, [2; 32]);
+        let second = gpu_node(3, 2, [3; 32]);
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                first.id,
+                GpuNodeParameters::new(
+                    first.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 0.5 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        parameters
+            .insert(
+                second.id,
+                GpuNodeParameters::new(
+                    second.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut first_output = first_input.allocate_output().unwrap();
+        first_input
+            .dispatch_into(&mut first_output, &first, &registry, &parameters)
+            .unwrap();
+
+        let mut second_output = first_output.allocate_output().unwrap();
+        first_output
+            .dispatch_into(&mut second_output, &second, &registry, &parameters)
+            .unwrap();
+
+        let result = second_output.readback().unwrap();
+        let first_result = 2.0_f32.powf(0.5);
+        let multiplier = first_result * 2.0;
+        for pixel in result.pixels() {
+            assert!((pixel[0] - 0.1 * multiplier).abs() <= 1e-6);
+            assert!((pixel[1] - 0.2 * multiplier).abs() <= 1e-6);
+            assert!((pixel[2] - 2.0 * multiplier).abs() <= 1e-6);
+            assert!((pixel[3] - 0.25).abs() <= 1e-6);
+        }
+    }
+}
+
+    use super::*;
     use crate::gpu_wgpu::WgpuBackend;
 
     #[test]
