@@ -811,8 +811,8 @@ fn dispatch_resident_kernel(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
 
-    // Acquire both resource leases before submitting. Retirement cannot seal
-    // either allocation while this accepted submission is being registered.
+    // Acquire the source lease first, followed by an output lease. A retiring
+    // allocation is rejected before the queue accepts any work.
     let _input_lease = input
         .acquire_read_lease()
         .map_err(|error| TileExecutionError::Operation(error.message()))?;
