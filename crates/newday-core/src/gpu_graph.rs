@@ -541,9 +541,7 @@ impl GpuNodeParameters {
 
     pub fn validate_for(&self, node: &Node) -> Result<(), GpuRegistryError> {
         if self.parameter_fingerprint != node.parameter_fingerprint {
-            return Err(GpuRegistryError::ParameterFingerprintMismatch {
-                node: node.id,
-            });
+            return Err(GpuRegistryError::ParameterFingerprintMismatch { node: node.id });
         }
         self.parameters
             .validate()
