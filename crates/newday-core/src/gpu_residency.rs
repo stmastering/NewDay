@@ -903,6 +903,24 @@ mod allocation_tests {
             .is_err());
     }
 
+
+    #[test]
+    fn acquire_read_lease_is_rejected_after_retirement_starts() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+
+        allocation.prepare_readback().unwrap();
+        assert!(matches!(
+            allocation.acquire_read_lease(),
+            Err(ResidencyError::Retired)
+        ));
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        allocation.release().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
     #[test]
     fn concurrent_handle_clone_and_release_are_serialized() {
         use std::sync::Barrier;
