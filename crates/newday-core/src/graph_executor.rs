@@ -996,10 +996,10 @@ impl GpuLinearChainExecutor {
                 GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry { node: id, error }))?;
             operations.push((id, kernel_parameters));
         }
-        if operations.is_empty() { return Ok(source.clone()); }
         if cancellation.is_cancelled() {
             return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
         }
+        if operations.is_empty() { return Ok(source.clone()); }
         let mut resident = ResidentResource::Source(
             GpuResidentTile::upload(&self.device, source).map_err(GpuLinearChainError::Execution)?,
         );
