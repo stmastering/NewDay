@@ -1381,7 +1381,7 @@ mod gpu_resident_tests {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let mut output = input.allocate_output().unwrap();
+        let output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
         let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 91 };
