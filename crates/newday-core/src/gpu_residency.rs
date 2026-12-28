@@ -75,10 +75,7 @@ impl GpuResidency {
         Ok(())
     }
 
-    pub fn complete_submission(
-        &mut self,
-        submission: GpuSubmission,
-    ) -> Result<(), ResidencyError> {
+    pub fn complete_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.ensure_live()?;
         if !self.in_flight.remove(&submission) {
             return Err(ResidencyError::UnknownSubmission(submission));
@@ -89,10 +86,7 @@ impl GpuResidency {
     /// True only when graph readers, GPU submissions and cache pins are all gone.
     /// This does not itself release a backend allocation.
     pub fn is_retirable(&self) -> bool {
-        !self.retired
-            && self.read_leases == 0
-            && self.cache_pins == 0
-            && self.in_flight.is_empty()
+        !self.retired && self.read_leases == 0 && self.cache_pins == 0 && self.in_flight.is_empty()
     }
 
     /// Mark retirement after the device owner has actually released the buffer.
@@ -196,7 +190,10 @@ mod tests {
             residency.complete_submission(submission(4)),
             Err(ResidencyError::UnknownSubmission(submission(4)))
         );
-        assert_eq!(residency.in_flight().collect::<Vec<_>>(), vec![submission(3)]);
+        assert_eq!(
+            residency.in_flight().collect::<Vec<_>>(),
+            vec![submission(3)]
+        );
     }
 
     #[test]
