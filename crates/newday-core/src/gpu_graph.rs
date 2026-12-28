@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::graph::{GraphError, Node, NodeId, ProcessingGraph, Roi};
 use crate::gpu::{GpuError, GpuGraphOperation, GpuKernelParameters};
+use crate::graph::{GraphError, Node, NodeId, ProcessingGraph, Roi};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeExecution {
@@ -93,10 +93,7 @@ impl GpuOperationRegistry {
         self.operations.keys().cloned().collect()
     }
 
-    pub fn parameters_for(
-        &self,
-        node: &Node,
-    ) -> Result<GpuKernelParameters, GpuRegistryError> {
+    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
         let implementation = self
             .get(&node.operation)
             .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
@@ -125,7 +122,6 @@ impl std::fmt::Display for GpuRegistryError {
 }
 
 impl std::error::Error for GpuRegistryError {}
-
 
 impl GpuGraphPlan {
     /// Compile only nodes required to produce the requested output at the ROI.
@@ -464,21 +460,29 @@ mod registry_tests {
     use super::*;
     use crate::graph::RoiHalo;
 
-    struct ExposureGpu { stops: f32 }
+    struct ExposureGpu {
+        stops: f32,
+    }
     impl GpuGraphOperation for ExposureGpu {
-        fn operation_id(&self) -> &'static str { "exposure" }
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
         fn parameters_for(&self, _: &Node) -> Result<GpuKernelParameters, GpuError> {
             Ok(GpuKernelParameters::Exposure { stops: self.stops })
         }
-}
+    }
 
 fn test_node(id: &str) -> Node {
-    Node {
-        id: NodeId(2), inputs: vec![NodeId(1)], operation: id.into(),
-        parameter_fingerprint: [0xAA; 32], algorithm_version: 1, enabled: true,
-        input_halo: RoiHalo::default(),
+        Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: id.into(),
+            parameter_fingerprint: [0xAA; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: RoiHalo::default(),
+        }
     }
-}
 
 #[test]
 fn registry_resolves_typed_parameters_by_stable_operation_id() {
