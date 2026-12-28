@@ -188,7 +188,9 @@ pub enum GpuRegistryError {
     InvalidParameters(GpuError),
     MissingNodeParameters(NodeId),
     DuplicateNodeParameters(NodeId),
-    ParameterFingerprintMismatch { node: NodeId },
+    ParameterFingerprintMismatch {
+        node: NodeId,
+    },
     KernelMismatch {
         operation: String,
         expected: GpuKernel,
