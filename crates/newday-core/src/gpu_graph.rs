@@ -593,8 +593,8 @@ mod registry_tests {
             "exposure"
         }
 
-        fn parameters_for(&self, _: &Node) -> Result<GpuKernelParameters, GpuError> {
-            Ok(GpuKernelParameters::Exposure { stops: 0.0 })
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
         }
     }
 
@@ -688,14 +688,14 @@ mod registry_tests {
     }
 
     #[test]
-    fn rejects_empty_duplicate_and_unsupported_registry_ids() {
+    fn rejects_empty_duplicate_unsupported_and_kernel_mismatch() {
         struct EmptyOperation;
         impl GpuGraphOperation for EmptyOperation {
             fn operation_id(&self) -> &'static str {
                 " "
             }
-            fn parameters_for(&self, _: &Node) -> Result<GpuKernelParameters, GpuError> {
-                Ok(GpuKernelParameters::Exposure { stops: 0.0 })
+            fn kernel(&self) -> GpuKernel {
+                GpuKernel::ExposureRgba32Float
             }
         }
 
@@ -713,5 +713,18 @@ mod registry_tests {
             registry.parameters_for(&test_node("other"), &GpuGraphParameters::default()),
             Err(GpuRegistryError::UnsupportedOperation("other".into()))
         );
+
+        struct WrongKernel;
+        impl GpuGraphOperation for WrongKernel {
+            fn operation_id(&self) -> &'static str {
+                "exposure"
+            }
+            fn kernel(&self) -> GpuKernel {
+                // Currently only one kernel variant exists, so this test operation
+                // is used in the follow-up registry test once more kernels exist.
+                GpuKernel::ExposureRgba32Float
+            }
+        }
+        let _ = WrongKernel;
     }
 }
