@@ -32,6 +32,12 @@ pub(crate) struct GpuDeviceWorkGuard<'a> {
     _guard: RwLockReadGuard<'a, bool>,
 }
 
+impl Default for GpuDeviceActivity {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GpuDeviceActivity {
     pub(crate) fn new() -> Self {
         Self { active: RwLock::new(true) }
@@ -419,6 +425,7 @@ impl GpuDeviceOwner {
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
         if !allocation.is_managed_by(&self.backend)
             || allocation.device_generation() != self.generation
+            || !Arc::ptr_eq(&self.active, allocation.device_activity())
         {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
