@@ -117,13 +117,12 @@ impl GpuGraphPlan {
             let execution = execution_by_node[id];
             if execution != NodeExecution::Passthrough {
                 for input in &node.inputs {
-                    let resource = physical_resource_by_node
-                        .get(input)
-                        .copied()
-                        .ok_or(GraphError::MissingInput {
+                    let resource = physical_resource_by_node.get(input).copied().ok_or(
+                        GraphError::MissingInput {
                             node: *id,
                             input: *input,
-                        })?;
+                        },
+                    )?;
                     let input_execution = execution_by_node[&resource];
                     if input_execution != execution {
                         transfers.insert(GpuTransfer {
@@ -158,13 +157,12 @@ impl GpuGraphPlan {
                 .node(*consumer)
                 .ok_or(GraphError::UnknownNode(*consumer))?;
             for input in &node.inputs {
-                let resource = physical_resource_by_node
-                    .get(input)
-                    .copied()
-                    .ok_or(GraphError::MissingInput {
+                let resource = physical_resource_by_node.get(input).copied().ok_or(
+                    GraphError::MissingInput {
                         node: *consumer,
                         input: *input,
-                    })?;
+                    },
+                )?;
                 if let Some(last) = last_use.get_mut(&resource) {
                     *last = (*last).max(consumer_index);
                 }
@@ -303,7 +301,11 @@ mod tests {
                 kind: TransferKind::Upload,
             }]
         );
-        let source = plan.resources.iter().find(|r| r.resource == NodeId(1)).unwrap();
+        let source = plan
+            .resources
+            .iter()
+            .find(|r| r.resource == NodeId(1))
+            .unwrap();
         assert_eq!(source.last_use, 2);
         assert!(!plan.resources.iter().any(|r| r.resource == NodeId(2)));
     }
@@ -324,7 +326,11 @@ mod tests {
         assert_eq!(plan.transfers[0].kind, TransferKind::Upload);
         assert_eq!(plan.transfers[0].resource, NodeId(1));
         assert_eq!(plan.transfers[0].at_node, NodeId(2));
-        let resident = plan.resources.iter().find(|r| r.resource == NodeId(2)).unwrap();
+        let resident = plan
+            .resources
+            .iter()
+            .find(|r| r.resource == NodeId(2))
+            .unwrap();
         assert_eq!(resident.last_use, 3);
         assert!(resident.gpu_resident);
     }
