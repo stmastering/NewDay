@@ -105,6 +105,19 @@ impl GpuOperationRegistry {
             .map_err(GpuRegistryError::InvalidParameters)?;
         Ok(parameters)
     }
+
+    pub fn parameters_for_node(
+        &self,
+        node: &Node,
+        graph_parameters: &GpuGraphParameters,
+    ) -> Result<GpuKernelParameters, GpuRegistryError> {
+        if self.get(&node.operation).is_none() {
+            return Err(GpuRegistryError::UnsupportedOperation(
+                node.operation.clone(),
+            ));
+        }
+        graph_parameters.parameters_for(node)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
