@@ -39,3 +39,12 @@ Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain e
 - [ ] Implement non-destructive document/history persistence.
 - [ ] Implement preview, viewport and export render requests.
 - [ ] Select and implement native Windows shell, editor UI, export queue and MSI packaging.
+
+
+## GPU resource lifetime milestone — PR #10 merged
+
+- [x] Shared thread-safe residency accounting for graph read leases, cache pins and submission uses.
+- [x] Shared physical allocation owner integrated with the strict linear GPU executor.
+- [ ] Asynchronous device-owned retirement queue and device-generation invalidation.
+- [ ] Fan-out runtime with alias-aware consumer counts, cancellation, output retention and CPU/GPU parity tests.
+- [ ] Global VRAM budget, pinned-resource-safe eviction and device-loss fallback.
