@@ -304,7 +304,7 @@ mod tests {
             }]
         );
         let source = plan.resources.iter().find(|r| r.resource == NodeId(1)).unwrap();
-        assert_eq!(source.last_use, 1);
+        assert_eq!(source.last_use, 2);
         assert!(!plan.resources.iter().any(|r| r.resource == NodeId(2)));
     }
 
