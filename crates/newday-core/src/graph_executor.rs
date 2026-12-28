@@ -937,6 +937,10 @@ impl GpuLinearChainExecutor {
         self.device.generation()
     }
 
+    pub fn device_generation(&self) -> crate::gpu_retirement::GpuDeviceGeneration {
+        self.device.generation()
+    }
+
     /// The graph and all operation parameters are validated before the first
     /// device allocation or upload. On preflight error no GPU work is submitted.
     pub fn execute(
