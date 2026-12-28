@@ -290,6 +290,81 @@ impl GpuResidentAllocation {
         self.inner.release_after_start()
     }
 
+    /// Move a uniquely owned allocation into the device retirement queue.
+    ///
+    /// The allocation is sealed against new consumers before its shared owner is
+    /// transferred. The queue becomes the sole strong owner and is responsible
+    /// for polling completion and releasing the native resource.
+    pub(crate) fn enqueue_retirement(
+        self,
+    ) -> Result<Arc<ResidentAllocationInner>, (Self, GpuError)> {
+        {
+            let mut lifecycle = match self.inner.lifecycle.lock() {
+                Ok(lifecycle) => lifecycle,
+                Err(_) => {
+                    return Err((
+                        self,
+                        GpuError::Backend("GPU allocation lifecycle lock poisoned".into()),
+                    ))
+                }
+            };
+            if *lifecycle != AllocationLifecycle::Active {
+                return Err((
+                    self,
+                    GpuError::Backend("GPU allocation is already retiring or retired".into()),
+                ));
+            }
+            if Arc::strong_count(&self.inner) != 1 {
+                return Err((
+                    self,
+                    GpuError::Backend(
+                        "GPU allocation still has shared owners or active leases".into(),
+                    ),
+                ));
+            }
+            if let Err(error) = self.inner.residency.begin_retirement() {
+                return Err((self, residency_error_to_gpu(error)));
+            }
+            *lifecycle = AllocationLifecycle::Releasing;
+        }
+
+        let inner = Arc::clone(&self.inner);
+        std::mem::forget(self);
+        Ok(inner)
+    }
+
+    /// Retire the native allocation after its accepted submissions have completed.
+    ///
+    /// This is used by the device-owned queue after the completion provider has
+    /// acknowledged every sequence. It never waits on the backend itself.
+    pub(crate) fn finish_queued_retirement(&self) -> Result<(), GpuError> {
+        if !self.inner.residency.in_flight()?.is_empty() {
+            return Err(GpuError::Backend(
+                "GPU retirement queue attempted release with pending submissions".into(),
+            ));
+        }
+        if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
+            self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed)?;
+            return Err(error);
+        }
+        self.inner.set_lifecycle(AllocationLifecycle::Released)?;
+        self.inner
+            .residency
+            .finish_retirement()
+            .map_err(residency_error_to_gpu)
+    }
+
+    pub(crate) fn pending_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        self.inner.residency.in_flight()
+    }
+
+    pub(crate) fn acknowledge_completed(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        self.inner.residency.complete_submission_all(submission)
+    }
+
     pub fn is_released(&self) -> Result<bool, GpuError> {
         let lifecycle = self
             .inner
