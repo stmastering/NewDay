@@ -1,6 +1,6 @@
 # GPU resident resource ownership — implementation contract
 
-Status: device-owned asynchronous retirement queue and owner-lifetime identity implemented; allocation generation stamping and stale-handle invalidation remain open; fan-out remains disabled
+Status: device-owned asynchronous retirement queue implemented; fan-out remains disabled
 Base: `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb` (PR #14, device-owned retirement queue)
 
 ## Current boundary
@@ -19,7 +19,7 @@ For wgpu 31, each ordered queue submission registers an `on_submitted_work_done`
 
 If the device owner itself is dropped with pending entries, the queue performs a synchronous final drain as a last-resort cleanup path. A native release failure is terminal and is never retried, because the backend may have partially released or recycled the resource ID. The queue retains the failed owner and exposes the failure through its ticket result.
 
-Each new `GpuDeviceOwner` receives a process-unique owner-lifetime generation. The current allocation constructor does not yet stamp allocations with that generation, so retirement still checks exact backend-instance identity only. This token is groundwork, not cross-generation retirement protection: stale-handle submission rejection and backend recreation remain separate work. This increment does not change the supported graph shape or enable fan-out.
+The queue checks exact backend-instance identity. Device-generation stamping, stale-handle submission rejection and backend recreation remain separate work. This increment does not change the supported graph shape or enable fan-out.
 
 ## Target ownership model
 
@@ -77,7 +77,7 @@ Real adapter:
 4. PR #13 added durable recovery if an accepted submission cannot be registered on every referenced resource.
 5. The device-owned retirement queue now supports explicit ownership transfer, completion polling, ticket status, out-of-order completion, poll retry and terminal native-release errors.
 6. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
-7. Implemented process-unique owner-lifetime identity only. Still required before fan-out: allocation generation stamping, cross-generation retirement rejection, stale-handle submission rejection, cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, cache pin integration and a validated VRAM budget/eviction policy.
+7. Still required before fan-out: a real device-generation token, allocation generation stamping, cross-generation retirement rejection, stale-handle submission rejection, cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, cache pin integration and a validated VRAM budget/eviction policy.
 
 ## Non-goals of this increment
 
