@@ -402,6 +402,44 @@ mod tests {
     }
 
     #[test]
+    fn registry_compiles_a_plan_with_its_registered_operation_ids() {
+        struct Exposure;
+        impl GpuGraphOperation for Exposure {
+            fn operation_id(&self) -> &'static str {
+                "exposure"
+            }
+
+            fn kernel(&self) -> GpuKernel {
+                GpuKernel::ExposureRgba32Float
+            }
+        }
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "cpu-only", true, RoiHalo::default());
+
+        let plan =
+            GpuGraphPlan::compile_with_registry(&graph, NodeId(3), roi(), &registry).unwrap();
+
+        assert_eq!(plan.passes[1].execution, NodeExecution::Gpu);
+        assert_eq!(plan.passes[2].execution, NodeExecution::Cpu);
+        assert!(plan.transfers.contains(&GpuTransfer {
+            resource: NodeId(1),
+            at_node: NodeId(2),
+            kind: TransferKind::Upload,
+        }));
+        assert!(plan.transfers.contains(&GpuTransfer {
+            resource: NodeId(2),
+            at_node: NodeId(3),
+            kind: TransferKind::Readback,
+        }));
+    }
+
+    #[test]
     fn gpu_chain_has_one_upload_and_no_intermediate_readback() {
         let mut graph = ProcessingGraph::default();
         insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
