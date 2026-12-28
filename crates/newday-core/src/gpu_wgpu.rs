@@ -6,7 +6,10 @@
 use std::{
     collections::BTreeMap,
     num::NonZeroU64,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use wgpu::util::DeviceExt;
@@ -29,6 +32,7 @@ pub struct WgpuBackend {
     buffers: Mutex<BTreeMap<GpuBufferId, BufferEntry>>,
     next_buffer_id: Mutex<u64>,
     next_submission: Mutex<u64>,
+    completed_submission: Arc<AtomicU64>,
 }
 
 impl WgpuBackend {
@@ -82,7 +86,29 @@ impl WgpuBackend {
             buffers: Mutex::new(BTreeMap::new()),
             next_buffer_id: Mutex::new(1),
             next_submission: Mutex::new(1),
+            completed_submission: Arc::new(AtomicU64::new(0)),
         }))
+    }
+
+    /// Submit one command buffer and register an ordered completion watermark.
+    ///
+    /// The sequence mutex covers both queue submission and callback registration.
+    /// Therefore the callback for sequence N is guaranteed to cover every earlier
+    /// accepted submission and cannot accidentally certify an earlier sequence
+    /// using a callback registered before its command was submitted.
+    fn submit_encoder(&self, encoder: wgpu::CommandEncoder) -> Result<GpuSubmission, GpuError> {
+        let mut next = self.next_submission.lock().map_err(lock_error)?;
+        let sequence = *next;
+        let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
+        self.queue.submit([encoder.finish()]);
+
+        let completed = Arc::clone(&self.completed_submission);
+        self.queue.on_submitted_work_done(move || {
+            completed.fetch_max(sequence, Ordering::Release);
+        });
+
+        *next = following;
+        Ok(GpuSubmission { sequence })
     }
 
     /// Multiply RGB channels by 2^stops in-place. Alpha is preserved.
@@ -216,14 +242,7 @@ impl WgpuBackend {
             pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
         }
 
-        // Serialize sequence assignment with queue submission, so sequence numbers
-        // follow submission order even when callers submit from multiple threads.
-        let mut next = self.next_submission.lock().map_err(lock_error)?;
-        let sequence = *next;
-        let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
-        self.queue.submit([encoder.finish()]);
-        *next = following;
-        Ok(GpuSubmission { sequence })
+        self.submit_encoder(encoder)
     }
 
     /// Apply exposure from an immutable input into a distinct output buffer.
@@ -390,12 +409,7 @@ impl WgpuBackend {
             pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
         }
 
-        let mut next = self.next_submission.lock().map_err(lock_error)?;
-        let sequence = *next;
-        let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
-        self.queue.submit([encoder.finish()]);
-        *next = following;
-        Ok(GpuSubmission { sequence })
+        self.submit_encoder(encoder)
     }
 }
 
@@ -664,11 +678,32 @@ impl GpuBackend for WgpuBackend {
         GpuReadback::new(layout, Arc::from(packed))
     }
 
-    fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
+    fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+        self.poll_device()?;
+        if self.is_submission_complete(submission)? {
+            return Ok(());
+        }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| GpuError::Backend(error.to_string()))?;
+        if !self.is_submission_complete(submission)? {
+            return Err(GpuError::Backend(format!(
+                "GPU submission {} did not reach its completion callback after device wait",
+                submission.sequence
+            )));
+        }
         Ok(())
+    }
+
+    fn poll_device(&self) -> Result<(), GpuError> {
+        self.device
+            .poll(wgpu::PollType::Poll)
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
+        Ok(())
+    }
+
+    fn is_submission_complete(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
+        Ok(self.completed_submission.load(Ordering::Acquire) >= submission.sequence)
     }
 }
 

@@ -3,7 +3,7 @@
 Updated: 2026-12-28
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `48c2ce9a6671c3b50de238d2d644b2a4d2623644` (PR #12).
+Latest merge: `bd57c48bc1247172b9777fd24b2a7ad4702306df` (PR #13).
 
 ## Product direction
 
@@ -38,6 +38,7 @@ Work in bounded, verified steps:
 - Bounded CPU tile cache, priority-aware CPU scheduler with cancellation and CPU graph-tile execution.
 - Optional wgpu 31.0.1 backend; backend-neutral buffer contracts and low-level RGBA32F resident buffers.
 - CPU-side `GpuGraphPlan`, typed GPU operation registry and parameter fingerprint preflight.
+- Explicit `GpuDeviceOwner` retirement queue with tickets, non-blocking wgpu completion watermarks, retryable poll errors, terminal native-release failure handling and synchronous final-owner fallback. The application must poll the owner from its device/event loop; there is no hidden worker.
 - Strict `GpuLinearChainExecutor` for one source and unary, zero-halo RGBA32F operations; one source upload, resident out-of-place passes and terminal-only readback.
 
 ## Critical GPU boundary
@@ -92,9 +93,17 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 - Added a concurrent clone-vs-release regression test. Windows PR run #668 (ID `52333894041`) and push run #667 (ID `52333884118`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Scope remains unchanged: strict linear-chain execution only; no GPU fan-out.
 
+## PR #13 — merged
+
+- https://github.com/stmastering/NewDay/pull/13
+- Added a quarantine ledger for accepted GPU submissions that could not be registered on every referenced allocation.
+- Retirement now waits for both normally tracked and quarantined sequences; duplicate sequence registration is rejected.
+- Windows push CI #721 and PR CI #722 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final head `47e25cff53bef56359e056fc50c81d155f9eba1c`.
+- Merge commit: `bd57c48bc1247172b9777fd24b2a7ad4702306df`.
+
 ## Next engineering increment
 
-Implement the accepted-submission recovery receipt and a device-owned asynchronous retirement queue, then add a real device-generation token. Only after these invariants and cancellation-safe branch tests pass should fan-out and GPU cache integration be enabled. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
+Add a real device-generation token and device-loss invalidation. Then build cancellation-safe alias/output-retention tests and multi-branch CPU/GPU parity before enabling fan-out or GPU cache integration. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
 
 ## Documentation map
 
