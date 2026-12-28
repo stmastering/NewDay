@@ -3,7 +3,7 @@
 Updated: 2026-12-28
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `bd57c48bc1247172b9777fd24b2a7ad4702306df` (PR #13).
+Latest merge: `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb` (PR #14).
 
 ## Product direction
 
@@ -103,7 +103,7 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 
 ## Next engineering increment
 
-Add a real device-generation token and device-loss invalidation. Then build cancellation-safe alias/output-retention tests and multi-branch CPU/GPU parity before enabling fan-out or GPU cache integration. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
+Add a real device-generation token and device-loss invalidation, then cancellation-safe alias/output-retention tests and multi-branch CPU/GPU parity. Only then enable GPU-resident intermediate caching and fan-out. Next after those GPU safety gates, resume image-quality work (DCP/ICC, transform caching, high-quality demosaic), then non-destructive document/history, preview/export and the native Windows UI. Keep the CPU reference path authoritative and benchmark CPU/GPU parity. Do not add dependencies without file-level license, MSRV, wgpu compatibility and maintenance audits.
 
 ## Documentation map
 
