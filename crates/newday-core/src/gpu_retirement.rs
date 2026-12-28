@@ -57,7 +57,11 @@ impl std::fmt::Display for RetirementQueueError {
                 write!(formatter, "GPU completion polling failed: {error}")
             }
             Self::UnknownTicket(ticket) => {
-                write!(formatter, "unknown GPU retirement ticket {}", ticket.sequence())
+                write!(
+                    formatter,
+                    "unknown GPU retirement ticket {}",
+                    ticket.sequence()
+                )
             }
         }
     }
@@ -201,9 +205,7 @@ impl GpuRetirementQueue {
                     // A native release failure is ambiguous and must never be
                     // retried. Keep the owner alive and expose a terminal status.
                     pending.release_failure = Some(error.clone());
-                    state
-                        .failed
-                        .insert(pending.ticket.sequence(), error);
+                    state.failed.insert(pending.ticket.sequence(), error);
                     result.failed_allocations += 1;
                     state.pending.push_back(pending);
                 }
@@ -508,10 +510,7 @@ mod tests {
         assert!(!owner.is_retired(ticket).unwrap());
 
         backend.complete(submission.sequence);
-        assert_eq!(
-            owner.poll_retirements().unwrap().completed_allocations,
-            1
-        );
+        assert_eq!(owner.poll_retirements().unwrap().completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
         assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
     }
