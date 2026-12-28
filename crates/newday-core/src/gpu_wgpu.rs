@@ -276,8 +276,7 @@ impl WgpuBackend {
             .ok_or(GpuError::SizeOverflow)?;
         let workgroups_x =
             workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?;
-        let pixels_per_dispatch_row =
-            workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
+        let pixels_per_dispatch_row = workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
         let workgroups_y = pixel_count.div_ceil(pixels_per_dispatch_row);
         if workgroups_y > self.capabilities.max_workgroups_per_dimension {
             return Err(GpuError::Backend(
