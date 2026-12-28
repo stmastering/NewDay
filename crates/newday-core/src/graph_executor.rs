@@ -621,24 +621,20 @@ impl ResidentResource {
         parameters: crate::gpu::GpuKernelParameters,
     ) -> Result<(), TileExecutionError> {
         match self {
-            Self::Source(input) => dispatch_resident_kernel(
-                &input.backend,
-                input.descriptor,
-                input.roi,
-                &mut input.last_submission,
-                output,
-                node,
-                parameters,
-            ),
-            Self::Output(input) => dispatch_resident_kernel(
-                &input.backend,
-                input.descriptor,
-                input.roi,
-                &mut input.last_submission,
-                output,
-                node,
-                parameters,
-            ),
+            Self::Source(input) => ResidentDispatchContext {
+                backend: &input.backend,
+                input: input.descriptor,
+                roi: input.roi,
+                last_submission: &mut input.last_submission,
+            }
+            .dispatch(output, node, parameters),
+            Self::Output(input) => ResidentDispatchContext {
+                backend: &input.backend,
+                input: input.descriptor,
+                roi: input.roi,
+                last_submission: &mut input.last_submission,
+            }
+            .dispatch(output, node, parameters),
         }
     }
 
@@ -743,16 +739,13 @@ impl GpuResidentTile {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
-        dispatch_resident_into(
-            &self.backend,
-            self.descriptor,
-            self.roi,
-            &mut self.last_submission,
-            output,
-            node,
-            registry,
-            parameters,
-        )
+        ResidentDispatchContext {
+            backend: &self.backend,
+            input: self.descriptor,
+            roi: self.roi,
+            last_submission: &mut self.last_submission,
+        }
+        .dispatch_registered(output, node, registry, parameters)
     }
 
     pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
@@ -850,28 +843,43 @@ fn dispatch_resident_kernel(
     Ok(())
 }
 
-fn dispatch_resident_into(
-    backend: &Arc<dyn GpuBackend>,
+struct ResidentDispatchContext<'a> {
+    backend: &'a Arc<dyn GpuBackend>,
     input: GpuBufferDescriptor,
     roi: Roi,
-    input_submission: &mut Option<GpuSubmission>,
-    output: &mut GpuResidentOutput,
-    node: &Node,
-    registry: &crate::gpu_graph::GpuOperationRegistry,
-    parameters: &crate::gpu_graph::GpuGraphParameters,
-) -> Result<(), TileExecutionError> {
-    let kernel_parameters = registry
-        .parameters_for(node, parameters)
-        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-    dispatch_resident_kernel(
-        backend,
-        input,
-        roi,
-        input_submission,
-        output,
-        node,
-        kernel_parameters,
-    )
+    last_submission: &'a mut Option<GpuSubmission>,
+}
+
+impl ResidentDispatchContext<'_> {
+    fn dispatch(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        kernel_parameters: crate::gpu::GpuKernelParameters,
+    ) -> Result<(), TileExecutionError> {
+        dispatch_resident_kernel(
+            self.backend,
+            self.input,
+            self.roi,
+            self.last_submission,
+            output,
+            node,
+            kernel_parameters,
+        )
+    }
+
+    fn dispatch_registered(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        self.dispatch(output, node, kernel_parameters)
+    }
 }
 
 impl GpuResidentOutput {
