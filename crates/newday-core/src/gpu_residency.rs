@@ -21,6 +21,7 @@ pub enum ResidencyError {
     InUse,
     PendingSubmissions,
     UnknownSubmission(GpuSubmission),
+    DuplicateSubmissionRegistration(GpuSubmission),
     LockPoisoned,
 }
 
@@ -36,6 +37,9 @@ impl std::fmt::Display for ResidencyError {
             }
             Self::UnknownSubmission(submission) => {
                 write!(formatter, "unknown GPU submission {}", submission.sequence)
+            }
+            Self::DuplicateSubmissionRegistration(submission) => {
+                write!(formatter, "GPU submission {} was already registered", submission.sequence)
             }
             Self::LockPoisoned => formatter.write_str("GPU residency state lock is poisoned"),
         }
@@ -55,6 +59,9 @@ struct ResidencyState {
     read_leases: usize,
     cache_pins: usize,
     in_flight: BTreeMap<u64, usize>,
+    /// A submitted command whose returned receipt could not be fully registered.
+    /// Keep a strong reference to its resource allocations until completion is proven.
+    quarantined_submissions: BTreeMap<u64, usize>,
     retiring: bool,
     retired: bool,
 }
@@ -77,8 +84,14 @@ struct ResidentAllocationInner {
 impl ResidentAllocationInner {
     fn synchronize_pending(&self) -> Result<(), GpuError> {
         let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
-        for submission in &pending {
-            self.backend.synchronize(*submission)?;
+        let quarantined = self.residency.quarantined_submissions()
+            .map_err(residency_error_to_gpu)?;
+        let all: BTreeMap<u64, ()> = pending.iter()
+            .chain(quarantined.iter())
+            .map(|submission| (submission.sequence, ()))
+            .collect();
+        for sequence in all.keys() {
+            self.backend.synchronize(GpuSubmission { sequence: *sequence })?;
         }
         // Only acknowledge the tracked use set after every wait succeeded.
         // Partial completion tracking would make retries synchronize an
@@ -86,6 +99,11 @@ impl ResidentAllocationInner {
         for submission in &pending {
             self.residency
                 .complete_submission_all(*submission)
+                .map_err(residency_error_to_gpu)?;
+        }
+        for submission in quarantined {
+            self.residency
+                .complete_quarantined_submission(submission)
                 .map_err(residency_error_to_gpu)?;
         }
         Ok(())
@@ -378,6 +396,12 @@ impl GpuResidency {
             .collect())
     }
 
+    fn quarantined_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?
+            .quarantined_submissions.keys().copied()
+            .map(|sequence| GpuSubmission { sequence }).collect())
+    }
+
     pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
         let mut state = self
             .state
@@ -410,17 +434,55 @@ impl GpuResidency {
         })
     }
 
-    /// Register one use of this physical allocation by a submitted GPU workload.
+    /// Record one accepted queue submission against a physical resource.
+    ///
+    /// A submission sequence is unique per backend queue, so duplicate
+    /// registration is rejected instead of silently turning into a use count
+    /// that cannot be discharged by the backend's one completion receipt.
     pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_active(&state)?;
-        let uses = state.in_flight.entry(submission.sequence).or_default();
-        *uses = uses
-            .checked_add(1)
-            .expect("GPU submission use count overflow");
+        if state.in_flight.contains_key(&submission.sequence) {
+            return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
+        }
+        state.in_flight.insert(submission.sequence, 1);
+        Ok(())
+    }
+
+    /// Retain the allocation after an accepted submission could not be fully
+    /// registered on all of its resources. Quarantined uses block retirement
+    /// until the backend proves completion.
+    fn quarantine_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        *state.quarantined_submissions.entry(submission.sequence).or_default() += 1;
+        Ok(())
+    }
+
+    /// Complete a quarantined use only after the backend synchronization succeeds.
+    fn complete_quarantined_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        let Some(uses) = state.quarantined_submissions.get_mut(&submission.sequence) else {
+            return Err(ResidencyError::UnknownSubmission(submission));
+        };
+        *uses -= 1;
+        if *uses == 0 {
+            state.quarantined_submissions.remove(&submission.sequence);
+        }
         Ok(())
     }
 
@@ -496,7 +558,7 @@ impl GpuResidency {
         if !state.retiring {
             return Err(ResidencyError::Retired);
         }
-        if !state.in_flight.is_empty() {
+        if !state.in_flight.is_empty() || !state.quarantined_submissions.is_empty() {
             return Err(ResidencyError::PendingSubmissions);
         }
         state.retiring = false;
@@ -514,7 +576,7 @@ impl GpuResidency {
         if state.read_leases != 0 || state.cache_pins != 0 {
             return Err(ResidencyError::InUse);
         }
-        if !state.in_flight.is_empty() {
+        if !state.in_flight.is_empty() || !state.quarantined_submissions.is_empty() {
             return Err(ResidencyError::PendingSubmissions);
         }
         state.retired = true;
