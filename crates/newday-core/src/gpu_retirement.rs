@@ -11,12 +11,10 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Mutex,
-    },
+    sync::{Arc, Mutex},
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -329,7 +327,6 @@ pub struct GpuDeviceOwner {
     // also retains its own backend Arc, including during the synchronous fallback.
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
-    generation: GpuDeviceGeneration,
 }
 
 impl GpuDeviceOwner {
@@ -337,16 +334,7 @@ impl GpuDeviceOwner {
         Self {
             retirement_queue: GpuRetirementQueue::new(),
             backend,
-            generation: GpuDeviceGeneration::next(),
         }
-    }
-
-    /// Create an allocation stamped with this owner's backend and generation.
-    pub(crate) fn create_allocation(
-        &self,
-        descriptor: crate::gpu::GpuBufferDescriptor,
-    ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.
@@ -356,9 +344,7 @@ impl GpuDeviceOwner {
         &self,
         allocation: GpuResidentAllocation,
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
-        if !allocation.is_managed_by(&self.backend)
-            || allocation.device_generation() != self.generation
-        {
+        if !allocation.is_managed_by(&self.backend) {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
         self.retirement_queue.enqueue(allocation)
@@ -395,16 +381,6 @@ impl GpuDeviceOwner {
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
         self.backend.adapter_id()
-    }
-
-    /// The backend handle bound to this exact device lifetime.
-    pub(crate) fn backend(&self) -> Arc<dyn GpuBackend> {
-        Arc::clone(&self.backend)
-    }
-
-    /// Unique lifetime identity for this owner. A recreated device must use a new owner.
-    pub fn generation(&self) -> GpuDeviceGeneration {
-        self.generation
     }
 }
 
@@ -542,10 +518,11 @@ mod tests {
         }
     }
 
-    fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
+    fn allocation(backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        owner.create_allocation(descriptor)
+        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuResidentAllocation::new(trait_backend, descriptor)
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
@@ -557,7 +534,7 @@ mod tests {
     fn allocation_is_retained_until_every_normal_and_quarantined_use_completes() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&owner, &backend);
+        let allocation = allocation(&backend);
         let first = GpuSubmission { sequence: 10 };
         let second = GpuSubmission { sequence: 11 };
         allocation.record_submission(first).unwrap();
@@ -595,7 +572,7 @@ mod tests {
     fn completion_poll_error_preserves_ownership_for_retry() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&owner, &backend);
+        let allocation = allocation(&backend);
         let submission = GpuSubmission { sequence: 20 };
         allocation.record_submission(submission).unwrap();
 
@@ -619,7 +596,7 @@ mod tests {
     fn failed_native_release_is_terminal_across_every_later_poll() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&owner, &backend);
+        let allocation = allocation(&backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -641,7 +618,7 @@ mod tests {
     fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&owner, &backend);
+        let allocation = allocation(&backend);
         let lease = allocation.acquire_read_lease().unwrap();
 
         let allocation = match owner.retire(allocation) {
@@ -658,32 +635,10 @@ mod tests {
     }
 
     #[test]
-    fn a_new_owner_generation_rejects_resources_from_an_old_device_lifetime() {
-        let backend = Arc::new(MockBackend::new());
-        let old_owner = device_owner(&backend);
-        let new_owner = device_owner(&backend);
-        assert_ne!(old_owner.generation(), new_owner.generation());
-        let mut descriptor = backend
-            .allocate(GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap())
-            .unwrap();
-        descriptor.id = GpuBufferId(900);
-        let stale_allocation = old_owner.create_allocation(descriptor);
-
-        let stale_allocation = match new_owner.retire(stale_allocation) {
-            Ok(_) => panic!("a recreated device must reject resources from the old generation"),
-            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
-            Err((_, error)) => panic!("unexpected generation error: {error}"),
-        };
-        drop(stale_allocation);
-        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
     fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
         let allocation_backend = Arc::new(MockBackend::new());
-        let allocation_owner = device_owner(&allocation_backend);
         let foreign_device = device_owner(&Arc::new(MockBackend::new()));
-        let allocation = allocation(&allocation_owner, &allocation_backend);
+        let allocation = allocation(&allocation_backend);
 
         let allocation = match foreign_device.retire(allocation) {
             Ok(_) => panic!("foreign backend allocation must be rejected"),
@@ -701,7 +656,7 @@ mod tests {
     fn failed_native_release_is_terminal_and_is_never_retried() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&owner, &backend);
+        let allocation = allocation(&backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -724,7 +679,7 @@ mod tests {
         let backend = Arc::new(MockBackend::new());
         {
             let owner = device_owner(&backend);
-            let allocation = allocation(&owner, &backend);
+            let allocation = allocation(&backend);
             allocation
                 .record_submission(GpuSubmission { sequence: 31 })
                 .unwrap();

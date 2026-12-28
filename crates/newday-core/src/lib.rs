@@ -1125,6 +1125,9 @@ pub mod graph {
 pub mod rawler_adapter;
 
 #[cfg(feature = "icc-lcms2")]
+pub mod color_pipeline;
+
+#[cfg(feature = "icc-lcms2")]
 pub mod icc;
 
 #[cfg(feature = "raster-image")]
