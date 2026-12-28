@@ -8,7 +8,7 @@
 use crate::{
     gpu::{GpuBackend, GpuError},
     gpu_residency::{
-        GpuResidentAllocation, ReleaseAttemptError, ReleaseFailure, ResidencyError, RetirementOwner,
+        GpuResidentAllocation, ReleaseAttemptError, ResidencyError, RetirementOwner,
     },
 };
 use std::{
