@@ -453,12 +453,12 @@ impl RetirementOwner {
         match lifecycle {
             AllocationLifecycle::Released => return Ok(()),
             AllocationLifecycle::ReleaseFailed => {
-                return Err(ReleaseAttemptError::Terminal(ReleaseFailure::NativeRelease(
-                    GpuError::Backend(
+                return Err(ReleaseAttemptError::Terminal(
+                    ReleaseFailure::NativeRelease(GpuError::Backend(
                         "GPU allocation native release previously failed and will not be retried"
                             .into(),
-                    ),
-                )))
+                    )),
+                ))
             }
             AllocationLifecycle::Releasing => {}
             AllocationLifecycle::Active => {
