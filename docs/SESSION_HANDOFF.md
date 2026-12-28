@@ -128,3 +128,18 @@ Always refresh live branch, PR and CI state before merging.
 - Windows push run #688 and PR run #689 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head.
 - Scope remains strict unary, zero-halo RGBA32F linear-chain execution. There is still no general accepted-submission recovery receipt, device-owned asynchronous retirement queue, real device-generation invalidation, GPU fan-out, global VRAM budget or device-loss fallback.
 
+## Recent continuation — color pipeline adapter port
+
+- Started from current `main` at `2ac37d0c6127170566bec3c08a3cf3cd49484bf6` on isolated branch `work/color-pipeline-port-v1`.
+- Ported only the compact `color_pipeline.rs` adapter from the stale `work/color-pipeline-integration` branch; did not merge or rebase that branch (it had diverged substantially from main).
+- Exposed it behind the existing `icc-lcms2` feature in `lib.rs`.
+- Updated `docs/COLOR_MANAGEMENT.md` and `docs/THIRD_PARTY.md` to describe its exact scope.
+- The adapter covers explicit sRGB transfer conversion and wrapper calls to the existing Little CMS RGB-float transform. It does NOT implement DCP camera characterization, DNG dual-illuminant interpolation, tone mapping, display-output profile handling, or end-to-end RAW development.
+- New branch/PR validation is still required; no test or CI success is claimed yet. Run existing Windows CI before merging. Do not copy stale Cargo manifests or graph/GPU sources from the divergent legacy branches.
+
+## Current PR #16 status (as observed in this session)
+
+- PR: https://github.com/stmastering/NewDay/pull/16
+- Head: `007e3b5fcfb52806f9a4d7564a41e8eaef9df2dc`.
+- Windows run #831 / workflow ID `52379176031`: formatting passed; workspace tests were still in progress at the last observation; Clippy and GPU feature gates had not started. Do not merge until the exact head has a complete successful run.
+- Device-generation identity is present, but stale-handle submission rejection and active device-loss recovery are not implemented. Fan-out remains disabled.
