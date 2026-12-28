@@ -3,7 +3,7 @@
 Updated: 2026-12-28
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `e464762a2e95ed9c131dcae6a85e41ee4e54765b` (PR #9).
+Latest merge: `b07956ea723663e3a81333d9899f27408344c908` (PR #10).
 
 ## Product direction
 
@@ -69,6 +69,18 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 - One source upload, distinct resident output per operation, no intermediate readback and one terminal readback.
 - Windows PR run #52308423927 and push run #52308416469 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the final head.
 - Scope exclusions remain: general DAG/fan-out runtime, mixed CPU/GPU passes, cache pins, last-consumer release across DAG branches, global VRAM budget/eviction and device-loss recovery.
+
+## PR #10 — merged
+
+- https://github.com/stmastering/NewDay/pull/10
+- Final head: `d22fc29da074b90e51456151d2253c138b6bfd7d`.
+- Merge commit: `b07956ea723663e3a81333d9899f27408344c908`.
+- Added thread-safe `GpuResidency` state with counted read leases, independent cache pins and per-submission use tracking.
+- Added shared `GpuResidentAllocation` ownership for `GpuResidentTile` / `GpuResidentOutput`; all owners share one native-buffer retirement lifecycle.
+- Dispatch records accepted submissions against both input and output allocations. Readback seals allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases native IDs at most once.
+- Explicit release rejects shared ownership; retryable synchronization errors retain the native buffer; ambiguous native release failures are never retried.
+- Windows PR run #653 (ID `52331380781`) and push run #652 (ID `52331371627`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the final head.
+- Scope remains deliberately narrow: fan-out/multi-branch execution is not enabled. There is no device-owned asynchronous retirement queue, actual device-generation token, global VRAM budget/eviction or device-loss recovery yet.
 
 ## Next engineering increment
 
