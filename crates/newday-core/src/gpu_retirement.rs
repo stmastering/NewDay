@@ -11,8 +11,24 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
 };
+
+static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GpuDeviceGeneration(pub u64);
+
+impl GpuDeviceGeneration {
+    fn next() -> Self {
+        let generation = NEXT_DEVICE_GENERATION.fetch_add(1, Ordering::Relaxed);
+        assert_ne!(generation, 0, "GPU device generation space exhausted");
+        Self(generation)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RetirementTicket(u64);
@@ -313,6 +329,7 @@ pub struct GpuDeviceOwner {
     // also retains its own backend Arc, including during the synchronous fallback.
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
+    generation: GpuDeviceGeneration,
 }
 
 impl GpuDeviceOwner {
@@ -320,6 +337,7 @@ impl GpuDeviceOwner {
         Self {
             retirement_queue: GpuRetirementQueue::new(),
             backend,
+            generation: GpuDeviceGeneration::next(),
         }
     }
 
@@ -330,7 +348,9 @@ impl GpuDeviceOwner {
         &self,
         allocation: GpuResidentAllocation,
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
-        if !allocation.is_managed_by(&self.backend) {
+        if !allocation.is_managed_by(&self.backend)
+            || allocation.device_generation() != self.generation
+        {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
         self.retirement_queue.enqueue(allocation)
@@ -367,6 +387,11 @@ impl GpuDeviceOwner {
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
         self.backend.adapter_id()
+    }
+
+    /// Unique lifetime identity for this owner. A recreated device must use a new owner.
+    pub fn generation(&self) -> GpuDeviceGeneration {
+        self.generation
     }
 }
 
@@ -504,11 +529,11 @@ mod tests {
         }
     }
 
-    fn allocation(backend: &Arc<MockBackend>) -> GpuResidentAllocation {
+    fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
-        GpuResidentAllocation::new(trait_backend, descriptor)
+        GpuResidentAllocation::new(trait_backend, descriptor, owner.generation())
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
@@ -520,7 +545,7 @@ mod tests {
     fn allocation_is_retained_until_every_normal_and_quarantined_use_completes() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let first = GpuSubmission { sequence: 10 };
         let second = GpuSubmission { sequence: 11 };
         allocation.record_submission(first).unwrap();
@@ -618,6 +643,24 @@ mod tests {
         let ticket = owner.retire(allocation).unwrap();
         assert_eq!(owner.poll_retirements().unwrap().completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
+    }
+
+    #[test]
+    fn a_new_owner_generation_rejects_resources_from_an_old_device_lifetime() {
+        let backend = Arc::new(MockBackend::new());
+        let old_owner = device_owner(&backend);
+        let new_owner = device_owner(&backend);
+        assert_ne!(old_owner.generation(), new_owner.generation());
+        let allocation = allocation(&old_owner, &backend);
+
+        let allocation = match new_owner.retire(allocation) {
+            Ok(_) => panic!("a recreated device must reject resources from the old generation"),
+            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
+            Err((_, error)) => panic!("unexpected generation error: {error}"),
+        };
+        let ticket = old_owner.retire(allocation).unwrap();
+        assert_eq!(old_owner.poll_retirements().unwrap().completed_allocations, 1);
+        assert!(old_owner.is_retired(ticket).unwrap());
     }
 
     #[test]
