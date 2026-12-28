@@ -169,13 +169,18 @@ pub struct GpuResidentAllocation {
 
 impl GpuResidentAllocation {
     pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
-        let id = ResidencyId(
-            NEXT_RESIDENCY_ID
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                    current.checked_add(1)
-                })
-                .expect("GPU residency ID space exhausted"),
-        );
+        let id = loop {
+            let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
+            let next = current
+                .checked_add(1)
+                .expect("GPU residency ID space exhausted");
+            if NEXT_RESIDENCY_ID
+                .compare_exchange_weak(current, next, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                break ResidencyId(current);
+            }
+        };
         Self {
             inner: Arc::new(ResidentAllocationInner {
                 backend,
