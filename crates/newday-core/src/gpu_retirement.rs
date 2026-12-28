@@ -584,6 +584,28 @@ mod tests {
     }
 
     #[test]
+    fn terminal_release_state_is_reported_once_and_never_retried_on_later_polls() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let ticket = owner.retire(allocation).unwrap();
+        backend.fail_next_release.store(true, Ordering::SeqCst);
+
+        let first = owner.poll_retirements().unwrap();
+        assert_eq!(first.failed_allocations, 1);
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+        assert!(owner.retirement_failure(ticket).unwrap().is_some());
+
+        let second = owner.poll_retirements().unwrap();
+        assert_eq!(second.failed_allocations, 1);
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+        assert!(matches!(
+            owner.take_retirement_result(ticket).unwrap(),
+            Some(Err(_))
+        ));
+    }
+
+    #[test]
     fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
