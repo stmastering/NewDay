@@ -1020,6 +1020,7 @@ mod gpu_resident_tests {
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_residency::ResidencyError;
+    use crate::gpu_retirement::GpuDeviceOwner;
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
@@ -1475,6 +1476,40 @@ mod gpu_resident_tests {
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
         drop(output);
         drop(input);
+    }
+
+    #[test]
+    fn resident_tile_and_output_can_be_retired_through_the_device_owner() {
+        let backend = MockGpu::new();
+        let backend_trait: Arc<dyn GpuBackend> = backend.clone();
+        let device = GpuDeviceOwner::new(Arc::clone(&backend_trait));
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+
+        let input = GpuResidentTile::upload(Arc::clone(&backend_trait), &tile).unwrap();
+        let input_id = input.allocation.descriptor().id;
+        let submission = GpuSubmission { sequence: 101 };
+        input.allocation.record_submission(submission).unwrap();
+        let input_ticket = input.retire(&device).unwrap();
+
+        let output = input.allocate_output().unwrap();
+        let output_id = output.allocation.descriptor().id;
+        let output_ticket = output.retire(&device).unwrap();
+
+        assert_eq!(device.pending_retirements().unwrap(), 2);
+        assert!(backend.releases.lock().unwrap().is_empty());
+
+        let poll = device.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 2);
+        assert!(device.is_retired(input_ticket).unwrap());
+        assert!(device.is_retired(output_ticket).unwrap());
+        assert_eq!(
+            *backend.synchronizations.lock().unwrap(),
+            vec![submission]
+        );
+        assert_eq!(
+            *backend.releases.lock().unwrap(),
+            vec![input_id, output_id]
+        );
     }
 
     fn two_pass_graph() -> (ProcessingGraph, Node, Node) {
