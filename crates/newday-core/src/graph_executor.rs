@@ -813,9 +813,10 @@ impl Drop for GpuResidentTile {
 #[cfg(test)]
 mod gpu_resident_tests {
     use super::*;
-    use crate::gpu::{AdapterId, GpuBufferId, GpuCapabilities, GpuReadback};
-    use crate::gpu::{GpuKernel, GpuKernelParameters};
-    use crate::gpu_graph::{GpuNodeParameters, GpuOperationRegistry, GpuGraphParameters};
+    use crate::gpu::{
+        AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
+    };
+    use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
@@ -836,15 +837,18 @@ mod gpu_resident_tests {
             })
         }
 
-        fn buffer(&self, id: GpuBufferId) -> Vec<u8> {
-            self.buffers.lock().unwrap().get(&id).unwrap().1.clone()
-        }
-
-        fn create_buffer(&self, layout: GpuBufferLayout, bytes: Vec<u8>) -> crate::gpu::GpuBufferDescriptor {
+        fn create_buffer(
+            &self,
+            layout: GpuBufferLayout,
+            bytes: Vec<u8>,
+        ) -> crate::gpu::GpuBufferDescriptor {
             let mut next = self.next.lock().unwrap();
             let id = GpuBufferId(*next);
             *next += 1;
-            self.buffers.lock().unwrap().insert(id, (layout, bytes.clone()));
+            self.buffers
+                .lock()
+                .unwrap()
+                .insert(id, (layout, bytes.clone()));
             crate::gpu::GpuBufferDescriptor {
                 id,
                 adapter: AdapterId(1),
@@ -868,8 +872,12 @@ mod gpu_resident_tests {
             }
         }
 
-        fn allocate(&self, layout: GpuBufferLayout) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
-            let len = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+        fn allocate(
+            &self,
+            layout: GpuBufferLayout,
+        ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let len = usize::try_from(layout.tight_byte_len()?)
+                .map_err(|_| GpuError::SizeOverflow)?;
             Ok(self.create_buffer(layout, vec![0; len]))
         }
 
@@ -879,10 +887,18 @@ mod gpu_resident_tests {
             Ok(())
         }
 
-        fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
-            let expected = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            bytes: &[u8],
+        ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let expected = usize::try_from(layout.tight_byte_len()?)
+                .map_err(|_| GpuError::SizeOverflow)?;
             if bytes.len() != expected {
-                return Err(GpuError::InvalidReadbackLength { expected, actual: bytes.len() });
+                return Err(GpuError::InvalidReadbackLength {
+                    expected,
+                    actual: bytes.len(),
+                });
             }
             Ok(self.create_buffer(layout, bytes.to_vec()))
         }
@@ -948,7 +964,7 @@ mod gpu_resident_tests {
                     let offset = channel * 4;
                     let v = f32::from_le_bytes(s[offset..offset + 4].try_into().unwrap())
                         * multiplier;
-                    d[offset..offset+4].copy_from_slice(&v.to_le_bytes());
+                    d[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
             }
@@ -971,7 +987,7 @@ mod gpu_resident_tests {
                 let offset = channel * 4;
                 let v = f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap())
                     * multiplier;
-                chunk[offset..offset+4].copy_from_slice(&v.to_le_bytes());
+                chunk[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
             }
         }
         Ok(())
@@ -1031,15 +1047,22 @@ mod gpu_resident_tests {
             GpuNodeParameters::new(
                 node.parameter_fingerprint,
                 GpuKernelParameters::Exposure { stops: 1.0 },
-            ).unwrap()
-        ).unwrap();
+            )
+            .unwrap(),
+        )
+        .unwrap();
 
-        input.dispatch_into(&mut output, &node, &registry, &parameters).unwrap();
+        input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .unwrap();
 
         assert_ne!(input_id, output_id);
         assert_eq!(backend.buffer(input_id), tile.to_le_bytes().unwrap().to_vec());
         let result = output.readback().unwrap();
-        assert_eq!(result.pixels(), &[[0.5, 1.0, 2.0, 0.3], [0.2, 0.4, 0.6, 0.7]]);
+        assert_eq!(
+            result.pixels(),
+            &[[0.5, 1.0, 2.0, 0.3], [0.2, 0.4, 0.6, 0.7]]
+        );
         assert!(!backend.releases.lock().unwrap().contains(&input_id));
         drop(input);
         assert!(backend.releases.lock().unwrap().contains(&input_id));
