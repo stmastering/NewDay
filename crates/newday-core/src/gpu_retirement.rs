@@ -527,6 +527,14 @@ mod tests {
         let poll = owner.poll_retirements().unwrap();
         assert_eq!(poll.completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
+        assert!(matches!(
+            owner.take_retirement_result(ticket).unwrap(),
+            Some(Ok(()))
+        ));
+        assert!(matches!(
+            owner.take_retirement_result(ticket),
+            Err(RetirementQueueError::UnknownTicket(_))
+        ));
         assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
     }
 
@@ -604,6 +612,10 @@ mod tests {
         assert_eq!(poll.failed_allocations, 1);
         assert!(owner.retirement_failure(ticket).unwrap().is_some());
         assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+        assert!(matches!(
+            owner.take_retirement_result(ticket).unwrap(),
+            Some(Err(_))
+        ));
 
         let poll = owner.poll_retirements().unwrap();
         assert_eq!(poll.failed_allocations, 1);
