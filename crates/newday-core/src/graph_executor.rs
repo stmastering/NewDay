@@ -1165,11 +1165,17 @@ mod gpu_resident_tests {
             .dispatch_into(&mut output, &node, &registry, &parameters)
             .is_err());
 
-        assert_eq!(backend.buffer(input_id), tile.to_le_bytes().unwrap().to_vec());
+        assert_eq!(
+            backend.buffer(input_id),
+            tile.to_le_bytes().unwrap().to_vec()
+        );
         assert!(!backend.releases.lock().unwrap().contains(&input_id));
         drop(output);
         assert!(backend.releases.lock().unwrap().contains(&output_id));
-        assert_eq!(*backend.synchronizations.lock().unwrap(), Vec::<GpuSubmission>::new());
+        assert_eq!(
+            *backend.synchronizations.lock().unwrap(),
+            Vec::<GpuSubmission>::new()
+        );
         drop(input);
         assert!(backend.releases.lock().unwrap().contains(&input_id));
     }
