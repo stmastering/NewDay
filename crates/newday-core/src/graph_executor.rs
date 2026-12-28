@@ -1003,6 +1003,7 @@ mod gpu_resident_tests {
         fail_dispatch_into: Mutex<bool>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
+        next_submission: AtomicUsize,
         uploads: AtomicUsize,
         allocations: AtomicUsize,
         readbacks: AtomicUsize,
@@ -1019,6 +1020,7 @@ mod gpu_resident_tests {
                 fail_dispatch_into: Mutex::new(false),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
+                next_submission: AtomicUsize::new(1),
                 uploads: AtomicUsize::new(0),
                 allocations: AtomicUsize::new(0),
                 readbacks: AtomicUsize::new(0),
@@ -1141,7 +1143,10 @@ mod gpu_resident_tests {
                 .get_mut(&id)
                 .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             apply_exposure_bytes(bytes, multiplier)?;
-            Ok(GpuSubmission { sequence: 1 })
+            Ok(GpuSubmission {
+                sequence: u64::try_from(self.next_submission.fetch_add(1, Ordering::Relaxed))
+                    .map_err(|_| GpuError::SizeOverflow)?,
+            })
         }
 
         fn dispatch_into(
@@ -1187,7 +1192,10 @@ mod gpu_resident_tests {
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
             }
-            Ok(GpuSubmission { sequence: 2 })
+            Ok(GpuSubmission {
+                sequence: u64::try_from(self.next_submission.fetch_add(1, Ordering::Relaxed))
+                    .map_err(|_| GpuError::SizeOverflow)?,
+            })
         }
 
         fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
