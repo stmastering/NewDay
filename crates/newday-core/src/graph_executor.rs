@@ -939,9 +939,7 @@ impl GpuLinearChainExecutor {
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(
-                    crate::graph::GraphError::UnknownNode(id),
-                ),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(id)),
             ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
