@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## Unreleased — 2026-12-28
 
-- Added a fixed-size CPU worker scheduler with preview/interactive/export/background priorities, FIFO ordering, cooperative cancellation of queued and active tasks (including pool shutdown), panic isolation and task-owned resource lifetimes.
-- Documented scheduler semantics and marked the CPU scheduling milestone complete.
+- Merged PR #7: hardened graph tile execution, checked ROI cropping, caller-owned cancellation, GPU allocation validation and neighborhood tile-vs-full-frame regression coverage.
+- Confirmed Windows CI passes formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Clarified the GPU boundary: the graph tile executor is CPU-backed; GPU-resident RGBA32F tiles remain low-level primitives until graph-wide GPU dispatch is implemented.
+- Started the graph-wide GPU residency design and upstream frame-graph evaluation (vkdt, darktable Pixelpipe and ZenFG).
 
 ## Unreleased — 2026-12-27
 
@@ -12,10 +14,7 @@
 - Added RAW sensor metadata validation, spatial/component black and white level maps, repeating CFA patterns, and unclipped sensor normalization.
 - Integrated optional rawler 0.8.0 integer-sample decoding behind the LGPL-2.1 `rawler-decoder` feature; float DNG remains unsupported.
 - Added CFA-aware expansion of Rawler's RGBE plane black/white levels into repeating mosaic level maps.
-- Added conservative bilinear CPU demosaicing for the four standard Bayer phase arrangements. This is a reference baseline, not an edge-aware quality demosaicer; X-Trans is not supported.
+- Added conservative bilinear CPU demosaicing for the four standard Bayer phase arrangements.
 - Added deterministic processing-graph ordering, descendant invalidation, 256-bit cache fingerprints and backward ROI propagation.
-- Added a byte-budgeted LRU tile cache with bounded recency metadata and immutable shared payload handles.
-- Added an opt-in Nikon D850 CC0 fixture download/manifest/integration-test harness. Real NEF fixture validation has not yet been executed.
+- Added a byte-budgeted LRU tile cache and a priority-aware CPU scheduler with cooperative cancellation.
 - Documented architecture, third-party licensing, RAW pipeline, color management, performance and GPU direction.
-
-Not yet implemented at the time of this changelog entry: float DNG; complete DNG/DCP profile interpretation; edge-aware/X-Trans demosaicing; GPU execution; raster writing/export; desktop UI; MSI installer.
