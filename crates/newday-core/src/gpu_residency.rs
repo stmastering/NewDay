@@ -511,19 +511,17 @@ impl RetirementOwner {
             .eq(&AllocationLifecycle::ReleaseFailed)
         {
             return Err(GpuError::Backend(
-                "GPU allocation native release previously failed and will not be retried"
-                    .into(),
+                "GPU allocation native release previously failed and will not be retried".into(),
             ));
         }
         self.inner.synchronize_pending()?;
-        self.finish()
-            .map_err(|error| match error {
-                ReleaseAttemptError::BeforeRelease(error) => error,
-                ReleaseAttemptError::Terminal(failure) => GpuError::Backend(format!(
-                    "GPU allocation reached terminal retirement state: {}",
-                    failure.message()
-                )),
-            })
+        self.finish().map_err(|error| match error {
+            ReleaseAttemptError::BeforeRelease(error) => error,
+            ReleaseAttemptError::Terminal(failure) => GpuError::Backend(format!(
+                "GPU allocation reached terminal retirement state: {}",
+                failure.message()
+            )),
+        })
     }
 }
 
