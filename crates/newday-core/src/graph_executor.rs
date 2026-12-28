@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
-    gpu::{GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
+    gpu::{GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_residency::GpuResidentAllocation,
     gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
@@ -1051,7 +1051,7 @@ mod gpu_resident_tests {
         dispatches: AtomicUsize,
     }
 
-    pub(super) fn test_device(backend: &Arc<MockGpu>) -> GpuDeviceOwner {
+    fn test_device(backend: &Arc<MockGpu>) -> GpuDeviceOwner {
         let backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(backend)
     }
