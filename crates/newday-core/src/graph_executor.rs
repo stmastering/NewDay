@@ -651,7 +651,9 @@ impl GpuResidentTile {
     ) -> Result<Self, TileExecutionError> {
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
-        backend.capabilities().validate_storage_bytes(layout.byte_len()?)?;
+        backend
+            .capabilities()
+            .validate_storage_bytes(layout.byte_len()?)?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
         if descriptor.layout != layout
             || descriptor.adapter != backend.adapter_id()
@@ -695,7 +697,9 @@ impl GpuResidentTile {
         let kernel_parameters = registry
             .parameters_for(node, parameters)
             .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
+        let submission = self
+            .backend
+            .dispatch(self.descriptor.id, kernel_parameters)?;
         self.last_submission = Some(submission);
         Ok(())
     }
@@ -934,26 +938,20 @@ impl GpuLinearChainExecutor {
         // Snapshot each operation's parameters before any GPU activity.
         let mut operations = Vec::new();
         for id in order {
-            let node = graph
-                .node(id)
-                .ok_or(GpuLinearChainError::Preflight(
-                    crate::gpu_graph::GpuPreflightError::Graph(
-                        crate::graph::GraphError::UnknownNode(id),
-                    ),
-                ))?;
+            let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
+                crate::gpu_graph::GpuPreflightError::Graph(
+                    crate::graph::GraphError::UnknownNode(id),
+                ),
+            ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
             }
-            let kernel_parameters = registry
-                .parameters_for(node, parameters)
-                .map_err(|error| {
-                    GpuLinearChainError::Preflight(
-                        crate::gpu_graph::GpuPreflightError::Registry {
-                            node: id,
-                            error,
-                        },
-                    )
-                })?;
+            let kernel_parameters = registry.parameters_for(node, parameters).map_err(|error| {
+                GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry {
+                    node: id,
+                    error,
+                })
+            })?;
             operations.push((id, kernel_parameters));
         }
 
@@ -967,28 +965,22 @@ impl GpuLinearChainExecutor {
         );
 
         for (node_id, expected_parameters) in operations {
-            let node = graph
-                .node(node_id)
-                .ok_or(GpuLinearChainError::Preflight(
-                    crate::gpu_graph::GpuPreflightError::Graph(
-                        crate::graph::GraphError::UnknownNode(node_id),
-                    ),
-                ))?;
+            let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    node_id,
+                )),
+            ))?;
             let mut next = resident
                 .allocate_output()
                 .map_err(GpuLinearChainError::Execution)?;
             // Revalidate against the preflight snapshot to detect accidental changes
             // in the supplied parameter map between planning and execution.
-            let actual = registry
-                .parameters_for(node, parameters)
-                .map_err(|error| {
-                    GpuLinearChainError::Preflight(
-                        crate::gpu_graph::GpuPreflightError::Registry {
-                            node: node_id,
-                            error,
-                        },
-                    )
-                })?;
+            let actual = registry.parameters_for(node, parameters).map_err(|error| {
+                GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry {
+                    node: node_id,
+                    error,
+                })
+            })?;
             if actual != expected_parameters {
                 return Err(GpuLinearChainError::Execution(
                     "GPU parameters changed after preflight".into(),
@@ -1481,24 +1473,28 @@ mod gpu_resident_tests {
     fn rejected_graph_does_not_touch_gpu_backend() {
         let backend = MockGpu::new();
         let mut graph = ProcessingGraph::default();
-        graph.insert(Node {
-            id: NodeId(1),
-            inputs: vec![],
-            operation: "source".into(),
-            parameter_fingerprint: [1; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: crate::graph::RoiHalo::default(),
-        }).unwrap();
-        graph.insert(Node {
-            id: NodeId(2),
-            inputs: vec![NodeId(1)],
-            operation: "unsupported".into(),
-            parameter_fingerprint: [2; 32],
-            algorithm_version: 1,
-            enabled: true,
-            input_halo: crate::graph::RoiHalo::default(),
-        }).unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(1),
+                inputs: vec![],
+                operation: "source".into(),
+                parameter_fingerprint: [1; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: crate::graph::RoiHalo::default(),
+            })
+            .unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(2),
+                inputs: vec![NodeId(1)],
+                operation: "unsupported".into(),
+                parameter_fingerprint: [2; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: crate::graph::RoiHalo::default(),
+            })
+            .unwrap();
 
         let source = TileRgba32f::new(roi(), vec![[0.2, 0.3, 0.4, 1.0]; 2]).unwrap();
         let mut registry = GpuOperationRegistry::new();

@@ -148,9 +148,9 @@ impl GpuOperationRegistry {
         // Enforce a single consumer for each live physical resource.
         let mut consumer_counts = BTreeMap::<NodeId, usize>::new();
         for consumer_id in &ordered {
-            let consumer = graph
-                .node(*consumer_id)
-                .ok_or(GpuPreflightError::Graph(GraphError::UnknownNode(*consumer_id)))?;
+            let consumer = graph.node(*consumer_id).ok_or(GpuPreflightError::Graph(
+                GraphError::UnknownNode(*consumer_id),
+            ))?;
             if !consumer.enabled {
                 continue;
             }
