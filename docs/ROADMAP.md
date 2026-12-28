@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-29. PR #22 is merged at `bb2592371275313ee8f99d57646534f0e7eeaf7d`.
+Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798d`.
 
 ## Core foundation
 
@@ -39,7 +39,8 @@ Updated 2026-12-29. PR #22 is merged at `bb2592371275313ee8f99d57646534f0e7eeaf7
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
 - [x] Add process-unique GPU device-owner generation identity and reject cross-generation retirement/dispatch (PR #16; Windows CI #858 passed on exact head `a6db7b100c45e343c7f71174afc8d7d37a7563ea`). This is not complete stale-handle invalidation or device-loss recovery; those remain follow-on work.
 - [x] Add cooperative cancellation to the strict GPU linear-chain executor (PR #22; cancellation does not interrupt already-submitted native commands).
-- [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
+- [x] Verify cancellation after an accepted dispatch synchronizes both input/output allocations and skips readback (PR #24).
+- [ ] Add runtime alias/output-retention tests and multi-branch parity before fan-out.
 
 ## Image quality and application
 
@@ -87,3 +88,17 @@ Updated 2026-12-29. PR #22 is merged at `bb2592371275313ee8f99d57646534f0e7eeaf7
 - Final head `ab450596dcee8d896670c874ce7a00ad0ae355a0` passed Windows CI #924 and #925: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - `GpuLinearChainExecutor::execute_cancellable` uses the existing scheduler token; `execute` remains a compatibility wrapper. Cancellation is cooperative and does not interrupt native work already submitted.
 - GPU fan-out remains disabled. Multi-branch CPU/GPU parity, cache pins, VRAM budget/eviction and device-loss recovery remain outstanding.
+
+
+## PR #23 — GPU status documentation (merged 2026-12-29)
+
+- Merge: `9ee73c6884d84a1a82f82774ff969b3f3a75e906`.
+- Updated `GPU_ENGINE.md`, `ROADMAP.md` and `SESSION_HANDOFF.md` to record PR #22 and clarify the cooperative-only cancellation boundary.
+- Windows CI #927 passed on PR head `c163808d4170191c7530c31c4fee3b51a04590d3`.
+
+## PR #24 — post-dispatch cancellation regression (merged 2026-12-29)
+
+- Merge: `33849688c57262b8e9f87d58a6c34c72fe82798d`.
+- Adds a deterministic test that cancels immediately after a mock GPU dispatch is accepted; confirms both referenced allocations are synchronized, no readback occurs and both buffers are released.
+- Windows CI #931/#932 passed on exact PR head `c73b01b48cbe329af84bb696540c1b0edbce21c8`.
+- Post-merge Windows CI #934 validates current `main`.
