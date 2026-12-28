@@ -537,67 +537,6 @@ mod tests {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct GpuNodeParameters {
-    pub parameter_fingerprint: [u8; 32],
-    pub parameters: GpuKernelParameters,
-}
-
-impl GpuNodeParameters {
-    pub fn new(
-        parameter_fingerprint: [u8; 32],
-        parameters: GpuKernelParameters,
-    ) -> Result<Self, GpuRegistryError> {
-        parameters
-            .validate()
-            .map_err(GpuRegistryError::InvalidParameters)?;
-        Ok(Self {
-            parameter_fingerprint,
-            parameters,
-        })
-    }
-
-    pub fn validate_for(&self, node: &Node) -> Result<(), GpuRegistryError> {
-        if self.parameter_fingerprint != node.parameter_fingerprint {
-            return Err(GpuRegistryError::ParameterFingerprintMismatch { node: node.id });
-        }
-        self.parameters
-            .validate()
-            .map_err(GpuRegistryError::InvalidParameters)
-    }
-}
-
-/// Per-node GPU parameter snapshot. Values are supplied by the graph/document
-/// parameter owner; the registry only validates their operation-specific encoding.
-#[derive(Debug, Default, Clone)]
-pub struct GpuGraphParameters {
-    nodes: BTreeMap<NodeId, GpuNodeParameters>,
-}
-
-impl GpuGraphParameters {
-    pub fn insert(
-        &mut self,
-        node: NodeId,
-        parameters: GpuNodeParameters,
-    ) -> Result<(), GpuRegistryError> {
-        if self.nodes.insert(node, parameters).is_some() {
-            return Err(GpuRegistryError::DuplicateNodeParameters(node));
-        }
-        Ok(())
-    }
-
-    pub fn get(&self, node: NodeId) -> Option<&GpuNodeParameters> {
-        self.nodes.get(&node)
-    }
-
-    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
-        let parameters = self
-            .get(node.id)
-            .ok_or(GpuRegistryError::MissingNodeParameters(node.id))?;
-        parameters.validate_for(node)?;
-        Ok(parameters.parameters)
-    }
-}
 
 #[cfg(test)]
 mod registry_tests {
