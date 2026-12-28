@@ -1,6 +1,6 @@
 # GPU resident resource ownership — implementation contract
 
-Status: implementation checkpoint for `work/gpu-resource-lifetimes-v1`
+Status: shared-allocation ownership increment; fan-out remains disabled
 Base: `cf273b8da2890b660354d8480564ee90b9bd9f77`
 
 ## Current boundary
@@ -13,10 +13,10 @@ That ownership model must not be extended to fan-out by merely removing the pref
 
 Separate logical graph values from physical backend allocations.
 
-- A physical allocation is owned by one shared `GpuResidentAllocation` handle; cloned handles and leases share one retirement state.
+- A physical allocation is owned by one shared `GpuResidentAllocation` handle; cloned handles and leases share one retirement state. The handle is tied to the backend adapter identity and opaque buffer descriptor.
 - Each consumer receives a read lease. Submitted GPU uses are recorded separately by submission sequence and may be completed out of order.
 - A cache pin is an independent lease class. Cache eviction may release its pin only after the entry is no longer externally visible.
-- Retirement first seals the allocation against new consumers, then synchronizes every outstanding submission, and releases native memory only after all graph leases and cache pins are gone.
+- Explicit retirement first seals the allocation against new consumers, then synchronizes every outstanding submission, and releases native memory only after all graph leases and cache pins are gone. The current final-owner `Drop` path remains synchronous best-effort cleanup, not an asynchronous retirement queue.
 - Resource retirement is completion-driven. Do not equate command submission with command completion.
 - Backend/device generation is part of the allocation identity. A lost device invalidates all allocations from that generation.
 - Never recycle a resource while a command buffer, readback or cache pin can still access it.
@@ -62,9 +62,10 @@ Real adapter:
 
 1. Implemented thread-safe residency state with scoped read leases, cache pins and counted submission uses.
 2. Integrated physical allocation ownership into `GpuResidentTile` / `GpuResidentOutput`; dispatch records submissions for both input and output resources.
-3. Readback seals the allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases the native ID once. Tests cover sync retry, ambiguous release failure, shared handles and lease/pin retention.
-4. Still required before fan-out: an asynchronous device-owned retirement queue, per-device generation identity, cancellation/alias/output-retention tests, and multi-branch CPU/GPU parity.
-5. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
+3. Readback seals the allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases the native ID at most once. Tests cover sync retry, ambiguous release failure, shared handles and lease/pin retention.
+4. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
+5. Still required before fan-out: a device-owned retirement queue, a real backend/device-generation token (not just adapter identity), cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, and explicit error-path accounting for any submission-registration failure.
+6. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
 
 ## Non-goals of this increment
 
