@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+Updated 2026-12-29. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
 
 ## Core foundation
 
@@ -37,7 +37,7 @@ Updated 2026-12-28. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e3199577
 - [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
-- [ ] Merge and verify PR #16's real device-generation token and complete stale-handle/device-loss invalidation; the PR is still open and its CI is not yet complete.
+- [x] Add process-unique GPU device-owner generation identity and reject cross-generation retirement/dispatch (PR #16; Windows CI #858 passed on exact head `a6db7b100c45e343c7f71174afc8d7d37a7563ea`). This is not complete stale-handle invalidation or device-loss recovery; those remain follow-on work.
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
 ## Image quality and application
@@ -58,12 +58,11 @@ Updated 2026-12-28. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e3199577
 - Adds explicit sRGB transfer helpers and a thin Little CMS RGB-float transform adapter behind `icc-lcms2`.
 - This is not DCP interpretation, camera characterization, dual-illuminant interpolation or complete RAW output color management.
 
-## Current continuation — PR #16
+## Current continuation — PR #16 (verified CI; synchronization pending)
 
 - PR #16: https://github.com/stmastering/NewDay/pull/16
 - Branch: `work/gpu-device-generation-v1`.
-- Current observed head: `8c36d8d6ccf97f6d64f8177e302bd7601a03704c`.
-- A test helper visibility/scope issue was corrected in this head.
-- Latest observed Windows CI run #52382342927 had formatting passed and workspace tests in progress; Clippy and GPU feature gates had not yet run.
-- Do not merge until the complete applicable CI passes on this exact final head and the PR is synchronized/audited against current `main`.
+- Current observed head: `a6db7b100c45e343c7f71174afc8d7d37a7563ea`.
+- Windows CI run #858 (`52385988405`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on this exact head.
+- PR #16 is still two commits behind current `main`; the four-file code diff must be synchronized and revalidated before merge.
 - Device-generation ownership is not equivalent to full device-loss recovery. GPU fan-out remains disabled.
