@@ -198,6 +198,17 @@ pub struct GpuResidentAllocation {
     inner: Arc<ResidentAllocationInner>,
 }
 
+impl std::fmt::Debug for GpuResidentAllocation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("GpuResidentAllocation")
+            .field("buffer_id", &self.inner.descriptor.id)
+            .field("adapter_id", &self.inner.descriptor.adapter)
+            .field("layout", &self.inner.descriptor.layout)
+            .finish()
+    }
+}
+
 impl GpuResidentAllocation {
     pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
         let id = loop {
