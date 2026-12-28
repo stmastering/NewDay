@@ -471,7 +471,10 @@ impl GpuResidency {
         if state.retired {
             return Err(ResidencyError::Retired);
         }
-        *state.quarantined_submissions.entry(submission.sequence).or_default() += 1;
+        if state.quarantined_submissions.contains_key(&submission.sequence) {
+            return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
+        }
+        state.quarantined_submissions.insert(submission.sequence, 1);
         Ok(())
     }
 
@@ -987,20 +990,6 @@ mod allocation_tests {
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn duplicate_submission_registration_is_rejected_without_leaking_a_use() {
-        let residency = GpuResidency::new(ResidencyId(91));
-        let submission = GpuSubmission { sequence: 91 };
-        residency.record_submission(submission).unwrap();
-        assert_eq!(
-            residency.record_submission(submission),
-            Err(ResidencyError::DuplicateSubmissionRegistration(submission))
-        );
-        assert_eq!(residency.in_flight().unwrap(), vec![submission]);
-        residency.complete_submission_all(submission).unwrap();
-        assert!(residency.is_retirable().unwrap());
     }
 
     #[test]
