@@ -1630,31 +1630,3 @@ mod wgpu_residency_tests {
     }
 }
 
-    use super::*;
-    use crate::gpu_wgpu::WgpuBackend;
-
-    #[test]
-    fn repeated_gpu_dispatches_keep_intermediate_tile_resident_until_readback() {
-        let backend = match WgpuBackend::request(true) {
-            Ok(backend) => backend,
-            Err(GpuError::AdapterUnavailable) => return,
-            Err(error) => panic!("GPU initialization failed: {error}"),
-        };
-        let source = TileRgba32f::new(
-            Roi {
-                x: 0,
-                y: 0,
-                width: 2,
-                height: 2,
-                scale_milli: 1000,
-            },
-            vec![[0.1, 0.2, 2.0, 0.25]; 4],
-        )
-        .unwrap();
-        let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
-        resident.dispatch_exposure(1.0).unwrap();
-        resident.dispatch_exposure(1.0).unwrap();
-        let output = resident.readback().unwrap();
-        assert_eq!(output.pixels(), &[[0.4, 0.8, 8.0, 0.25]; 4]);
-    }
-}
