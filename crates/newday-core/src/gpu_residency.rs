@@ -89,17 +89,17 @@ pub(crate) enum ReleaseAttemptError {
 
 #[derive(Debug)]
 pub(crate) enum ReleaseFailure {
-    NativeRelease(GpuError),
-    LifecycleAfterRelease(GpuError),
-    ResidencyAfterRelease(GpuError),
+    Native(GpuError),
+    Lifecycle(GpuError),
+    Residency(GpuError),
 }
 
 impl ReleaseFailure {
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::NativeRelease(error)
-            | Self::LifecycleAfterRelease(error)
-            | Self::ResidencyAfterRelease(error) => error.to_string(),
+            Self::Native(error)
+            | Self::Lifecycle(error)
+            | Self::Residency(error) => error.to_string(),
         }
     }
 }
@@ -454,7 +454,7 @@ impl RetirementOwner {
             AllocationLifecycle::Released => return Ok(()),
             AllocationLifecycle::ReleaseFailed => {
                 return Err(ReleaseAttemptError::Terminal(
-                    ReleaseFailure::NativeRelease(GpuError::Backend(
+                    ReleaseFailure::Native(GpuError::Backend(
                         "GPU allocation native release previously failed and will not be retried"
                             .into(),
                     )),
@@ -472,7 +472,7 @@ impl RetirementOwner {
             let bookkeeping = self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed);
             let error = bookkeeping.err().unwrap_or(error);
             return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::NativeRelease(error),
+                ReleaseFailure::Native(error),
             ));
         }
 
@@ -480,12 +480,12 @@ impl RetirementOwner {
         // lock can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
             return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::LifecycleAfterRelease(error),
+                ReleaseFailure::Lifecycle(error),
             ));
         }
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::ResidencyAfterRelease(residency_error_to_gpu(error)),
+                ReleaseFailure::Residency(residency_error_to_gpu(error)),
             ));
         }
         Ok(())
