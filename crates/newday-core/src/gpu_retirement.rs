@@ -583,7 +583,7 @@ mod tests {
     fn completion_poll_error_preserves_ownership_for_retry() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let submission = GpuSubmission { sequence: 20 };
         allocation.record_submission(submission).unwrap();
 
