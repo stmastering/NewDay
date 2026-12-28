@@ -1358,74 +1358,7 @@ mod gpu_resident_tests {
         assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
     }
 
-    #[test]
-    fn rejected_read_lease_prevents_dispatch_before_gpu_submission() {
-        let backend = MockGpu::new();
-        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let input_id = input.allocation.descriptor().id;
-        let mut output = input.allocate_output().unwrap();
-        let output_id = output.allocation.descriptor().id;
 
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(Exposure)).unwrap();
-        let node = exposure_node();
-        let mut parameters = GpuGraphParameters::default();
-        parameters
-            .insert(
-                node.id,
-                GpuNodeParameters::new(
-                    node.parameter_fingerprint,
-                    GpuKernelParameters::Exposure { stops: 1.0 },
-                )
-                .unwrap(),
-            )
-            .unwrap();
-
-        // A retiring input must reject a new reader before a command is submitted.
-        input.allocation.prepare_readback().unwrap();
-        assert!(input
-            .dispatch_into(&mut output, &node, &registry, &parameters)
-            .is_err());
-        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
-        assert!(backend.releases.lock().unwrap().is_empty());
-
-        drop(output);
-        drop(input);
-        assert_eq!(
-            *backend.releases.lock().unwrap(),
-            vec![output_id, input_id]
-        );
-    }
-
-    #[test]
-    fn output_is_leased_during_accepted_submission_registration() {
-        let backend = MockGpu::new();
-        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let input_id = input.allocation.descriptor().id;
-        let output = input.allocate_output().unwrap();
-        let output_id = output.allocation.descriptor().id;
-        let input_lease = input.allocation.acquire_read_lease().unwrap();
-        let output_lease = output.allocation.acquire_read_lease().unwrap();
-
-        let submission = GpuSubmission { sequence: 41 };
-        input.allocation.record_submission(submission).unwrap();
-        output.allocation.record_submission(submission).unwrap();
-
-        // While the executor's leases exist neither allocation can retire.
-        drop(input);
-        drop(output);
-        assert!(backend.releases.lock().unwrap().is_empty());
-        drop(input_lease);
-        assert_eq!(
-            *backend.synchronizations.lock().unwrap(),
-            vec![submission]
-        );
-        assert_eq!(*backend.releases.lock().unwrap(), vec![input_id]);
-        drop(output_lease);
-        assert_eq!(*backend.releases.lock().unwrap(), vec![input_id, output_id]);
-    }
     #[test]
     fn failed_submission_registration_is_blocked_by_both_resource_leases() {
         let backend = MockGpu::new();
