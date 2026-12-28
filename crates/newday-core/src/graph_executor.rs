@@ -758,18 +758,6 @@ impl GpuResidentTile {
         }
     }
 
-    /// Transfer this unique intermediate into the owning device's retirement queue.
-    pub fn retire(
-        self,
-        device: &GpuDeviceOwner,
-    ) -> Result<RetirementTicket, (Self, RetirementQueueError)> {
-        let Self { allocation, roi } = self;
-        match device.retire(allocation) {
-            Ok(ticket) => Ok(ticket),
-            Err((allocation, error)) => Err((Self { allocation, roi }, error)),
-        }
-    }
-
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
         readback_resident(&self.allocation, self.roi)
     }
@@ -906,6 +894,18 @@ impl GpuResidentOutput {
             .parameters_for(node, parameters)
             .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
         dispatch_resident_kernel(&self.allocation, self.roi, output, node, kernel_parameters)
+    }
+
+    /// Transfer this unique intermediate into the owning device's retirement queue.
+    pub fn retire(
+        self,
+        device: &GpuDeviceOwner,
+    ) -> Result<RetirementTicket, (Self, RetirementQueueError)> {
+        let Self { allocation, roi } = self;
+        match device.retire(allocation) {
+            Ok(ticket) => Ok(ticket),
+            Err((allocation, error)) => Err((Self { allocation, roi }, error)),
+        }
     }
 
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
