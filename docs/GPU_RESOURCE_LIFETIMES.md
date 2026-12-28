@@ -7,6 +7,8 @@ Base: `cf273b8da2890b660354d8480564ee90b9bd9f77`
 
 `GpuLinearChainExecutor` safely executes a strict single-source unary zero-halo RGBA32F chain. `GpuResidentTile` and `GpuResidentOutput` now share a `GpuResidentAllocation` owner. The owner ties the opaque backend descriptor to a shared residency record; graph read leases and cache pins retain the physical allocation. Dispatch registers each submission use against its input and output allocations.
 
+Each accepted out-of-place dispatch acquires read leases for both input and output before it is submitted. The leases remain alive until the returned submission has been registered against both allocations; this prevents either allocation from entering retirement while registration is in progress. This closes the dispatch-to-accounting race for the supported executor contract. It does not provide a general submission receipt or persistent asynchronous retirement queue.
+
 That ownership model must not be extended to fan-out by merely removing the preflight single-consumer rejection. One resource can be read by several downstream submissions, and a single `last_submission` field is insufficient to express all outstanding uses or cache retention.
 
 ## Target ownership model
@@ -64,9 +66,10 @@ Real adapter:
 2. Integrated physical allocation ownership into `GpuResidentTile` / `GpuResidentOutput`; dispatch records submissions for both input and output resources.
 3. Readback seals the allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases the native ID at most once. Tests cover sync retry, ambiguous release failure, shared handles and lease/pin retention.
 4. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
-5. Still required before fan-out: a device-owned retirement queue, a real backend/device-generation token (not just adapter identity), cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, and explicit error-path accounting for any submission-registration failure.
+5. Still required before fan-out: a device-owned retirement queue, a real backend/device-generation token (not just adapter identity), cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, and a durable recovery path for an accepted submission if registration itself fails despite its input/output leases.
 6. Serialize handle duplication with retirement so the final-owner check cannot race a concurrent clone; keep ordinary handles non-Clone and use the fallible lifecycle gate.
-7. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
+7. Acquire leases on both input and output before `dispatch_into`, and keep them until both submission records are installed. Add mock tests for a retiring input and for output lifetime while the submission is tracked.
+8. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
 
 ## Non-goals of this increment
 
