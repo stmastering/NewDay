@@ -24,6 +24,22 @@ pub enum ResidencyError {
     LockPoisoned,
 }
 
+impl std::fmt::Display for ResidencyError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Retired => formatter.write_str("GPU residency is retiring or retired"),
+            Self::InUse => formatter.write_str("GPU residency still has active readers or cache pins"),
+            Self::PendingSubmissions => formatter.write_str("GPU residency still has pending submissions"),
+            Self::UnknownSubmission(submission) => {
+                write!(formatter, "unknown GPU submission {}", submission.sequence)
+            }
+            Self::LockPoisoned => formatter.write_str("GPU residency state lock is poisoned"),
+        }
+    }
+}
+
+impl std::error::Error for ResidencyError {}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ResidencyState {
     read_leases: usize,
@@ -138,12 +154,13 @@ pub struct GpuResidentAllocation {
 
 impl GpuResidentAllocation {
     pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
-        let id = NEXT_RESIDENCY_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
-            .map(ResidencyId)
-            .expect("GPU residency ID space exhausted");
+        let id = ResidencyId(
+            NEXT_RESIDENCY_ID
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    current.checked_add(1)
+                })
+                .expect("GPU residency ID space exhausted"),
+        );
         Self {
             inner: Arc::new(ResidentAllocationInner {
                 backend,
