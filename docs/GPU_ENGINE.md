@@ -70,9 +70,14 @@ The backend dispatch API should accept a list of input handles, one or more outp
 
 ## PR #10 — shared physical allocation ownership
 
-The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue, device-generation token, alias-aware fan-out lifetime planning, VRAM budget/eviction and device-loss recovery remain follow-on work.
+The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue and owner-generation identity are implemented. Alias-aware fan-out lifetime planning, VRAM budget/eviction and active device-loss recovery remain follow-on work.
 
 
 ## PR #11 — serialize handle duplication with retirement
 
 `GpuResidentAllocation` no longer implements infallible `Clone`. New internal owners are created through a fallible path guarded by the same lifecycle mutex as explicit retirement. Retirement checks the shared-owner count and sets the state to `Releasing` while holding that gate; a concurrent handle cannot appear between the ownership check and the retirement transition. A threaded regression test covers both legal race orderings. This hardens the allocation primitive but does not enable fan-out.
+
+
+## PR #16 — device owner-generation identity (verified 2026-12-29)
+
+A process-unique `GpuDeviceGeneration` now identifies each `GpuDeviceOwner` lifetime. Resident allocations carry that generation, and retirement/dispatch reject cross-generation use even when the same backend `Arc` is reused. Windows CI #858 passed on the exact PR head `a6db7b100c45e343c7f71174af8c7d37a7563ea`. This is not full stale-handle invalidation or active device-loss recovery; GPU fan-out remains disabled. PR #16 still requires synchronization with current `main` and a fresh full CI run on the resulting head.
