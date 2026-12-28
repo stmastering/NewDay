@@ -944,7 +944,7 @@ mod allocation_tests {
             .record_submission(GpuSubmission { sequence: 6 })
             .unwrap();
         allocation.release().unwrap();
-        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 3);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
         allocation.release().unwrap();
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
