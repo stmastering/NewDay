@@ -622,20 +622,12 @@ impl ResidentResource {
         parameters: crate::gpu::GpuKernelParameters,
     ) -> Result<(), TileExecutionError> {
         match self {
-            Self::Source(input) => dispatch_resident_kernel(
-                &input.allocation,
-                input.roi,
-                output,
-                node,
-                parameters,
-            ),
-            Self::Output(input) => dispatch_resident_kernel(
-                &input.allocation,
-                input.roi,
-                output,
-                node,
-                parameters,
-            ),
+            Self::Source(input) => {
+                dispatch_resident_kernel(&input.allocation, input.roi, output, node, parameters)
+            }
+            Self::Output(input) => {
+                dispatch_resident_kernel(&input.allocation, input.roi, output, node, parameters)
+            }
         }
     }
 
