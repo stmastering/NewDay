@@ -1149,6 +1149,20 @@ mod allocation_tests {
     }
 
     #[test]
+    fn explicit_retirement_finish_is_idempotent_after_native_release_succeeds() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let owner = allocation.enqueue_retirement().unwrap();
+
+        owner.finish().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+        owner.finish().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn release_synchronizes_every_distinct_pending_submission_before_release() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
