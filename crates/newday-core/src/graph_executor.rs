@@ -1013,19 +1013,19 @@ impl GpuLinearChainExecutor {
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(
-                    crate::graph::GraphError::UnknownNode(id),
-                ),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    id,
+                )),
             ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
             }
-            let kernel_parameters =
-                registry.parameters_for(node, parameters).map_err(|error| {
-                    GpuLinearChainError::Preflight(
-                        crate::gpu_graph::GpuPreflightError::Registry { node: id, error },
-                    )
-                })?;
+            let kernel_parameters = registry.parameters_for(node, parameters).map_err(|error| {
+                GpuLinearChainError::Preflight(crate::gpu_graph::GpuPreflightError::Registry {
+                    node: id,
+                    error,
+                })
+            })?;
             operations.push((id, kernel_parameters));
         }
         if cancellation.is_cancelled() {
@@ -1047,9 +1047,9 @@ impl GpuLinearChainExecutor {
                 ));
             }
             let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(
-                    crate::graph::GraphError::UnknownNode(node_id),
-                ),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    node_id,
+                )),
             ))?;
             let mut next = resident
                 .allocate_output()
