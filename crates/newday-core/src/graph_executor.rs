@@ -908,16 +908,13 @@ impl GpuResidentOutput {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
-        dispatch_resident_into(
-            &self.backend,
-            self.descriptor,
-            self.roi,
-            &mut self.last_submission,
-            output,
-            node,
-            registry,
-            parameters,
-        )
+        ResidentDispatchContext {
+            backend: &self.backend,
+            input: self.descriptor,
+            roi: self.roi,
+            last_submission: &mut self.last_submission,
+        }
+        .dispatch_registered(output, node, registry, parameters)
     }
 
     pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
