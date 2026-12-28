@@ -7,7 +7,9 @@
 
 use crate::{
     gpu::{GpuBackend, GpuError},
-    gpu_residency::{GpuResidentAllocation, ResidencyError, RetirementOwner},
+    gpu_residency::{
+        GpuResidentAllocation, ReleaseAttemptError, ReleaseFailure, ResidencyError, RetirementOwner,
+    },
 };
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -201,9 +203,20 @@ impl GpuRetirementQueue {
                     state.completed.insert(pending.ticket.sequence(), ());
                     result.completed_allocations += 1;
                 }
-                Err(error) => {
-                    // A native release failure is ambiguous and must never be
-                    // retried. Keep the owner alive and expose a terminal status.
+                Err(ReleaseAttemptError::BeforeRelease(error)) => {
+                    // The native release was not attempted; preserve ownership
+                    // in the queue and allow the device owner to retry.
+                    state.pending.push_front(pending);
+                    return Err(RetirementQueueError::Allocation(error));
+                }
+                Err(ReleaseAttemptError::Terminal(failure)) => {
+                    // The native release may have failed ambiguously, or may
+                    // have succeeded before final bookkeeping failed. Never
+                    // issue a second release for this allocation ID.
+                    let error = GpuError::Backend(format!(
+                        "GPU allocation reached terminal retirement state: {}",
+                        failure.message()
+                    ));
                     pending.release_failure = Some(error.clone());
                     state.failed.insert(pending.ticket.sequence(), error);
                     result.failed_allocations += 1;
