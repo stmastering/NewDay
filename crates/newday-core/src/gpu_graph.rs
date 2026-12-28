@@ -599,8 +599,6 @@ impl GpuGraphParameters {
     }
 }
 
-
-
 #[cfg(test)]
 mod registry_tests {
     use super::*;
