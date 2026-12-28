@@ -362,9 +362,7 @@ impl GpuDeviceOwner {
         &self,
         allocation: GpuResidentAllocation,
     ) -> Result<RetirementTicket, (GpuResidentAllocation, RetirementQueueError)> {
-        if !allocation.is_managed_by(&self.backend)
-            || allocation.device_generation() != self.generation
-        {
+        if !allocation.is_managed_by(&self.backend) || allocation.device_generation() != self.generation {
             return Err((allocation, RetirementQueueError::DeviceMismatch));
         }
         self.retirement_queue.enqueue(allocation)
