@@ -7,9 +7,7 @@
 
 use crate::{
     gpu::{GpuBackend, GpuError},
-    gpu_residency::{
-        GpuResidentAllocation, ReleaseAttemptError, ResidencyError, RetirementOwner,
-    },
+    gpu_residency::{GpuResidentAllocation, ReleaseAttemptError, ResidencyError, RetirementOwner},
 };
 use std::{
     collections::{BTreeMap, VecDeque},
