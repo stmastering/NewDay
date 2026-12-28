@@ -1662,6 +1662,31 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn pre_cancelled_linear_chain_does_not_touch_gpu_backend() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let executor = GpuLinearChainExecutor::new(device);
+        let cancellation = crate::scheduler::CancellationToken::default();
+        assert!(cancellation.cancel());
+
+        assert_eq!(
+            executor.execute_cancellable(
+                &graph, NodeId(3), roi(), &source, &registry, &parameters, cancellation,
+            ),
+            Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled))
+        );
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
     fn rejected_graph_does_not_touch_gpu_backend() {
         let backend = MockGpu::new();
         let device = test_device(&backend);
