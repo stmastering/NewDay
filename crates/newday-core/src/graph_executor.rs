@@ -646,10 +646,9 @@ pub struct GpuResidentTile {
 
 impl GpuResidentTile {
     pub fn upload(
-        device: &GpuDeviceOwner,
+        backend: Arc<dyn GpuBackend>,
         tile: &TileRgba32f,
     ) -> Result<Self, TileExecutionError> {
-        let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
         backend
@@ -664,7 +663,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: device.create_allocation(descriptor),
+            allocation: GpuResidentAllocation::new(backend, descriptor),
             roi: tile.roi,
         })
     }
@@ -1032,7 +1031,6 @@ mod gpu_resident_tests {
         let backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(backend)
     }
-
 
     struct MockGpu {
         buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
@@ -2131,17 +2129,18 @@ mod tests {
 }
 
 #[cfg(all(test, feature = "gpu-wgpu"))]
-mod wgpu_residency_tests 
-    fn test_device(backend: &Arc<WgpuBackend>) -> GpuDeviceOwner {
-        let backend: Arc<dyn crate::gpu::GpuBackend> = backend.clone();
-        GpuDeviceOwner::new(backend)
-    }
-
-{
+mod wgpu_residency_tests {
     use super::*;
     use crate::gpu::{GpuGraphOperation, GpuKernel, GpuKernelParameters};
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_wgpu::WgpuBackend;
+
+    use crate::gpu_retirement::GpuDeviceOwner;
+
+    fn test_device(backend: &Arc<WgpuBackend>) -> GpuDeviceOwner {
+        let backend: Arc<dyn crate::gpu::GpuBackend> = backend.clone();
+        GpuDeviceOwner::new(backend)
+    }
 
     struct ExposureGpu;
 
@@ -2190,8 +2189,9 @@ mod wgpu_residency_tests
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
-        let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &source).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         let output = resident.readback().unwrap();
@@ -2203,6 +2203,7 @@ mod wgpu_residency_tests
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
         let first = gpu_node(2, 1, [2; 32]);
         let second = gpu_node(3, 2, [3; 32]);
@@ -2245,7 +2246,7 @@ mod wgpu_residency_tests
             )
             .unwrap();
 
-        let executor = GpuLinearChainExecutor::new(backend);
+        let executor = GpuLinearChainExecutor::new(device);
         let result = executor
             .execute(
                 &graph,
@@ -2272,8 +2273,9 @@ mod wgpu_residency_tests
         let Some(backend) = request_backend() else {
             return;
         };
+        let device = test_device(&backend);
         let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
-        let mut first_input = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut first_input = GpuResidentTile::upload(&device, &source).unwrap();
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(ExposureGpu)).unwrap();
 
