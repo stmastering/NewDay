@@ -3,7 +3,7 @@
 Updated: 2026-12-28
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `b07956ea723663e3a81333d9899f27408344c908` (PR #10).
+Latest merge: `8cd1f6cf64bf891e7b3e849232b25d18b467b055` (PR #11).
 
 ## Product direction
 
@@ -81,6 +81,16 @@ The general `GraphTileExecutor` remains CPU-backed. `GpuGraphPlan` is a CPU-side
 - Explicit release rejects shared ownership; retryable synchronization errors retain the native buffer; ambiguous native release failures are never retried.
 - Windows PR run #653 (ID `52331380781`) and push run #652 (ID `52331371627`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the final head.
 - Scope remains deliberately narrow: fan-out/multi-branch execution is not enabled. There is no device-owned asynchronous retirement queue, actual device-generation token, global VRAM budget/eviction or device-loss recovery yet.
+
+## PR #11 — merged
+
+- https://github.com/stmastering/NewDay/pull/11
+- Final head: `5060f19e0730fe032369a895575d1a39836c8c64`.
+- Merge commit: `8cd1f6cf64bf891e7b3e849232b25d18b467b055`.
+- Removed infallible `Clone` from `GpuResidentAllocation`; internal handle duplication is now a fallible lifecycle-gated operation.
+- Explicit release takes the same lifecycle lock as handle duplication, checks shared-owner count and transitions to `Releasing` before dropping the lock, preventing a concurrent handle from appearing after the final-owner check.
+- Added a concurrent clone-vs-release regression test. Windows PR run #668 (ID `52333894041`) and push run #667 (ID `52333884118`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Scope remains unchanged: strict linear-chain execution only; no GPU fan-out.
 
 ## Next engineering increment
 
