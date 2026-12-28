@@ -812,6 +812,228 @@ impl Drop for GpuResidentTile {
     }
 }
 
+
+#[cfg(test)]
+mod gpu_resident_tests {
+    use super::*;
+    use crate::gpu::{
+        AdapterId, GpuBufferId, GpuCapabilities, GpuReadback, GpuKernel, GpuKernelParameters,
+    };
+    use crate::gpu_graph::{GpuNodeParameters, GpuOperationRegistry, GpuGraphParameters};
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    struct MockGpu {
+        buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
+        next: Mutex<u64>,
+        releases: Mutex<Vec<GpuBufferId>>,
+        synchronizations: Mutex<Vec<GpuSubmission>>,
+    }
+
+    impl MockGpu {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                buffers: Mutex::new(BTreeMap::new()),
+                next: Mutex::new(1),
+                releases: Mutex::new(Vec::new()),
+                synchronizations: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn buffer(&self, id: GpuBufferId) -> Vec<u8> {
+            self.buffers.lock().unwrap().get(&id).unwrap().1.clone()
+        }
+
+        fn create_buffer(&self, layout: GpuBufferLayout, bytes: Vec<u8>) -> crate::gpu::GpuBufferDescriptor {
+            let mut next = self.next.lock().unwrap();
+            let id = GpuBufferId(*next);
+            *next += 1;
+            self.buffers.lock().unwrap().insert(id, (layout, bytes.clone()));
+            crate::gpu::GpuBufferDescriptor {
+                id,
+                adapter: AdapterId(1),
+                layout,
+                allocation_bytes: layout.byte_len().unwrap(),
+            }
+        }
+    }
+
+    impl GpuBackend for MockGpu {
+        fn adapter_id(&self) -> AdapterId {
+            AdapterId(1)
+        }
+
+        fn capabilities(&self) -> GpuCapabilities {
+            GpuCapabilities {
+                max_buffer_size: 1 << 20,
+                max_storage_buffer_binding_size: 1 << 20,
+                max_workgroups_per_dimension: 65_535,
+                supports_f32_storage: true,
+            }
+        }
+
+        fn allocate(&self, layout: GpuBufferLayout) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let len = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+            Ok(self.create_buffer(layout, vec![0; len]))
+        }
+
+        fn release(&self, id: GpuBufferId) -> Result<(), GpuError> {
+            self.releases.lock().unwrap().push(id);
+            self.buffers.lock().unwrap().remove(&id);
+            Ok(())
+        }
+
+        fn upload(&self, layout: GpuBufferLayout, bytes: &[u8]) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let expected = usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+            if bytes.len() != expected {
+                return Err(GpuError::InvalidReadbackLength { expected, actual: bytes.len() });
+            }
+            Ok(self.create_buffer(layout, bytes.to_vec()))
+        }
+
+        fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            let buffers = self.buffers.lock().unwrap();
+            let (layout, bytes) = buffers
+                .get(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            GpuReadback::new(*layout, Arc::from(bytes.clone()))
+        }
+
+        fn dispatch(&self, id: GpuBufferId, params: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+            let stops = match params { GpuKernelParameters::Exposure { stops } => stops };
+            params.validate()?;
+            let multiplier = 2.0_f32.powf(stops);
+            let mut buffers = self.buffers.lock().unwrap();
+            let (_, bytes) = buffers.get_mut(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            apply_exposure_bytes(bytes, multiplier)?;
+            Ok(GpuSubmission { sequence: 1 })
+        }
+
+        fn dispatch_into(&self, input: GpuBufferId, output: GpuBufferId, params: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+            if input == output {
+                return Err(GpuError::Backend("input and output must differ".into()));
+            }
+            let stops = match params { GpuKernelParameters::Exposure { stops } => stops };
+            params.validate()?;
+            let multiplier = 2.0_f32.powf(stops);
+            let mut buffers = self.buffers.lock().unwrap();
+            let (input_layout, input_bytes) = buffers
+                .get(&input)
+                .cloned()
+                .ok_or_else(|| GpuError::Backend("unknown input".into()))?;
+            let (output_layout, output_bytes) = buffers
+                .get_mut(&output)
+                .ok_or_else(|| GpuError::Backend("unknown output".into()))?;
+            if input_layout != *output_layout || input_bytes.len() != output_bytes.len() {
+                return Err(GpuError::Backend("layout mismatch".into()));
+            }
+            let (source, sr) = input_bytes.as_chunks::<16>();
+            let (dest, dr) = output_bytes.as_chunks_mut::<16>();
+            if !sr.is_empty() || !dr.is_empty() {
+                return Err(GpuError::Backend("invalid RGBA32F payload".into()));
+            }
+            for (s, d) in source.iter().zip(dest) {
+                for channel in 0..3 {
+                    let offset = channel * 4;
+                    let v = f32::from_le_bytes(s[offset..offset+4].try_into().unwrap()) * multiplier;
+                    d[offset..offset+4].copy_from_slice(&v.to_le_bytes());
+                }
+                d[12..16].copy_from_slice(&s[12..16]);
+            }
+            Ok(GpuSubmission { sequence: 2 })
+        }
+
+        fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+            self.synchronizations.lock().unwrap().push(submission);
+            Ok(())
+        }
+    }
+
+    fn apply_exposure_bytes(bytes: &mut [u8], multiplier: f32) -> Result<(), GpuError> {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        if !rest.is_empty() {
+            return Err(GpuError::Backend("invalid RGBA32F payload".into()));
+        }
+        for chunk in chunks {
+            for channel in 0..3 {
+                let offset = channel * 4;
+                let v = f32::from_le_bytes(chunk[offset..offset+4].try_into().unwrap()) * multiplier;
+                chunk[offset..offset+4].copy_from_slice(&v.to_le_bytes());
+            }
+        }
+        Ok(())
+    }
+
+    struct Exposure;
+    impl crate::gpu::GpuGraphOperation for Exposure {
+        fn operation_id(&self) -> &'static str { "exposure" }
+        fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+    }
+
+    fn roi() -> Roi {
+        Roi { x: 0, y: 0, width: 2, height: 1, scale_milli: 1000 }
+    }
+
+    fn exposure_node() -> Node {
+        Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [2; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }
+    }
+
+    #[test]
+    fn separate_output_dispatch_preserves_input_for_fan_out_and_reads_back_expected_pixels() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters.insert(
+            node.id,
+            GpuNodeParameters::new(
+                node.parameter_fingerprint,
+                GpuKernelParameters::Exposure { stops: 1.0 },
+            ).unwrap()
+        ).unwrap();
+
+        input.dispatch_into(&mut output, &node, &registry, &parameters).unwrap();
+
+        assert_ne!(input_id, output_id);
+        assert_eq!(backend.buffer(input_id), tile.to_le_bytes().unwrap().to_vec());
+        let result = output.readback().unwrap();
+        assert_eq!(result.pixels(), &[[0.5, 1.0, 2.0, 0.3], [0.2, 0.4, 0.6, 0.7]]);
+        assert!(!backend.releases.lock().unwrap().contains(&input_id));
+        drop(input);
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+    }
+
+    #[test]
+    fn dropping_pending_output_synchronizes_before_releasing_it() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+        let submission = GpuSubmission { sequence: 9 };
+        let mut output = output;
+        output.last_submission = Some(submission);
+        drop(output);
+
+        assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
+        assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
