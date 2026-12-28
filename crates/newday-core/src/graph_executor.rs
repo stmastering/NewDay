@@ -731,8 +731,14 @@ impl GpuResidentTile {
         )
     }
 
-    pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
-        ResidentResource::Source(self).readback()
+    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
+        readback_resident(
+            &self.backend,
+            self.descriptor,
+            self.roi,
+            &mut self.last_submission,
+            &mut self.released,
+        )
     }
 }
 
@@ -745,16 +751,41 @@ pub struct GpuResidentOutput {
     released: bool,
 }
 
+fn readback_resident(
+    backend: &Arc<dyn GpuBackend>,
+    descriptor: GpuBufferDescriptor,
+    roi: Roi,
+    last_submission: &mut Option<GpuSubmission>,
+    released: &mut bool,
+) -> Result<TileRgba32f, TileExecutionError> {
+    if let Some(submission) = *last_submission {
+        backend.synchronize(submission)?;
+        *last_submission = None;
+    }
+    let readback = backend.readback(descriptor.id)?;
+    if readback.layout != descriptor.layout {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
+    let tile = TileRgba32f::from_le_bytes(roi, &readback.bytes)?;
+    backend.release(descriptor.id)?;
+    *released = true;
+    Ok(tile)
+}
+
 fn allocate_resident_output(
     backend: &Arc<dyn GpuBackend>,
     input: GpuBufferDescriptor,
     roi: Roi,
 ) -> Result<GpuResidentOutput, TileExecutionError> {
     let descriptor = backend.allocate(input.layout)?;
+    // A broken backend must not return the live input ID for a new allocation;
+    // releasing that ID here would destroy the still-owned input resource.
+    if descriptor.id == input.id {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
     if descriptor.layout != input.layout
         || descriptor.adapter != input.adapter
         || descriptor.allocation_bytes < input.layout.byte_len()?
-        || descriptor.id == input.id
     {
         let _ = backend.release(descriptor.id);
         return Err(TileExecutionError::UnsupportedGpuTile);
@@ -835,8 +866,14 @@ impl GpuResidentOutput {
         )
     }
 
-    pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
-        ResidentResource::Output(self).readback()
+    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
+        readback_resident(
+            &self.backend,
+            self.descriptor,
+            self.roi,
+            &mut self.last_submission,
+            &mut self.released,
+        )
     }
 }
 
