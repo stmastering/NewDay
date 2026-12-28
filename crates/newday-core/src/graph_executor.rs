@@ -977,6 +977,8 @@ impl GpuLinearChainExecutor {
     }
 
     /// Execute a GPU-resident unary chain with caller-owned cooperative cancellation.
+    // Keep the existing execution inputs intact and add the token as the sole new argument.
+    #[allow(clippy::too_many_arguments)]
     /// Cancellation is checked before upload, before each allocation/dispatch pair,
     /// after every accepted dispatch, and before readback. On cancellation after a
     /// submission, local RAII owners remain alive until their drop paths synchronize
