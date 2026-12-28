@@ -1,12 +1,18 @@
 # Changelog
 
-## Unreleased — 2026-12-28 (PR #8 branch; not merged)
+## Unreleased — 2026-12-28 (PR #8 merged)
 
 - Added typed GPU operation registry and fingerprint-validated per-node parameter snapshots.
 - Added CPU-side GPU graph planning for topological passes, upload/readback boundaries, disabled-node aliases, ROI propagation and logical resource lifetimes.
 - Added out-of-place GPU dispatch into distinct resident RGBA32F outputs and sequential low-level GPU pass tests.
 - Added tests for fan-out input preservation, dispatch failure cleanup and synchronization before releasing in-flight resources.
-- Current code head `19cd37bf61a81bc3dd81393d54aa8c7a8da08719` passes Windows PR CI #505 and push CI #504 (workspace 111 passed; GPU feature 90 passed). A documentation-only refresh is pending validation.
+- Fixed RCD native Bayer interior-loop precedence; Windows PR CI #509 and push CI #508 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+
+## In progress — strict unary GPU chain executor
+
+- Implemented `GpuLinearChainExecutor` on `work/gpu-chain-executor-v1`: source upload once, distinct resident output per unary operation and terminal-only readback.
+- Added mock-backend tests for transfer counts, preflight without backend activity and cleanup on dispatch failure.
+- Full CI for this branch is pending; this work is not yet merged into `main`.
 
 ## Unreleased — 2026-12-28 (PR #7 merged)
 
@@ -25,4 +31,3 @@
 - Added deterministic processing-graph ordering, descendant invalidation, 256-bit cache fingerprints and backward ROI propagation.
 - Added a byte-budgeted LRU tile cache and a priority-aware CPU scheduler with cooperative cancellation.
 - Documented architecture, third-party licensing, RAW pipeline, color management, performance and GPU direction.
-

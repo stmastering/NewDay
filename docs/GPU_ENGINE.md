@@ -2,17 +2,17 @@
 
 Updated: 2026-12-28
 
-## Current implementation (PR #8 branch; not yet merged into main)
+## Current implementation
 
 - The optional `gpu-wgpu` feature uses wgpu 31.0.1 and provides a concrete Windows-capable backend.
 - Backend-neutral contracts validate RGBA32F layouts, adapter identity, allocation size and readback length.
-- The backend exposes allocation, upload, readback, synchronization, in-place exposure dispatch and out-of-place exposure dispatch into a distinct output.
-- `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place exposure can chain resident outputs without intermediate readback.
-- `GraphTileExecutor` performs graph-node tile evaluation on the CPU scheduler and CPU tile cache.
+- The backend exposes allocation, upload, readback, synchronization, in-place exposure dispatch and out-of-place dispatch into a distinct output.
+- `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place passes can chain resident outputs without intermediate readback.
 - `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
-- **Not implemented:** a runtime that executes the compiled plan, general mixed CPU/GPU pass dispatch, GPU cache pins, graph-level last-consumer retirement, device-loss recovery and GPU memory-budget/eviction policy.
+- `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache.
+- A strict `GpuLinearChainExecutor` is implemented on branch `work/gpu-chain-executor-v1`, pending full CI validation. It accepts a single source and unary, zero-halo RGBA32F operations whose implementations and parameter fingerprints pass preflight before any GPU work. Its target contract is one source upload, resident out-of-place dispatch between operations and one terminal readback; mock tests check transfer counts and failure cleanup.
 
-Do not describe the current graph executor as GPU accelerated or GPU resident.
+Do not describe the general graph tile executor as GPU accelerated or GPU resident. The current chain runner is deliberately narrow; it is not a general DAG executor.
 
 ## Target execution model
 
@@ -57,11 +57,10 @@ The backend dispatch API should accept a list of input handles, one or more outp
 ## Delivery sequence
 
 1. Define typed GPU operation/resource contracts and mock-backend tests for multi-input/multi-output dispatch, alias safety, lifetime and failure cleanup.
-2. Implement a GPU graph executor for a narrow unary RGBA32F chain (exposure first), preserving resident intermediates across nodes and reading back only at the requested output.
-3. Prove CPU/GPU parity with shared fixtures and assert no intermediate readback occurs.
-4. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
-5. Add device-loss recovery and deterministic CPU fallback.
-6. Expand operation coverage only after the execution contract is stable.
+2. Validate the strict unary RGBA32F runner (current branch) with CPU/GPU parity and a real/fallback adapter.
+3. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
+4. Add device-loss recovery and deterministic CPU fallback.
+5. Expand operation coverage only after the execution contract is stable.
 
 ## Validation gates
 
