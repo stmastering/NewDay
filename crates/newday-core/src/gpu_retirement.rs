@@ -7,7 +7,9 @@
 
 use crate::{
     gpu::{GpuBackend, GpuError},
-    gpu_residency::{GpuResidentAllocation, ResidencyError, RetirementOwner},
+    gpu_residency::{
+        GpuResidentAllocation, ReleaseAttemptError, ReleaseFailure, ResidencyError, RetirementOwner,
+    },
 };
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -201,9 +203,29 @@ impl GpuRetirementQueue {
                     state.completed.insert(pending.ticket.sequence(), ());
                     result.completed_allocations += 1;
                 }
-                Err(error) => {
-                    // A native release failure is ambiguous and must never be
-                    // retried. Keep the owner alive and expose a terminal status.
+                Err(ReleaseAttemptError::BeforeRelease(error)) => {
+                    // A previously failed native release remains terminal; other
+                    // pre-release failures preserve ownership for another poll.
+                    if pending.owner.release_failed().unwrap_or(false) {
+                        let error = GpuError::Backend(format!(
+                            "GPU allocation reached terminal retirement state: {error}"
+                        ));
+                        pending.release_failure = Some(error.clone());
+                        state.failed.insert(pending.ticket.sequence(), error);
+                        result.failed_allocations += 1;
+                        state.pending.push_back(pending);
+                    } else {
+                        state.pending.push_front(pending);
+                        return Err(RetirementQueueError::Allocation(error));
+                    }
+                }
+                Err(ReleaseAttemptError::Terminal(failure)) => {
+                    // Native release either failed ambiguously or succeeded
+                    // before final bookkeeping failed; do not retry that ID.
+                    let error = GpuError::Backend(format!(
+                        "GPU allocation reached terminal retirement state: {}",
+                        failure.message()
+                    ));
                     pending.release_failure = Some(error.clone());
                     state.failed.insert(pending.ticket.sequence(), error);
                     result.failed_allocations += 1;
@@ -556,6 +578,28 @@ mod tests {
         assert_eq!(owner.poll_retirements().unwrap().completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
         assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn failed_native_release_is_terminal_across_every_later_poll() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&backend);
+        let ticket = owner.retire(allocation).unwrap();
+        backend.fail_next_release.store(true, Ordering::SeqCst);
+
+        let first = owner.poll_retirements().unwrap();
+        assert_eq!(first.failed_allocations, 1);
+        assert!(owner.retirement_failure(ticket).unwrap().is_some());
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+
+        let second = owner.poll_retirements().unwrap();
+        assert_eq!(second.failed_allocations, 1);
+        assert_eq!(backend.release_attempts.load(Ordering::SeqCst), 1);
+        assert!(matches!(
+            owner.take_retirement_result(ticket).unwrap(),
+            Some(Err(_))
+        ));
     }
 
     #[test]
