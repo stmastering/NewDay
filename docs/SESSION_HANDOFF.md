@@ -145,6 +145,7 @@ Always refresh live branch, PR and CI state before merging.
 
 ## PR #16 audit correction
 
-- The first CI-passing iteration only exposed an owner counter; it did not stamp resident allocations. The incomplete public generation API has been removed pending an end-to-end implementation.
+- The first CI-passing iteration exposed only an owner counter; it did not stamp resident allocations. The incomplete public generation API was removed pending an end-to-end implementation.
 - Earlier generation-stamping work was found in the branch's pre-sync history, but the subsequent merge-current-main commit reverted it from `gpu_residency.rs` and `graph_executor.rs`. It cannot be claimed as implemented.
+- The current `gpu_retirement.rs` no longer adds behavior over `main`; the remaining code diff in PR #16 should be audited for redundant changes before closing this superseded PR.
 - Current `gpu_residency.rs`, `graph_executor.rs` and `color_pipeline.rs` trees are identical to `main`; the intended GPU feature must be reimplemented against these exact current sources, then tested on final head. No merge until then.
