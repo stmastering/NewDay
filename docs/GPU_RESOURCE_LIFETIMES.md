@@ -1,7 +1,7 @@
 # GPU resident resource ownership — implementation contract
 
-Status: device-owned asynchronous retirement queue and owner-generation identity implemented; fan-out remains disabled
-Base: `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb` (PR #14, device-owned retirement queue)
+Status: device-owned asynchronous retirement, owner-generation identity and cooperative linear-chain cancellation implemented; fan-out remains disabled
+Current main: `33849688c57262b8e9f87d58a6c34c72fe82798d` (PR #24 merged 2026-12-29)
 
 ## Current boundary
 
@@ -19,7 +19,7 @@ For wgpu 31, each ordered queue submission registers an `on_submitted_work_done`
 
 If the device owner itself is dropped with pending entries, the queue performs a synchronous final drain as a last-resort cleanup path. A native release failure is terminal and is never retried, because the backend may have partially released or recycled the resource ID. The queue retains the failed owner and exposes the failure through its ticket result.
 
-The queue checks both exact backend-instance identity and a process-unique owner-generation token. Each new `GpuDeviceOwner` receives a distinct generation; resident allocations carry the generation supplied at creation, and retirement rejects allocations from an earlier owner lifetime even if the same backend `Arc` is reused. Resident dispatch also validates generation equality. This does not yet invalidate every stale handle for every operation or rebuild a lost backend. Active device-loss detection/recovery remains separate work. This increment does not change the supported graph shape or enable fan-out.
+The queue checks both exact backend-instance identity and a process-unique owner-generation token. Each new `GpuDeviceOwner` receives a distinct generation; resident allocations carry the generation supplied at creation, and retirement rejects allocations from an earlier owner lifetime even if the same backend `Arc` is reused. Resident dispatch also validates generation equality. PR #22 added `GpuLinearChainExecutor::execute_cancellable` using the scheduler's cancellation token. Cancellation is checked around GPU operations; a native command already accepted by the backend is not interrupted. PR #24 added a deterministic mock-backend test that cancels immediately after accepted dispatch, asserts no readback, and verifies both input/output allocations are synchronized and released. This does not yet invalidate every stale handle for every operation or rebuild a lost backend. Active device-loss detection/recovery remains separate work. The supported runtime graph shape remains a strict unary chain; fan-out is not enabled.
 
 ## Target ownership model
 
@@ -53,7 +53,7 @@ Mock backend:
 - cache pin prevents retirement after graph consumers complete;
 - dropping/cancelling one branch retires only that branch's references;
 - dispatch/readback/allocation/device-loss failures retire every allocation exactly once;
-- disabled-node aliases preserve physical consumer counts;
+- disabled-node aliases preserve physical consumer counts (planner coverage exists; runtime fan-out coverage is still required);
 - output requested by the caller stays alive until its result is consumed;
 - adapter-generation mismatch rejects stale resource handles.
 
@@ -77,7 +77,9 @@ Real adapter:
 4. PR #13 added durable recovery if an accepted submission cannot be registered on every referenced resource.
 5. The device-owned retirement queue now supports explicit ownership transfer, completion polling, ticket status, out-of-order completion, poll retry and terminal native-release errors.
 6. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
-7. Implemented process-unique owner-generation identity and cross-generation retirement rejection (PR #16; Windows CI #858 passed on the final head). Still required before fan-out: complete stale-handle submission invalidation, cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, cache pin integration and a validated VRAM budget/eviction policy.
+7. Implemented process-unique owner-generation identity and cross-generation retirement rejection (PR #20).
+8. Added cooperative cancellation to the strict unary GPU chain (PR #22); cancellation after accepted dispatch now has an explicit two-allocation synchronization/release regression test (PR #24).
+9. Still required before fan-out: complete stale-handle submission invalidation, runtime alias/output-retention tests, multi-branch CPU/GPU parity, GPU cache integration and a validated VRAM budget/eviction policy.
 
 ## Non-goals of this increment
 
@@ -87,3 +89,10 @@ No blanket rewrite of `GraphTileExecutor`; no premature graph-wide GPU marketing
 ## PR #16 — generation identity verified (2026-12-29)
 
 The process-unique owner-generation token and cross-generation retirement/dispatch rejection are implemented on PR #16 head `a6db7b100c45e343c7f71174af8c7d37a7563ea`; Windows CI #858 passed on that exact head. Generation identity does not yet invalidate every stale handle for every possible operation and does not recreate a lost backend. Before fan-out, still require complete stale-handle submission invalidation, cancellation/alias/output-retention coverage, multi-branch CPU/GPU parity, cache pin integration, and a validated VRAM budget/eviction policy.
+
+
+## Cancellation milestone — PR #22 and PR #24 (2026-12-29)
+
+- PR #22: https://github.com/stmastering/NewDay/pull/22; merge `bb2592371275313ee8f99d57646534f0e7eeaf7d`. Adds cooperative cancellation to the strict linear executor. It does not interrupt an already-submitted native command.
+- PR #24: https://github.com/stmastering/NewDay/pull/24; merge `33849688c57262b8e9f87d58a6c34c72fe82798d`. The mock backend cancels immediately after accepted dispatch; the test verifies the executor skips readback, synchronizes both referenced allocations and releases both buffers.
+- Windows CI #931/#932 passed on PR #24 head `c73b01b48cbe329af84bb696540c1b0edbce21c8`. Post-merge CI #934 is the validation for current `main`.
