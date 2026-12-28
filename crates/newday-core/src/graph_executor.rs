@@ -813,9 +813,8 @@ impl Drop for GpuResidentTile {
 #[cfg(test)]
 mod gpu_resident_tests {
     use super::*;
-    use crate::gpu::{
-        AdapterId, GpuBufferId, GpuCapabilities, GpuReadback, GpuKernel, GpuKernelParameters,
-    };
+    use crate::gpu::{AdapterId, GpuBufferId, GpuCapabilities, GpuReadback};
+    use crate::gpu::{GpuKernel, GpuKernelParameters};
     use crate::gpu_graph::{GpuNodeParameters, GpuOperationRegistry, GpuGraphParameters};
     use std::collections::BTreeMap;
     use std::sync::Mutex;
@@ -896,21 +895,36 @@ mod gpu_resident_tests {
             GpuReadback::new(*layout, Arc::from(bytes.clone()))
         }
 
-        fn dispatch(&self, id: GpuBufferId, params: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
-            let stops = match params { GpuKernelParameters::Exposure { stops } => stops };
+        fn dispatch(
+            &self,
+            id: GpuBufferId,
+            params: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            let stops = match params {
+                GpuKernelParameters::Exposure { stops } => stops,
+            };
             params.validate()?;
             let multiplier = 2.0_f32.powf(stops);
             let mut buffers = self.buffers.lock().unwrap();
-            let (_, bytes) = buffers.get_mut(&id).ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            let (_, bytes) = buffers
+                .get_mut(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
             apply_exposure_bytes(bytes, multiplier)?;
             Ok(GpuSubmission { sequence: 1 })
         }
 
-        fn dispatch_into(&self, input: GpuBufferId, output: GpuBufferId, params: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+        fn dispatch_into(
+            &self,
+            input: GpuBufferId,
+            output: GpuBufferId,
+            params: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
             if input == output {
                 return Err(GpuError::Backend("input and output must differ".into()));
             }
-            let stops = match params { GpuKernelParameters::Exposure { stops } => stops };
+            let stops = match params {
+                GpuKernelParameters::Exposure { stops } => stops,
+            };
             params.validate()?;
             let multiplier = 2.0_f32.powf(stops);
             let mut buffers = self.buffers.lock().unwrap();
@@ -932,7 +946,8 @@ mod gpu_resident_tests {
             for (s, d) in source.iter().zip(dest) {
                 for channel in 0..3 {
                     let offset = channel * 4;
-                    let v = f32::from_le_bytes(s[offset..offset+4].try_into().unwrap()) * multiplier;
+                    let v = f32::from_le_bytes(s[offset..offset + 4].try_into().unwrap())
+                        * multiplier;
                     d[offset..offset+4].copy_from_slice(&v.to_le_bytes());
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
@@ -954,7 +969,8 @@ mod gpu_resident_tests {
         for chunk in chunks {
             for channel in 0..3 {
                 let offset = channel * 4;
-                let v = f32::from_le_bytes(chunk[offset..offset+4].try_into().unwrap()) * multiplier;
+                let v = f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap())
+                    * multiplier;
                 chunk[offset..offset+4].copy_from_slice(&v.to_le_bytes());
             }
         }
@@ -963,12 +979,22 @@ mod gpu_resident_tests {
 
     struct Exposure;
     impl crate::gpu::GpuGraphOperation for Exposure {
-        fn operation_id(&self) -> &'static str { "exposure" }
-        fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
     }
 
     fn roi() -> Roi {
-        Roi { x: 0, y: 0, width: 2, height: 1, scale_milli: 1000 }
+        Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+            scale_milli: 1000,
+        }
     }
 
     fn exposure_node() -> Node {
@@ -986,7 +1012,11 @@ mod gpu_resident_tests {
     #[test]
     fn separate_output_dispatch_preserves_input_for_fan_out_and_reads_back_expected_pixels() {
         let backend = MockGpu::new();
-        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
+        let tile = TileRgba32f::new(
+            roi(),
+            vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]],
+        )
+        .unwrap();
         let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
         let input_id = input.descriptor.id;
         let mut output = input.allocate_output().unwrap();
