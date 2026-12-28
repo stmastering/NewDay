@@ -171,7 +171,7 @@ impl GpuResidentAllocation {
     pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
         let id = ResidencyId(
             NEXT_RESIDENCY_ID
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                     current.checked_add(1)
                 })
                 .expect("GPU residency ID space exhausted"),
@@ -200,10 +200,6 @@ impl GpuResidentAllocation {
 
     pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
         &self.inner.backend
-    }
-
-    pub(crate) fn residency(&self) -> &GpuResidency {
-        &self.inner.residency
     }
 
     pub fn acquire_read_lease(&self) -> Result<GpuResidentReadLease, ResidencyError> {
@@ -236,11 +232,6 @@ impl GpuResidentAllocation {
             .residency
             .begin_retirement()
             .map_err(residency_error_to_gpu)?;
-        self.inner.synchronize_pending()
-    }
-
-    /// Wait for all uses recorded on this allocation without sealing it.
-    pub(crate) fn synchronize_pending(&self) -> Result<(), GpuError> {
         self.inner.synchronize_pending()
     }
 
