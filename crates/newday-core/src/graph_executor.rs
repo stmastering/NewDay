@@ -1502,14 +1502,8 @@ mod gpu_resident_tests {
         assert_eq!(poll.completed_allocations, 2);
         assert!(device.is_retired(input_ticket).unwrap());
         assert!(device.is_retired(output_ticket).unwrap());
-        assert_eq!(
-            *backend.synchronizations.lock().unwrap(),
-            vec![submission]
-        );
-        assert_eq!(
-            *backend.releases.lock().unwrap(),
-            vec![input_id, output_id]
-        );
+        assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
+        assert_eq!(*backend.releases.lock().unwrap(), vec![input_id, output_id]);
     }
 
     fn two_pass_graph() -> (ProcessingGraph, Node, Node) {
