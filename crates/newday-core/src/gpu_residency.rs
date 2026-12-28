@@ -35,6 +35,7 @@ struct ResidencyState {
 enum AllocationLifecycle {
     Active,
     Releasing,
+    ReleaseFailed,
     Released,
 }
 
@@ -68,40 +69,54 @@ impl ResidentAllocationInner {
                 .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
             match *lifecycle {
                 AllocationLifecycle::Released => return Ok(()),
-                AllocationLifecycle::Releasing => {
+                AllocationLifecycle::Releasing | AllocationLifecycle::ReleaseFailed => {
                     return Err(GpuError::Backend(
-                        "GPU allocation retirement is already in progress".into(),
+                        "GPU allocation retirement is already in progress or failed".into(),
                     ));
                 }
                 AllocationLifecycle::Active => *lifecycle = AllocationLifecycle::Releasing,
             }
         }
 
-        let result = (|| {
-            // If a reader or cache pin remains, do not release native memory.
-            self.residency
-                .begin_retirement()
-                .map_err(residency_error_to_gpu)?;
-            self.synchronize_pending()?;
-            self.backend.release(self.descriptor.id)?;
-            self.residency
-                .finish_retirement()
-                .map_err(residency_error_to_gpu)?;
-            Ok(())
-        })();
+        if let Err(error) = self
+            .residency
+            .begin_retirement()
+            .map_err(residency_error_to_gpu)
+        {
+            self.set_lifecycle(AllocationLifecycle::Active)?;
+            return Err(error);
+        }
 
+        if let Err(error) = self.synchronize_pending() {
+            // Synchronization failure is retryable. Keep residency in Retiring
+            // state so no new consumers/submissions can race the retry.
+            self.set_lifecycle(AllocationLifecycle::Active)?;
+            return Err(error);
+        }
+
+        if let Err(error) = self.backend.release(self.descriptor.id) {
+            // release() may fail after partially touching backend state. Never
+            // retry an ambiguous native release: retaining/leaking the handle is
+            // safer than accidentally releasing a recycled ID twice.
+            self.set_lifecycle(AllocationLifecycle::ReleaseFailed)?;
+            return Err(error);
+        }
+
+        // Native release succeeded. Even if bookkeeping is poisoned, never call
+        // backend.release again for this ID.
+        self.set_lifecycle(AllocationLifecycle::Released)?;
+        self.residency
+            .finish_retirement()
+            .map_err(residency_error_to_gpu)
+    }
+
+    fn set_lifecycle(&self, next: AllocationLifecycle) -> Result<(), GpuError> {
         let mut lifecycle = self
             .lifecycle
             .lock()
             .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
-        *lifecycle = if result.is_ok() {
-            AllocationLifecycle::Released
-        } else {
-            // A failed sync/release leaves the allocation non-recyclable. It
-            // remains in Retiring state and an explicit later release may retry.
-            AllocationLifecycle::Active
-        };
-        result
+        *lifecycle = next;
+        Ok(())
     }
 }
 
@@ -604,6 +619,7 @@ mod allocation_tests {
         release_count: AtomicUsize,
         sync_count: AtomicUsize,
         fail_next_sync: std::sync::atomic::AtomicBool,
+        fail_next_release: std::sync::atomic::AtomicBool,
     }
 
     impl MockBackend {
@@ -613,11 +629,16 @@ mod allocation_tests {
                 release_count: AtomicUsize::new(0),
                 sync_count: AtomicUsize::new(0),
                 fail_next_sync: std::sync::atomic::AtomicBool::new(false),
+                fail_next_release: std::sync::atomic::AtomicBool::new(false),
             })
         }
 
         fn fail_next_sync(&self) {
             self.fail_next_sync.store(true, Ordering::SeqCst);
+        }
+
+        fn fail_next_release(&self) {
+            self.fail_next_release.store(true, Ordering::SeqCst);
         }
     }
 
@@ -646,6 +667,9 @@ mod allocation_tests {
         }
 
         fn release(&self, _buffer: GpuBufferId) -> Result<(), GpuError> {
+            if self.fail_next_release.swap(false, Ordering::SeqCst) {
+                return Err(GpuError::Backend("injected release failure".into()));
+            }
             self.release_count.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
@@ -754,6 +778,21 @@ mod allocation_tests {
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn ambiguous_backend_release_failure_is_never_retried() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+
+        backend.fail_next_release();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation.record_submission(GpuSubmission { sequence: 77 }).is_err());
     }
 
     #[test]
