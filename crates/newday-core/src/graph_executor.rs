@@ -1486,13 +1486,13 @@ mod gpu_resident_tests {
         let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
 
         let input = GpuResidentTile::upload(Arc::clone(&backend_trait), &tile).unwrap();
+        let output = input.allocate_output().unwrap();
         let input_id = input.allocation.descriptor().id;
+        let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 101 };
         input.allocation.record_submission(submission).unwrap();
-        let input_ticket = input.retire(&device).unwrap();
 
-        let output = input.allocate_output().unwrap();
-        let output_id = output.allocation.descriptor().id;
+        let input_ticket = input.retire(&device).unwrap();
         let output_ticket = output.retire(&device).unwrap();
 
         assert_eq!(device.pending_retirements().unwrap(), 2);
