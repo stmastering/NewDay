@@ -545,8 +545,7 @@ mod tests {
     fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
-        GpuResidentAllocation::new(trait_backend, descriptor, owner.generation())
+        owner.create_allocation(descriptor)
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
@@ -668,11 +667,7 @@ mod tests {
             .allocate(GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap())
             .unwrap();
         descriptor.id = GpuBufferId(900);
-        let stale_allocation = GpuResidentAllocation::new(
-            Arc::clone(old_owner.backend()),
-            descriptor,
-            old_owner.generation(),
-        );
+        let stale_allocation = old_owner.create_allocation(descriptor);
 
         let stale_allocation = match new_owner.retire(stale_allocation) {
             Ok(_) => panic!("a recreated device must reject resources from the old generation"),
