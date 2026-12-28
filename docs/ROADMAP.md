@@ -43,6 +43,7 @@ Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcde
 ## Image quality and application
 
 - [ ] Complete DNG/DCP profile interpretation and dual-illuminant interpolation.
+- [ ] Integrate camera characterization into RAW decode/develop using a verified DCP-capable implementation; do not treat the generic raster ICC adapter as DCP support.
 - [ ] Add transform caching and broader ICC profile support.
 - [ ] Add additional high-quality Bayer and X-Trans demosaic methods.
 - [ ] Implement non-destructive document/history persistence.
