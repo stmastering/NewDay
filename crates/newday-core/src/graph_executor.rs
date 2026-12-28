@@ -649,25 +649,22 @@ impl GpuResidentTile {
         self.roi
     }
 
-    /// Dispatch through a typed graph operation while keeping the tile resident.
+    /// Dispatch a registered operation using parameters owned by the graph.
     pub fn dispatch_operation(
         &mut self,
         node: &Node,
-        operation: &dyn crate::gpu::GpuGraphOperation,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
         if !node.enabled || node.inputs.len() != 1 {
             return Err(TileExecutionError::Operation(
                 "GPU tile operation requires an enabled unary graph node".into(),
             ));
         }
-        if operation.operation_id() != node.operation {
-            return Err(TileExecutionError::Operation(
-                "GPU operation ID does not match graph node".into(),
-            ));
-        }
-        let parameters = operation.parameters_for(node)?;
-        parameters.validate()?;
-        let submission = self.backend.dispatch(self.descriptor.id, parameters)?;
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
         self.last_submission = Some(submission);
         Ok(())
     }
