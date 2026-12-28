@@ -329,7 +329,6 @@ pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
     generation: GpuDeviceGeneration,
-    generation: GpuDeviceGeneration,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -343,25 +342,9 @@ impl GpuDeviceOwner {
         }
     }
 
-    /// Create a resident allocation bound to this exact device-owner lifetime.
-    pub(crate) fn create_allocation(
-        &self,
-        descriptor: crate::gpu::GpuBufferDescriptor,
-    ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
-    }
-
     /// Backend handle bound to this exact device lifetime.
     pub(crate) fn backend(&self) -> Arc<dyn GpuBackend> {
         Arc::clone(&self.backend)
-    }
-
-    /// Create a resident allocation stamped with this owner's generation.
-    pub(crate) fn create_allocation(
-        &self,
-        descriptor: crate::gpu::GpuBufferDescriptor,
-    ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
     }
 
     /// Create a resident allocation stamped with this owner's generation.
