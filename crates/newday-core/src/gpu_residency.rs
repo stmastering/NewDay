@@ -903,7 +903,6 @@ mod allocation_tests {
             .is_err());
     }
 
-
     #[test]
     fn acquire_read_lease_is_rejected_after_retirement_starts() {
         let backend = MockBackend::new();
