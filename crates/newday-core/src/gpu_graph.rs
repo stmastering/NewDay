@@ -161,14 +161,13 @@ impl GpuOperationRegistry {
                 .iter()
                 .filter_map(|consumer_id| graph.node(*consumer_id))
                 .filter(|consumer| {
-                    consumer.enabled
-                        && consumer
-                            .inputs
-                            .iter()
-                            .any(|input| physical_by_node.get(input) == Some(&physical))
+                    consumer.inputs.iter().any(|input| {
+                        physical_by_node.get(input) == Some(&physical)
+                    })
                 })
                 .count();
-            if physical != physical_by_node[&output] && consumers > 1 {
+            let output_resource = physical_by_node[&output];
+            if physical != output_resource && consumers > 1 {
                 return Err(GpuPreflightError::NotLinearChain(*id));
             }
         }
