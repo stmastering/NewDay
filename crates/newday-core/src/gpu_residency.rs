@@ -91,6 +91,7 @@ impl ResidentAllocationInner {
         Ok(())
     }
 
+    /// Best-effort release path used when the final Arc owner is dropped.
     fn release(&self) -> Result<(), GpuError> {
         {
             let mut lifecycle = self
@@ -107,7 +108,11 @@ impl ResidentAllocationInner {
                 AllocationLifecycle::Active => *lifecycle = AllocationLifecycle::Releasing,
             }
         }
+        self.release_after_start()
+    }
 
+    /// Complete a release whose lifecycle gate has already been acquired.
+    fn release_after_start(&self) -> Result<(), GpuError> {
         if let Err(error) = self
             .residency
             .begin_retirement()
@@ -158,11 +163,10 @@ impl Drop for ResidentAllocationInner {
     }
 }
 
-/// A clonable handle to exactly one physical backend allocation.
+/// A handle to exactly one physical backend allocation.
 ///
-/// Clones share a single retirement state and only the final Arc owner may
-/// attempt native release. Read leases and cache pins also retain this handle.
-#[derive(Clone)]
+/// Handles are deliberately not infallibly cloneable. Use the private
+/// lifecycle-gated clone path so an explicit retirement cannot race a new owner.
 pub struct GpuResidentAllocation {
     inner: Arc<ResidentAllocationInner>,
 }
@@ -191,6 +195,20 @@ impl GpuResidentAllocation {
         }
     }
 
+    fn try_clone_handle(&self) -> Result<Self, ResidencyError> {
+        let lifecycle = self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if *lifecycle != AllocationLifecycle::Active {
+            return Err(ResidencyError::Retired);
+        }
+        Ok(Self {
+            inner: Arc::clone(&self.inner),
+        })
+    }
+
     pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
         self.inner.descriptor
     }
@@ -208,18 +226,20 @@ impl GpuResidentAllocation {
     }
 
     pub fn acquire_read_lease(&self) -> Result<GpuResidentReadLease, ResidencyError> {
+        let allocation = self.try_clone_handle()?;
         let lease = self.inner.residency.acquire_read_lease()?;
         Ok(GpuResidentReadLease {
             _lease: lease,
-            allocation: self.clone(),
+            allocation,
         })
     }
 
     pub fn acquire_cache_pin(&self) -> Result<GpuResidentCachePin, ResidencyError> {
+        let allocation = self.try_clone_handle()?;
         let pin = self.inner.residency.acquire_cache_pin()?;
         Ok(GpuResidentCachePin {
             _pin: pin,
-            allocation: self.clone(),
+            allocation,
         })
     }
 
@@ -241,13 +261,32 @@ impl GpuResidentAllocation {
     }
 
     /// Release after all external handles, consumer/cache leases and GPU uses end.
+    ///
+    /// The lifecycle lock is also the gate used by try_clone_handle. Holding it
+    /// across the strong-count check and transition to Releasing prevents a new
+    /// handle from appearing between those two operations.
     pub fn release(&self) -> Result<(), GpuError> {
-        if Arc::strong_count(&self.inner) != 1 {
-            return Err(GpuError::Backend(
-                "GPU allocation still has shared owners".into(),
-            ));
+        {
+            let mut lifecycle = self.inner.lifecycle.lock().map_err(|_| {
+                GpuError::Backend("GPU allocation lifecycle lock poisoned".into())
+            })?;
+            match *lifecycle {
+                AllocationLifecycle::Released => return Ok(()),
+                AllocationLifecycle::Releasing | AllocationLifecycle::ReleaseFailed => {
+                    return Err(GpuError::Backend(
+                        "GPU allocation retirement is already in progress or failed".into(),
+                    ));
+                }
+                AllocationLifecycle::Active => {}
+            }
+            if Arc::strong_count(&self.inner) != 1 {
+                return Err(GpuError::Backend(
+                    "GPU allocation still has shared owners".into(),
+                ));
+            }
+            *lifecycle = AllocationLifecycle::Releasing;
         }
-        self.inner.release()
+        self.inner.release_after_start()
     }
 
     pub fn is_released(&self) -> Result<bool, GpuError> {
@@ -864,12 +903,57 @@ mod allocation_tests {
     }
 
     #[test]
+    fn concurrent_handle_clone_and_release_are_serialized() {
+        use std::sync::Barrier;
+        use std::thread;
+
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = Arc::new(GpuResidentAllocation::new(backend.clone(), descriptor));
+        let barrier = Arc::new(Barrier::new(2));
+
+        let clone_owner = Arc::clone(&allocation);
+        let clone_barrier = Arc::clone(&barrier);
+        let clone_thread = thread::spawn(move || {
+            clone_barrier.wait();
+            clone_owner.try_clone_handle()
+        });
+
+        let release_owner = Arc::clone(&allocation);
+        let release_barrier = Arc::clone(&barrier);
+        let release_thread = thread::spawn(move || {
+            release_barrier.wait();
+            release_owner.release()
+        });
+
+        let clone_result = clone_thread.join().unwrap();
+        let release_result = release_thread.join().unwrap();
+
+        match (clone_result, release_result) {
+            (Ok(shared), Err(_)) => {
+                drop(shared);
+                allocation.release().unwrap();
+            }
+            (Err(ResidencyError::Retired), Ok(())) => {}
+            (other_clone, other_release) => {
+                panic!(
+                    "unexpected clone/release race outcome: clone={:?}, release={:?}",
+                    other_clone.as_ref().map(|_| "cloned"),
+                    other_release
+                );
+            }
+        }
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn extra_shared_handle_prevents_explicit_release() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
-        let shared = allocation.clone();
+        let shared = allocation.try_clone_handle().unwrap();
 
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
