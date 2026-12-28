@@ -464,9 +464,8 @@ mod tests {
             for (source, destination) in source_chunks.iter().zip(output_chunks) {
                 for channel in 0..3 {
                     let offset = channel * 4;
-                    let value =
-                        f32::from_le_bytes(source[offset..offset + 4].try_into().unwrap())
-                            * multiplier;
+                    let value = f32::from_le_bytes(source[offset..offset + 4].try_into().unwrap())
+                        * multiplier;
                     destination[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
                 }
                 destination[12..16].copy_from_slice(&source[12..16]);
