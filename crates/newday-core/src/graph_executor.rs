@@ -638,6 +638,7 @@ impl ResidentResource {
 }
 
 /// A GPU tile remains device-resident until the caller explicitly requests readback.
+#[derive(Debug)]
 pub struct GpuResidentTile {
     allocation: GpuResidentAllocation,
     roi: Roi,
@@ -764,6 +765,7 @@ impl GpuResidentTile {
 }
 
 /// An intermediate output resource which can feed another out-of-place pass.
+#[derive(Debug)]
 pub struct GpuResidentOutput {
     allocation: GpuResidentAllocation,
     roi: Roi,
