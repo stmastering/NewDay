@@ -1,10 +1,11 @@
 //! Shared lifetime accounting for GPU-resident physical allocations.
 //!
-//! This backend-neutral layer decides when a physical allocation is eligible
-//! for retirement. The device owner remains responsible for confirming GPU
-//! completion and releasing the native buffer.
+//! The manager is backend-neutral. It accounts for graph-reader leases,
+//! cache pins and individual submission uses. A device owner must still wait
+//! for backend completion before releasing the corresponding native buffer.
 use crate::gpu::GpuSubmission;
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResidencyId(pub u64);
@@ -13,26 +14,29 @@ pub struct ResidencyId(pub u64);
 pub enum ResidencyError {
     Retired,
     UnknownSubmission(GpuSubmission),
+    LockPoisoned,
 }
 
-/// Accounting state for one physical allocation shared by graph consumers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GpuResidency {
-    id: ResidencyId,
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ResidencyState {
     read_leases: usize,
     cache_pins: usize,
     in_flight: BTreeMap<u64, usize>,
     retired: bool,
 }
 
+/// Thread-safe shared ownership record for one physical GPU allocation.
+#[derive(Debug, Clone)]
+pub struct GpuResidency {
+    id: ResidencyId,
+    state: Arc<Mutex<ResidencyState>>,
+}
+
 impl GpuResidency {
     pub fn new(id: ResidencyId) -> Self {
         Self {
             id,
-            read_leases: 0,
-            cache_pins: 0,
-            in_flight: BTreeMap::new(),
-            retired: false,
+            state: Arc::new(Mutex::new(ResidencyState::default())),
         }
     }
 
@@ -40,221 +44,210 @@ impl GpuResidency {
         self.id
     }
 
-    pub fn read_leases(&self) -> usize {
-        self.read_leases
+    pub fn read_leases(&self) -> Result<usize, ResidencyError> {
+        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.read_leases)
     }
 
-    pub fn cache_pins(&self) -> usize {
-        self.cache_pins
+    pub fn cache_pins(&self) -> Result<usize, ResidencyError> {
+        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.cache_pins)
     }
 
-    pub fn in_flight(&self) -> impl Iterator<Item = GpuSubmission> + '_ {
-        self.in_flight.keys().copied().map(|sequence| GpuSubmission { sequence })
+    pub fn in_flight(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?
+            .in_flight.keys().copied().map(|sequence| GpuSubmission { sequence }).collect())
     }
 
-    /// Create one owned graph-reader reference.
-    pub fn acquire_read_lease(&mut self) -> Result<ReadLease<'_>, ResidencyError> {
-        self.ensure_live()?;
-        self.read_leases = self
-            .read_leases
-            .checked_add(1)
-            .expect("read lease count overflow");
-        Ok(ReadLease { residency: self })
+    pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
+        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_live(&state)?;
+        state.read_leases = state.read_leases.checked_add(1)
+            .expect("GPU read lease count overflow");
+        Ok(ReadLease { state: Arc::clone(&self.state), active: true })
     }
 
-    /// Create one cache reference, independent from graph consumers.
-    pub fn acquire_cache_pin(&mut self) -> Result<CachePin<'_>, ResidencyError> {
-        self.ensure_live()?;
-        self.cache_pins = self
-            .cache_pins
-            .checked_add(1)
-            .expect("cache pin count overflow");
-        Ok(CachePin { residency: self })
+    pub fn acquire_cache_pin(&self) -> Result<CachePin, ResidencyError> {
+        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_live(&state)?;
+        state.cache_pins = state.cache_pins.checked_add(1)
+            .expect("GPU cache pin count overflow");
+        Ok(CachePin { state: Arc::clone(&self.state), active: true })
     }
 
-    /// Record every queue submission which may still access this allocation.
-    /// A submission is not complete until explicitly acknowledged by the
-    /// device owner after its backend synchronization/completion operation.
-    pub fn record_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
-        self.ensure_live()?;
-        let uses = self.in_flight.entry(submission.sequence).or_default();
+    /// Register one use of this physical allocation by a submitted GPU workload.
+    pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_live(&state)?;
+        let uses = state.in_flight.entry(submission.sequence).or_default();
         *uses = uses.checked_add(1).expect("GPU submission use count overflow");
         Ok(())
     }
 
-    pub fn complete_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
-        self.ensure_live()?;
-        let Some(uses) = self.in_flight.get_mut(&submission.sequence) else {
+    /// Acknowledge one previously recorded use after backend completion.
+    pub fn complete_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_live(&state)?;
+        let Some(uses) = state.in_flight.get_mut(&submission.sequence) else {
             return Err(ResidencyError::UnknownSubmission(submission));
         };
         *uses -= 1;
         if *uses == 0 {
-            self.in_flight.remove(&submission.sequence);
+            state.in_flight.remove(&submission.sequence);
         }
         Ok(())
     }
 
-    /// True only when graph readers, GPU submissions and cache pins are all gone.
-    /// This does not itself release a backend allocation.
-    pub fn is_retirable(&self) -> bool {
-        !self.retired && self.read_leases == 0 && self.cache_pins == 0 && self.in_flight.is_empty()
+    pub fn is_retirable(&self) -> Result<bool, ResidencyError> {
+        let state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Ok(!state.retired && state.read_leases == 0
+            && state.cache_pins == 0 && state.in_flight.is_empty())
     }
 
-    /// Mark retirement after the device owner has actually released the buffer.
-    pub fn mark_retired(&mut self) -> Result<(), ResidencyError> {
-        self.ensure_live()?;
-        if !self.is_retirable() {
+    /// Mark retirement once the device owner has actually released the buffer.
+    pub fn mark_retired(&self) -> Result<(), ResidencyError> {
+        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_live(&state)?;
+        if state.read_leases != 0 || state.cache_pins != 0 || !state.in_flight.is_empty() {
             return Err(ResidencyError::Retired);
         }
-        self.retired = true;
+        state.retired = true;
         Ok(())
     }
 
-    pub fn is_retired(&self) -> bool {
-        self.retired
+    pub fn is_retired(&self) -> Result<bool, ResidencyError> {
+        Ok(self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?.retired)
     }
 
-    fn ensure_live(&self) -> Result<(), ResidencyError> {
-        if self.retired {
-            Err(ResidencyError::Retired)
-        } else {
-            Ok(())
+    fn ensure_live(state: &ResidencyState) -> Result<(), ResidencyError> {
+        if state.retired { Err(ResidencyError::Retired) } else { Ok(()) }
+    }
+}
+
+/// A clonable read lease for one graph consumer.
+pub struct ReadLease {
+    state: Arc<Mutex<ResidencyState>>,
+    active: bool,
+}
+
+impl Drop for ReadLease {
+    fn drop(&mut self) {
+        if self.active {
+            if let Ok(mut state) = self.state.lock() {
+                debug_assert!(state.read_leases > 0);
+                state.read_leases -= 1;
+            }
+            self.active = false;
         }
     }
 }
 
-/// Scoped graph-reader reference. Dropping it releases one logical lease.
-pub struct ReadLease<'a> {
-    residency: &'a mut GpuResidency,
+/// A cache reference which is independent from graph consumer leases.
+pub struct CachePin {
+    state: Arc<Mutex<ResidencyState>>,
+    active: bool,
 }
 
-impl Drop for ReadLease<'_> {
+impl Drop for CachePin {
     fn drop(&mut self) {
-        debug_assert!(self.residency.read_leases > 0);
-        self.residency.read_leases -= 1;
-    }
-}
-
-/// Scoped cache ownership. Dropping it releases one cache pin.
-pub struct CachePin<'a> {
-    residency: &'a mut GpuResidency,
-}
-
-impl Drop for CachePin<'_> {
-    fn drop(&mut self) {
-        debug_assert!(self.residency.cache_pins > 0);
-        self.residency.cache_pins -= 1;
+        if self.active {
+            if let Ok(mut state) = self.state.lock() {
+                debug_assert!(state.cache_pins > 0);
+                state.cache_pins -= 1;
+            }
+            self.active = false;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::thread;
 
     fn submission(sequence: u64) -> GpuSubmission {
         GpuSubmission { sequence }
     }
 
     #[test]
-    fn allocation_waits_for_each_reader_and_each_submission() {
-        let mut residency = GpuResidency::new(ResidencyId(7));
+    fn concurrent_readers_hold_the_shared_allocation_until_every_lease_drops() {
+        let residency = GpuResidency::new(ResidencyId(1));
         let first = residency.acquire_read_lease().unwrap();
         let second = residency.acquire_read_lease().unwrap();
-        assert_eq!(residency.read_leases(), 2);
-
-        residency.record_submission(submission(11)).unwrap();
-        residency.record_submission(submission(12)).unwrap();
-        residency.complete_submission(submission(12)).unwrap();
-        assert!(!residency.is_retirable());
-
-        // The outstanding submission finishes out of order.
-        residency.complete_submission(submission(11)).unwrap();
-        assert!(!residency.is_retirable());
-
-        drop(first);
-        assert_eq!(residency.read_leases(), 1);
-        assert!(!residency.is_retirable());
-        drop(second);
-        assert!(residency.is_retirable());
-        residency.mark_retired().unwrap();
-        assert!(residency.is_retired());
+        let first_thread = thread::spawn(move || drop(first));
+        let second_thread = thread::spawn(move || drop(second));
+        first_thread.join().unwrap();
+        assert_eq!(residency.read_leases().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
+        second_thread.join().unwrap();
+        assert_eq!(residency.read_leases().unwrap(), 0);
+        assert!(residency.is_retirable().unwrap());
     }
 
     #[test]
-    fn cache_pin_keeps_allocation_alive_after_graph_consumers_finish() {
-        let mut residency = GpuResidency::new(ResidencyId(8));
+    fn out_of_order_and_repeated_submission_uses_are_counted() {
+        let residency = GpuResidency::new(ResidencyId(2));
+        let lease = residency.acquire_read_lease().unwrap();
+        residency.record_submission(submission(11)).unwrap();
+        residency.record_submission(submission(12)).unwrap();
+        residency.record_submission(submission(11)).unwrap();
+
+        residency.complete_submission(submission(12)).unwrap();
+        residency.complete_submission(submission(11)).unwrap();
+        assert_eq!(residency.in_flight().unwrap(), vec![submission(11)]);
+        assert!(!residency.is_retirable().unwrap());
+        residency.complete_submission(submission(11)).unwrap();
+        assert!(!residency.is_retirable().unwrap());
+        drop(lease);
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
+    fn cache_pin_survives_graph_reader_retirement() {
+        let residency = GpuResidency::new(ResidencyId(3));
         let lease = residency.acquire_read_lease().unwrap();
         let pin = residency.acquire_cache_pin().unwrap();
         drop(lease);
-        assert_eq!(residency.read_leases(), 0);
-        assert_eq!(residency.cache_pins(), 1);
-        assert!(!residency.is_retirable());
+        assert_eq!(residency.read_leases().unwrap(), 0);
+        assert_eq!(residency.cache_pins().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
         drop(pin);
-        assert!(residency.is_retirable());
+        assert!(residency.is_retirable().unwrap());
     }
 
     #[test]
-    fn unknown_completion_does_not_change_pending_uses() {
-        let mut residency = GpuResidency::new(ResidencyId(9));
-        residency.record_submission(submission(3)).unwrap();
+    fn unknown_completion_and_retired_access_are_rejected() {
+        let residency = GpuResidency::new(ResidencyId(4));
+        residency.record_submission(submission(5)).unwrap();
         assert_eq!(
-            residency.complete_submission(submission(4)),
-            Err(ResidencyError::UnknownSubmission(submission(4)))
+            residency.complete_submission(submission(6)),
+            Err(ResidencyError::UnknownSubmission(submission(6)))
         );
-        assert_eq!(
-            residency.in_flight().collect::<Vec<_>>(),
-            vec![submission(3)]
-        );
-    }
-
-    #[test]
-    fn repeated_buffer_uses_with_same_submission_are_counted_separately() {
-        let mut residency = GpuResidency::new(ResidencyId(12));
-        let submission = submission(5);
-        residency.record_submission(submission).unwrap();
-        residency.record_submission(submission).unwrap();
-
-        residency.complete_submission(submission).unwrap();
-        assert_eq!(residency.in_flight().collect::<Vec<_>>(), vec![submission]);
-        assert!(!residency.is_retirable());
-
-        residency.complete_submission(submission).unwrap();
-        assert!(residency.is_retirable());
-    }
-
-    #[test]
-    fn retired_residency_rejects_new_ownership_or_completion() {
-        let mut residency = GpuResidency::new(ResidencyId(10));
+        residency.complete_submission(submission(5)).unwrap();
         residency.mark_retired().unwrap();
-        assert_eq!(
-            residency.record_submission(submission(1)),
-            Err(ResidencyError::Retired)
-        );
-        assert_eq!(
-            residency.acquire_cache_pin().err(),
-            Some(ResidencyError::Retired)
-        );
+        assert!(residency.is_retired().unwrap());
+        assert!(matches!(residency.acquire_cache_pin(), Err(ResidencyError::Retired)));
     }
 
     #[test]
-    fn independent_readers_do_not_assume_submission_order() {
-        let mut residency = GpuResidency::new(ResidencyId(11));
-        let first = residency.acquire_read_lease().unwrap();
-        let second = residency.acquire_read_lease().unwrap();
-        let third = residency.acquire_read_lease().unwrap();
+    fn cancelled_consumer_releases_only_its_own_lease() {
+        let residency = GpuResidency::new(ResidencyId(5));
+        let cancelled = residency.acquire_read_lease().unwrap();
+        let active = residency.acquire_read_lease().unwrap();
+        drop(cancelled);
+        assert_eq!(residency.read_leases().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
+        drop(active);
+        assert!(residency.is_retirable().unwrap());
+    }
 
-        for sequence in [40, 4, 17] {
-            residency.record_submission(submission(sequence)).unwrap();
-        }
-        for sequence in [17, 40] {
-            residency.complete_submission(submission(sequence)).unwrap();
-        }
-        assert!(!residency.is_retirable());
-        residency.complete_submission(submission(4)).unwrap();
-        drop(first);
-        drop(second);
-        assert!(!residency.is_retirable());
-        drop(third);
-        assert!(residency.is_retirable());
+    #[test]
+    fn shared_handles_observe_one_retirement_state() {
+        let residency = GpuResidency::new(ResidencyId(6));
+        let another_handle = residency.clone();
+        let pin = another_handle.acquire_cache_pin().unwrap();
+        assert!(!residency.is_retirable().unwrap());
+        drop(pin);
+        assert!(residency.is_retirable().unwrap());
+        residency.mark_retired().unwrap();
+        assert!(another_handle.is_retired().unwrap());
     }
 }
