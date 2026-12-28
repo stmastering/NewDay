@@ -169,13 +169,20 @@ impl GpuGraphPlan {
             }
         }
 
+        // The requested output remains live until the host consumes the final
+        // result, even when it has no downstream graph consumer.
+        let output_resource = physical_resource_by_node[&output];
         let resources = required_order
             .iter()
             .filter(|id| physical_resource_by_node[id] == **id)
             .map(|id| GpuResourceLifetime {
                 resource: *id,
                 first_use: positions[id],
-                last_use: last_use[id],
+                last_use: if *id == output_resource {
+                    required_order.len()
+                } else {
+                    last_use[id]
+                },
                 gpu_resident: execution_by_node[id] == NodeExecution::Gpu,
             })
             .collect();
@@ -333,6 +340,23 @@ mod tests {
             .unwrap();
         assert_eq!(resident.last_use, 3);
         assert!(resident.gpu_resident);
+    }
+
+    #[test]
+    fn requested_gpu_output_lives_until_terminal_readback() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(2), roi(), &supported).unwrap();
+
+        let output = plan
+            .resources
+            .iter()
+            .find(|resource| resource.resource == NodeId(2))
+            .unwrap();
+        assert_eq!(output.last_use, plan.passes.len());
+        assert!(output.gpu_resident);
     }
 
     #[test]
