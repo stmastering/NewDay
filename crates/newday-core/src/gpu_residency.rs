@@ -1,0 +1,880 @@
+//! Shared lifetime accounting for GPU-resident physical allocations.
+//!
+//! A residency handle and every lease keep the physical backend allocation alive.
+//! Submission completion is explicit: a sequence is removed only after the backend
+//! owner has successfully synchronized that submission.
+use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
+use std::collections::BTreeMap;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
+
+static NEXT_RESIDENCY_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResidencyId(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResidencyError {
+    Retired,
+    InUse,
+    PendingSubmissions,
+    UnknownSubmission(GpuSubmission),
+    LockPoisoned,
+}
+
+impl std::fmt::Display for ResidencyError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Retired => formatter.write_str("GPU residency is retiring or retired"),
+            Self::InUse => {
+                formatter.write_str("GPU residency still has active readers or cache pins")
+            }
+            Self::PendingSubmissions => {
+                formatter.write_str("GPU residency still has pending submissions")
+            }
+            Self::UnknownSubmission(submission) => {
+                write!(formatter, "unknown GPU submission {}", submission.sequence)
+            }
+            Self::LockPoisoned => formatter.write_str("GPU residency state lock is poisoned"),
+        }
+    }
+}
+
+impl std::error::Error for ResidencyError {}
+
+impl ResidencyError {
+    pub fn message(self) -> String {
+        self.to_string()
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ResidencyState {
+    read_leases: usize,
+    cache_pins: usize,
+    in_flight: BTreeMap<u64, usize>,
+    retiring: bool,
+    retired: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AllocationLifecycle {
+    Active,
+    Releasing,
+    ReleaseFailed,
+    Released,
+}
+
+struct ResidentAllocationInner {
+    backend: Arc<dyn GpuBackend>,
+    descriptor: GpuBufferDescriptor,
+    residency: GpuResidency,
+    lifecycle: Mutex<AllocationLifecycle>,
+}
+
+impl ResidentAllocationInner {
+    fn synchronize_pending(&self) -> Result<(), GpuError> {
+        let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
+        for submission in &pending {
+            self.backend.synchronize(*submission)?;
+        }
+        // Only acknowledge the tracked use set after every wait succeeded.
+        // Partial completion tracking would make retries synchronize an
+        // incomplete view of the backend's outstanding work.
+        for submission in &pending {
+            self.residency
+                .complete_submission_all(*submission)
+                .map_err(residency_error_to_gpu)?;
+        }
+        Ok(())
+    }
+
+    fn release(&self) -> Result<(), GpuError> {
+        {
+            let mut lifecycle = self
+                .lifecycle
+                .lock()
+                .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
+            match *lifecycle {
+                AllocationLifecycle::Released => return Ok(()),
+                AllocationLifecycle::Releasing | AllocationLifecycle::ReleaseFailed => {
+                    return Err(GpuError::Backend(
+                        "GPU allocation retirement is already in progress or failed".into(),
+                    ));
+                }
+                AllocationLifecycle::Active => *lifecycle = AllocationLifecycle::Releasing,
+            }
+        }
+
+        if let Err(error) = self
+            .residency
+            .begin_retirement()
+            .map_err(residency_error_to_gpu)
+        {
+            self.set_lifecycle(AllocationLifecycle::Active)?;
+            return Err(error);
+        }
+
+        if let Err(error) = self.synchronize_pending() {
+            // Synchronization failure is retryable. Keep residency in Retiring
+            // state so no new consumers/submissions can race the retry.
+            self.set_lifecycle(AllocationLifecycle::Active)?;
+            return Err(error);
+        }
+
+        if let Err(error) = self.backend.release(self.descriptor.id) {
+            // release() may fail after partially touching backend state. Never
+            // retry an ambiguous native release: retaining/leaking the handle is
+            // safer than accidentally releasing a recycled ID twice.
+            self.set_lifecycle(AllocationLifecycle::ReleaseFailed)?;
+            return Err(error);
+        }
+
+        // Native release succeeded. Even if bookkeeping is poisoned, never call
+        // backend.release again for this ID.
+        self.set_lifecycle(AllocationLifecycle::Released)?;
+        self.residency
+            .finish_retirement()
+            .map_err(residency_error_to_gpu)
+    }
+
+    fn set_lifecycle(&self, next: AllocationLifecycle) -> Result<(), GpuError> {
+        let mut lifecycle = self
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
+        *lifecycle = next;
+        Ok(())
+    }
+}
+
+impl Drop for ResidentAllocationInner {
+    fn drop(&mut self) {
+        // Best-effort terminal cleanup. release() waits for every recorded use,
+        // refuses active leases/pins and releases the physical buffer at most once.
+        let _ = self.release();
+    }
+}
+
+/// A clonable handle to exactly one physical backend allocation.
+///
+/// Clones share a single retirement state and only the final Arc owner may
+/// attempt native release. Read leases and cache pins also retain this handle.
+#[derive(Clone)]
+pub struct GpuResidentAllocation {
+    inner: Arc<ResidentAllocationInner>,
+}
+
+impl GpuResidentAllocation {
+    pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
+        let id = loop {
+            let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
+            let next = current
+                .checked_add(1)
+                .expect("GPU residency ID space exhausted");
+            if NEXT_RESIDENCY_ID
+                .compare_exchange_weak(current, next, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                break ResidencyId(current);
+            }
+        };
+        Self {
+            inner: Arc::new(ResidentAllocationInner {
+                backend,
+                descriptor,
+                residency: GpuResidency::new(id),
+                lifecycle: Mutex::new(AllocationLifecycle::Active),
+            }),
+        }
+    }
+
+    pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
+        self.inner.descriptor
+    }
+
+    pub fn adapter_id(&self) -> crate::gpu::AdapterId {
+        self.inner.descriptor.adapter
+    }
+
+    pub fn layout(&self) -> crate::gpu::GpuBufferLayout {
+        self.inner.descriptor.layout
+    }
+
+    pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
+        &self.inner.backend
+    }
+
+    pub fn acquire_read_lease(&self) -> Result<GpuResidentReadLease, ResidencyError> {
+        let lease = self.inner.residency.acquire_read_lease()?;
+        Ok(GpuResidentReadLease {
+            _lease: lease,
+            allocation: self.clone(),
+        })
+    }
+
+    pub fn acquire_cache_pin(&self) -> Result<GpuResidentCachePin, ResidencyError> {
+        let pin = self.inner.residency.acquire_cache_pin()?;
+        Ok(GpuResidentCachePin {
+            _pin: pin,
+            allocation: self.clone(),
+        })
+    }
+
+    /// Register one use after acquiring a read lease for the submitted work.
+    pub(crate) fn record_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
+        self.inner.residency.record_submission(submission)
+    }
+
+    /// Seal the allocation against new consumers and wait before host readback.
+    pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
+        self.inner
+            .residency
+            .begin_retirement()
+            .map_err(residency_error_to_gpu)?;
+        self.inner.synchronize_pending()
+    }
+
+    /// Release after all external handles, consumer/cache leases and GPU uses end.
+    pub fn release(&self) -> Result<(), GpuError> {
+        if Arc::strong_count(&self.inner) != 1 {
+            return Err(GpuError::Backend(
+                "GPU allocation still has shared owners".into(),
+            ));
+        }
+        self.inner.release()
+    }
+
+    pub fn is_released(&self) -> Result<bool, GpuError> {
+        let lifecycle = self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
+        Ok(*lifecycle == AllocationLifecycle::Released)
+    }
+}
+
+/// Reader lease owns both the logical count and a strong physical-allocation handle.
+pub struct GpuResidentReadLease {
+    // Drop the logical reference before the strong allocation handle, so the
+    // final handle can safely retire the buffer from its Drop implementation.
+    _lease: ReadLease,
+    allocation: GpuResidentAllocation,
+}
+
+impl GpuResidentReadLease {
+    pub fn allocation(&self) -> &GpuResidentAllocation {
+        &self.allocation
+    }
+}
+
+/// Cache pin owns both the cache reference and a strong physical-allocation handle.
+pub struct GpuResidentCachePin {
+    // The cache pin must be dropped before the final strong allocation handle.
+    _pin: CachePin,
+    allocation: GpuResidentAllocation,
+}
+
+impl GpuResidentCachePin {
+    pub fn allocation(&self) -> &GpuResidentAllocation {
+        &self.allocation
+    }
+}
+
+fn residency_error_to_gpu(error: ResidencyError) -> GpuError {
+    GpuError::Backend(format!("GPU residency state error: {error:?}"))
+}
+
+/// Thread-safe shared ownership record for one physical GPU allocation.
+#[derive(Debug, Clone)]
+pub struct GpuResidency {
+    id: ResidencyId,
+    state: Arc<Mutex<ResidencyState>>,
+}
+
+impl GpuResidency {
+    pub fn new(id: ResidencyId) -> Self {
+        Self {
+            id,
+            state: Arc::new(Mutex::new(ResidencyState::default())),
+        }
+    }
+
+    pub fn id(&self) -> ResidencyId {
+        self.id
+    }
+
+    pub fn read_leases(&self) -> Result<usize, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .read_leases)
+    }
+
+    pub fn cache_pins(&self) -> Result<usize, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .cache_pins)
+    }
+
+    pub fn in_flight(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .in_flight
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
+    }
+
+    pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        state.read_leases = state
+            .read_leases
+            .checked_add(1)
+            .expect("GPU read lease count overflow");
+        Ok(ReadLease {
+            state: Arc::clone(&self.state),
+            active: true,
+        })
+    }
+
+    pub fn acquire_cache_pin(&self) -> Result<CachePin, ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        state.cache_pins = state
+            .cache_pins
+            .checked_add(1)
+            .expect("GPU cache pin count overflow");
+        Ok(CachePin {
+            state: Arc::clone(&self.state),
+            active: true,
+        })
+    }
+
+    /// Register one use of this physical allocation by a submitted GPU workload.
+    pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        let uses = state.in_flight.entry(submission.sequence).or_default();
+        *uses = uses
+            .checked_add(1)
+            .expect("GPU submission use count overflow");
+        Ok(())
+    }
+
+    /// Acknowledge one previously recorded use after backend completion.
+    pub fn complete_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        let Some(uses) = state.in_flight.get_mut(&submission.sequence) else {
+            return Err(ResidencyError::UnknownSubmission(submission));
+        };
+        *uses -= 1;
+        if *uses == 0 {
+            state.in_flight.remove(&submission.sequence);
+        }
+        Ok(())
+    }
+
+    /// Complete all registered resource uses covered by a successful backend
+    /// synchronization of this submission.
+    fn complete_submission_all(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        if state.in_flight.remove(&submission.sequence).is_none() {
+            return Err(ResidencyError::UnknownSubmission(submission));
+        }
+        Ok(())
+    }
+
+    pub fn is_retirable(&self) -> Result<bool, ResidencyError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Ok(!state.retiring
+            && !state.retired
+            && state.read_leases == 0
+            && state.cache_pins == 0
+            && state.in_flight.is_empty())
+    }
+
+    /// Atomically prevent new leases/submissions and start retirement.
+    fn begin_retirement(&self) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        if !state.retiring {
+            if state.read_leases != 0 || state.cache_pins != 0 {
+                return Err(ResidencyError::InUse);
+            }
+            state.retiring = true;
+        }
+        Ok(())
+    }
+
+    /// Mark retirement complete after native release has succeeded.
+    fn finish_retirement(&self) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if !state.retiring {
+            return Err(ResidencyError::Retired);
+        }
+        if !state.in_flight.is_empty() {
+            return Err(ResidencyError::PendingSubmissions);
+        }
+        state.retiring = false;
+        state.retired = true;
+        Ok(())
+    }
+
+    /// Compatibility helper for backend-neutral accounting tests.
+    pub fn mark_retired(&self) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        if state.read_leases != 0 || state.cache_pins != 0 {
+            return Err(ResidencyError::InUse);
+        }
+        if !state.in_flight.is_empty() {
+            return Err(ResidencyError::PendingSubmissions);
+        }
+        state.retired = true;
+        Ok(())
+    }
+
+    pub fn is_retired(&self) -> Result<bool, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .retired)
+    }
+
+    fn ensure_active(state: &ResidencyState) -> Result<(), ResidencyError> {
+        if state.retired || state.retiring {
+            Err(ResidencyError::Retired)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// A clonable read lease for one graph consumer.
+pub struct ReadLease {
+    state: Arc<Mutex<ResidencyState>>,
+    active: bool,
+}
+
+impl Drop for ReadLease {
+    fn drop(&mut self) {
+        if self.active {
+            if let Ok(mut state) = self.state.lock() {
+                debug_assert!(state.read_leases > 0);
+                state.read_leases -= 1;
+            }
+            self.active = false;
+        }
+    }
+}
+
+/// A cache reference which is independent from graph consumer leases.
+pub struct CachePin {
+    state: Arc<Mutex<ResidencyState>>,
+    active: bool,
+}
+
+impl Drop for CachePin {
+    fn drop(&mut self) {
+        if self.active {
+            if let Ok(mut state) = self.state.lock() {
+                debug_assert!(state.cache_pins > 0);
+                state.cache_pins -= 1;
+            }
+            self.active = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+
+    fn submission(sequence: u64) -> GpuSubmission {
+        GpuSubmission { sequence }
+    }
+
+    #[test]
+    fn concurrent_readers_hold_the_shared_allocation_until_every_lease_drops() {
+        use std::sync::mpsc;
+
+        let residency = GpuResidency::new(ResidencyId(1));
+        let first = residency.acquire_read_lease().unwrap();
+        let second = residency.acquire_read_lease().unwrap();
+        let (first_dropped_tx, first_dropped_rx) = mpsc::channel();
+        let (release_second_tx, release_second_rx) = mpsc::channel();
+
+        let first_thread = thread::spawn(move || {
+            drop(first);
+            first_dropped_tx.send(()).unwrap();
+        });
+        let second_thread = thread::spawn(move || {
+            release_second_rx.recv().unwrap();
+            drop(second);
+        });
+
+        first_dropped_rx.recv().unwrap();
+        first_thread.join().unwrap();
+        assert_eq!(residency.read_leases().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
+
+        release_second_tx.send(()).unwrap();
+        second_thread.join().unwrap();
+        assert_eq!(residency.read_leases().unwrap(), 0);
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
+    fn out_of_order_and_repeated_submission_uses_are_counted() {
+        let residency = GpuResidency::new(ResidencyId(2));
+        let lease = residency.acquire_read_lease().unwrap();
+        residency.record_submission(submission(11)).unwrap();
+        residency.record_submission(submission(12)).unwrap();
+        residency.record_submission(submission(11)).unwrap();
+
+        residency.complete_submission(submission(12)).unwrap();
+        residency.complete_submission(submission(11)).unwrap();
+        assert_eq!(residency.in_flight().unwrap(), vec![submission(11)]);
+        assert!(!residency.is_retirable().unwrap());
+        residency.complete_submission(submission(11)).unwrap();
+        assert!(!residency.is_retirable().unwrap());
+        drop(lease);
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
+    fn cache_pin_survives_graph_reader_retirement() {
+        let residency = GpuResidency::new(ResidencyId(3));
+        let lease = residency.acquire_read_lease().unwrap();
+        let pin = residency.acquire_cache_pin().unwrap();
+        drop(lease);
+        assert_eq!(residency.read_leases().unwrap(), 0);
+        assert_eq!(residency.cache_pins().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
+        drop(pin);
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
+    fn unknown_completion_and_retired_access_are_rejected() {
+        let residency = GpuResidency::new(ResidencyId(4));
+        residency.record_submission(submission(5)).unwrap();
+        assert_eq!(
+            residency.complete_submission(submission(6)),
+            Err(ResidencyError::UnknownSubmission(submission(6)))
+        );
+        residency.complete_submission(submission(5)).unwrap();
+        residency.mark_retired().unwrap();
+        assert!(residency.is_retired().unwrap());
+        assert!(matches!(
+            residency.acquire_cache_pin(),
+            Err(ResidencyError::Retired)
+        ));
+    }
+
+    #[test]
+    fn direct_retirement_does_not_seal_a_resource_with_pending_submissions() {
+        let residency = GpuResidency::new(ResidencyId(7));
+        let submission = submission(71);
+        residency.record_submission(submission).unwrap();
+
+        assert_eq!(
+            residency.mark_retired(),
+            Err(ResidencyError::PendingSubmissions)
+        );
+        assert!(residency.complete_submission(submission).is_ok());
+        assert!(residency.is_retirable().unwrap());
+        residency.mark_retired().unwrap();
+        assert!(residency.is_retired().unwrap());
+    }
+
+    #[test]
+    fn cancelled_consumer_releases_only_its_own_lease() {
+        let residency = GpuResidency::new(ResidencyId(5));
+        let cancelled = residency.acquire_read_lease().unwrap();
+        let active = residency.acquire_read_lease().unwrap();
+        drop(cancelled);
+        assert_eq!(residency.read_leases().unwrap(), 1);
+        assert!(!residency.is_retirable().unwrap());
+        drop(active);
+        assert!(residency.is_retirable().unwrap());
+    }
+
+    #[test]
+    fn shared_handles_observe_one_retirement_state() {
+        let residency = GpuResidency::new(ResidencyId(6));
+        let another_handle = residency.clone();
+        let pin = another_handle.acquire_cache_pin().unwrap();
+        assert!(!residency.is_retirable().unwrap());
+        drop(pin);
+        assert!(residency.is_retirable().unwrap());
+        residency.mark_retired().unwrap();
+        assert!(another_handle.is_retired().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+    use crate::gpu::{
+        AdapterId, GpuBufferId, GpuBufferLayout, GpuCapabilities, GpuKernelParameters,
+        GpuPixelFormat, GpuReadback,
+    };
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+    struct MockBackend {
+        next_id: AtomicU64,
+        release_count: AtomicUsize,
+        sync_count: AtomicUsize,
+        fail_next_sync: std::sync::atomic::AtomicBool,
+        fail_next_release: std::sync::atomic::AtomicBool,
+    }
+
+    impl MockBackend {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                next_id: AtomicU64::new(1),
+                release_count: AtomicUsize::new(0),
+                sync_count: AtomicUsize::new(0),
+                fail_next_sync: std::sync::atomic::AtomicBool::new(false),
+                fail_next_release: std::sync::atomic::AtomicBool::new(false),
+            })
+        }
+
+        fn fail_next_sync(&self) {
+            self.fail_next_sync.store(true, Ordering::SeqCst);
+        }
+
+        fn fail_next_release(&self) {
+            self.fail_next_release.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl GpuBackend for MockBackend {
+        fn adapter_id(&self) -> crate::gpu::AdapterId {
+            AdapterId(1)
+        }
+
+        fn capabilities(&self) -> GpuCapabilities {
+            GpuCapabilities {
+                max_buffer_size: 1 << 30,
+                max_storage_buffer_binding_size: 1 << 28,
+                max_workgroups_per_dimension: 65535,
+                supports_f32_storage: true,
+            }
+        }
+
+        fn allocate(
+            &self,
+            layout: crate::gpu::GpuBufferLayout,
+        ) -> Result<GpuBufferDescriptor, GpuError> {
+            let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+            Ok(GpuBufferDescriptor {
+                id: GpuBufferId(id),
+                adapter: self.adapter_id(),
+                layout,
+                allocation_bytes: layout.byte_len()?,
+            })
+        }
+
+        fn release(&self, _buffer: GpuBufferId) -> Result<(), GpuError> {
+            if self.fail_next_release.swap(false, Ordering::SeqCst) {
+                return Err(GpuError::Backend("injected release failure".into()));
+            }
+            self.release_count.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            _bytes: &[u8],
+        ) -> Result<GpuBufferDescriptor, GpuError> {
+            self.allocate(layout)
+        }
+
+        fn readback(&self, buffer: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            let _ = buffer;
+            let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float)?;
+            GpuReadback::new(layout, Arc::from(vec![0_u8; 16]))
+        }
+
+        fn dispatch(
+            &self,
+            _buffer: GpuBufferId,
+            _parameters: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            self.sync_count.fetch_add(0, Ordering::Relaxed);
+            Ok(GpuSubmission { sequence: 1 })
+        }
+
+        fn dispatch_into(
+            &self,
+            _input: GpuBufferId,
+            _output: GpuBufferId,
+            _parameters: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            Ok(GpuSubmission { sequence: 1 })
+        }
+
+        fn synchronize(&self, _submission: GpuSubmission) -> Result<(), GpuError> {
+            self.sync_count.fetch_add(1, Ordering::SeqCst);
+            if self.fail_next_sync.swap(false, Ordering::SeqCst) {
+                return Err(GpuError::Backend("injected synchronization failure".into()));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn read_lease_keeps_native_buffer_alive_until_last_owner_drops() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let lease = allocation.acquire_read_lease().unwrap();
+        drop(allocation);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        drop(lease);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn release_synchronizes_every_distinct_pending_submission_before_release() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        allocation
+            .record_submission(GpuSubmission { sequence: 2 })
+            .unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 4 })
+            .unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 2 })
+            .unwrap();
+        allocation.release().unwrap();
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+        allocation.release().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn release_refuses_a_live_cache_pin_without_freeing_native_memory() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let pin = allocation.acquire_cache_pin().unwrap();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        drop(pin);
+        allocation.release().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn failed_backend_synchronization_keeps_native_memory_allocated_and_can_retry() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        allocation
+            .record_submission(GpuSubmission { sequence: 9 })
+            .unwrap();
+
+        backend.fail_next_sync();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation
+            .record_submission(GpuSubmission { sequence: 10 })
+            .is_err());
+
+        allocation.release().unwrap();
+        assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn ambiguous_backend_release_failure_is_never_retried() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+
+        backend.fail_next_release();
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        assert!(allocation
+            .record_submission(GpuSubmission { sequence: 77 })
+            .is_err());
+    }
+
+    #[test]
+    fn extra_shared_handle_prevents_explicit_release() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let shared = allocation.clone();
+
+        assert!(allocation.release().is_err());
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+        drop(shared);
+        allocation.release().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+}
