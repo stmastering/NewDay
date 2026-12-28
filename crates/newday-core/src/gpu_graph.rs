@@ -95,8 +95,8 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::Graph(GraphError::UnknownNode(output)));
         }
 
-        let mut source_count = 0usize;
         let mut physical_by_node = BTreeMap::new();
+        let mut source = None;
         for id in &ordered {
             let node = graph
                 .node(*id)
@@ -109,8 +109,7 @@ impl GpuOperationRegistry {
 
             match node.inputs.as_slice() {
                 [] => {
-                    source_count += 1;
-                    if source_count != 1 {
+                    if source.replace(*id).is_some() {
                         return Err(GpuPreflightError::NotLinearChain(*id));
                     }
                     physical_by_node.insert(*id, *id);
@@ -142,14 +141,10 @@ impl GpuOperationRegistry {
             }
         }
 
-        if source_count != 1 || !physical_by_node.contains_key(&output) {
+        if source.is_none() || !physical_by_node.contains_key(&output) {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
-        let output_resource = physical_by_node[&output];
-        if output_resource == NodeId(0) && output != NodeId(0) {
-            return Err(GpuPreflightError::NotLinearChain(output));
-        }
         Ok(ordered)
     }
 
