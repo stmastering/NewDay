@@ -29,6 +29,7 @@ struct ResidencyState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AllocationLifecycle {
     Active,
+    Releasing,
     Released,
 }
 
@@ -56,32 +57,46 @@ impl ResidentAllocationInner {
 
     fn release(&self) -> Result<(), GpuError> {
         {
-            let lifecycle = self
+            let mut lifecycle = self
                 .lifecycle
                 .lock()
                 .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
-            if *lifecycle == AllocationLifecycle::Released {
-                return Ok(());
+            match *lifecycle {
+                AllocationLifecycle::Released => return Ok(()),
+                AllocationLifecycle::Releasing => {
+                    return Err(GpuError::Backend(
+                        "GPU allocation retirement is already in progress".into(),
+                    ));
+                }
+                AllocationLifecycle::Active => *lifecycle = AllocationLifecycle::Releasing,
             }
         }
 
-        // If a reader, cache pin or queued GPU use remains, do not release native
-        // memory. This is intentionally a safe leak instead of a use-after-free.
-        self.residency
-            .begin_retirement()
-            .map_err(residency_error_to_gpu)?;
-        self.synchronize_pending()?;
-        self.backend.release(self.descriptor.id)?;
+        let result = (|| {
+            // If a reader or cache pin remains, do not release native memory.
+            self.residency
+                .begin_retirement()
+                .map_err(residency_error_to_gpu)?;
+            self.synchronize_pending()?;
+            self.backend.release(self.descriptor.id)?;
+            self.residency
+                .finish_retirement()
+                .map_err(residency_error_to_gpu)?;
+            Ok(())
+        })();
 
         let mut lifecycle = self
             .lifecycle
             .lock()
             .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
-        *lifecycle = AllocationLifecycle::Released;
-        self.residency
-            .finish_retirement()
-            .map_err(residency_error_to_gpu)?;
-        Ok(())
+        *lifecycle = if result.is_ok() {
+            AllocationLifecycle::Released
+        } else {
+            // A failed sync/release leaves the allocation non-recyclable. It
+            // remains in Retiring state and an explicit later release may retry.
+            AllocationLifecycle::Active
+        };
+        result
     }
 }
 
@@ -141,16 +156,16 @@ impl GpuResidentAllocation {
     pub fn acquire_read_lease(&self) -> Result<GpuResidentReadLease, ResidencyError> {
         let lease = self.inner.residency.acquire_read_lease()?;
         Ok(GpuResidentReadLease {
-            allocation: self.clone(),
             _lease: lease,
+            allocation: self.clone(),
         })
     }
 
     pub fn acquire_cache_pin(&self) -> Result<GpuResidentCachePin, ResidencyError> {
         let pin = self.inner.residency.acquire_cache_pin()?;
         Ok(GpuResidentCachePin {
-            allocation: self.clone(),
             _pin: pin,
+            allocation: self.clone(),
         })
     }
 
@@ -181,8 +196,10 @@ impl GpuResidentAllocation {
 
 /// Reader lease owns both the logical count and a strong physical-allocation handle.
 pub struct GpuResidentReadLease {
-    allocation: GpuResidentAllocation,
+    // Drop the logical reference before the strong allocation handle, so the
+    // final handle can safely retire the buffer from its Drop implementation.
     _lease: ReadLease,
+    allocation: GpuResidentAllocation,
 }
 
 impl GpuResidentReadLease {
@@ -193,8 +210,9 @@ impl GpuResidentReadLease {
 
 /// Cache pin owns both the cache reference and a strong physical-allocation handle.
 pub struct GpuResidentCachePin {
-    allocation: GpuResidentAllocation,
+    // The cache pin must be dropped before the final strong allocation handle.
     _pin: CachePin,
+    allocation: GpuResidentAllocation,
 }
 
 impl GpuResidentCachePin {
