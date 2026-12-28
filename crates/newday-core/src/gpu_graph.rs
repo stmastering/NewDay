@@ -58,8 +58,6 @@ pub struct GpuGraphPlan {
 }
 
 /// Validated registry mapping graph operation IDs to concrete GPU implementations.
-///
-/// The CPU operation registry and parameter serialization remain independent.
 #[derive(Default)]
 pub struct GpuOperationRegistry {
     operations: BTreeMap<String, Arc<dyn GpuGraphOperation>>,
@@ -93,20 +91,7 @@ impl GpuOperationRegistry {
         self.operations.keys().cloned().collect()
     }
 
-    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
-        let implementation = self
-            .get(&node.operation)
-            .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
-        let parameters = implementation
-            .parameters_for(node)
-            .map_err(GpuRegistryError::InvalidParameters)?;
-        parameters
-            .validate()
-            .map_err(GpuRegistryError::InvalidParameters)?;
-        Ok(parameters)
-    }
-
-    pub fn parameters_for_node(
+    pub fn parameters_for(
         &self,
         node: &Node,
         graph_parameters: &GpuGraphParameters,
@@ -117,6 +102,70 @@ impl GpuOperationRegistry {
             ));
         }
         graph_parameters.parameters_for(node)
+    }
+}
+
+/// A typed GPU parameter snapshot tied to the exact cache fingerprint of a node.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpuNodeParameters {
+    pub parameter_fingerprint: [u8; 32],
+    pub parameters: GpuKernelParameters,
+}
+
+impl GpuNodeParameters {
+    pub fn new(
+        parameter_fingerprint: [u8; 32],
+        parameters: GpuKernelParameters,
+    ) -> Result<Self, GpuRegistryError> {
+        parameters
+            .validate()
+            .map_err(GpuRegistryError::InvalidParameters)?;
+        Ok(Self {
+            parameter_fingerprint,
+            parameters,
+        })
+    }
+
+    pub fn validate_for(&self, node: &Node) -> Result<(), GpuRegistryError> {
+        if self.parameter_fingerprint != node.parameter_fingerprint {
+            return Err(GpuRegistryError::ParameterFingerprintMismatch { node: node.id });
+        }
+        self.parameters
+            .validate()
+            .map_err(GpuRegistryError::InvalidParameters)
+    }
+}
+
+/// Immutable-at-use per-node GPU parameter map supplied by the graph/document layer.
+/// It deliberately does not alter the existing CPU graph request or operation APIs.
+#[derive(Debug, Default, Clone)]
+pub struct GpuGraphParameters {
+    nodes: BTreeMap<NodeId, GpuNodeParameters>,
+}
+
+impl GpuGraphParameters {
+    pub fn insert(
+        &mut self,
+        node: NodeId,
+        parameters: GpuNodeParameters,
+    ) -> Result<(), GpuRegistryError> {
+        if self.nodes.contains_key(&node) {
+            return Err(GpuRegistryError::DuplicateNodeParameters(node));
+        }
+        self.nodes.insert(node, parameters);
+        Ok(())
+    }
+
+    pub fn get(&self, node: NodeId) -> Option<&GpuNodeParameters> {
+        self.nodes.get(&node)
+    }
+
+    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
+        let snapshot = self
+            .get(node.id)
+            .ok_or(GpuRegistryError::MissingNodeParameters(node.id))?;
+        snapshot.validate_for(node)?;
+        Ok(snapshot.parameters)
     }
 }
 
