@@ -141,3 +141,10 @@ Always refresh live branch, PR and CI state before merging.
 - CI run #863 exposed a compile error in the generation-token insertion: a derive attribute was incorrectly attached to a static, and atomic imports were missing. Both compile issues were corrected.
 - The initial PR description overstated the implementation: `GpuResidentAllocation` is not stamped with an owner generation. The increment now exposes a unique `GpuDeviceOwner::generation()` identity and a uniqueness regression test only. Cross-generation retirement rejection and stale-handle invalidation remain unimplemented and must not be claimed.
 - Re-run the complete Windows CI on the latest head. Keep fan-out disabled.
+
+
+## PR #16 audit correction
+
+- The first CI-passing iteration only exposed an owner counter; it did not stamp resident allocations. The incomplete public generation API has been removed pending an end-to-end implementation.
+- Earlier generation-stamping work was found in the branch's pre-sync history, but the subsequent merge-current-main commit reverted it from `gpu_residency.rs` and `graph_executor.rs`. It cannot be claimed as implemented.
+- Current `gpu_residency.rs`, `graph_executor.rs` and `color_pipeline.rs` trees are identical to `main`; the intended GPU feature must be reimplemented against these exact current sources, then tested on final head. No merge until then.
