@@ -128,3 +128,9 @@ Always refresh live branch, PR and CI state before merging.
 - Windows push run #688 and PR run #689 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head.
 - Scope remains strict unary, zero-halo RGBA32F linear-chain execution. There is still no general accepted-submission recovery receipt, device-owned asynchronous retirement queue, real device-generation invalidation, GPU fan-out, global VRAM budget or device-loss fallback.
 
+## PR #16 CI correction
+
+- Windows run #831 failed during workspace tests after compilation reported three E0425 errors: the test helper `test_device` was private to the sibling `gpu_resident_tests` module while wgpu-feature tests called it from another test module.
+- Exposed the existing helper as `pub(super)` and removed an unused `GpuDeviceOwner::owns` helper to prevent a later Clippy failure.
+- Follow-up commits: `c75fc2da4fe776bcc35ec164fa906b8513c68100` and `dd4766a558e2b8897ee86ae6b997ab69f8b34c3d`.
+- The corrected final head requires a fresh Windows CI run. No success is claimed yet; do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests pass on that exact head.
