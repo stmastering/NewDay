@@ -239,6 +239,34 @@ impl GpuRetirementQueue {
             .pending
             .len())
     }
+
+    /// Consume the terminal result for a ticket.
+    ///
+    /// Returns `None` while the allocation is still queued. A completed or
+    /// failed result is removed from the device owner's status ledger.
+    fn take_result(
+        &self,
+        ticket: RetirementTicket,
+    ) -> Result<Option<Result<(), GpuError>>, RetirementQueueError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| RetirementQueueError::QueuePoisoned)?;
+        if state.completed.remove(&ticket.sequence()).is_some() {
+            return Ok(Some(Ok(())));
+        }
+        if let Some(error) = state.failed.remove(&ticket.sequence()) {
+            return Ok(Some(Err(error)));
+        }
+        if state
+            .pending
+            .iter()
+            .any(|pending| pending.ticket == ticket)
+        {
+            return Ok(None);
+        }
+        Err(RetirementQueueError::UnknownTicket(ticket))
+    }
 }
 
 impl Drop for GpuRetirementQueue {
@@ -310,6 +338,15 @@ impl GpuDeviceOwner {
 
     pub fn pending_retirements(&self) -> Result<usize, RetirementQueueError> {
         self.retirement_queue.pending_count()
+    }
+
+    /// Consume a terminal result, removing it from the device owner's ticket ledger.
+    /// Returns `None` while the retirement is still pending.
+    pub fn take_retirement_result(
+        &self,
+        ticket: RetirementTicket,
+    ) -> Result<Option<Result<(), GpuError>>, RetirementQueueError> {
+        self.retirement_queue.take_result(ticket)
     }
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
@@ -479,12 +516,14 @@ mod tests {
         assert_eq!(backend.release_successes.load(Ordering::SeqCst), 0);
         assert_eq!(backend.device_poll_count.load(Ordering::SeqCst), 1);
 
-        backend.complete(first.sequence);
+        // Complete the second receipt first. The allocation remains retained
+        // until the earlier source use has also completed.
+        backend.complete(second.sequence);
         let poll = owner.poll_retirements().unwrap();
         assert_eq!(poll.pending_allocations, 1);
         assert_eq!(backend.release_successes.load(Ordering::SeqCst), 0);
 
-        backend.complete(second.sequence);
+        backend.complete(first.sequence);
         let poll = owner.poll_retirements().unwrap();
         assert_eq!(poll.completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
