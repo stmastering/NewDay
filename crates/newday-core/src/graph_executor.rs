@@ -640,6 +640,39 @@ impl GpuResidentTile {
         self.descriptor.adapter
     }
 
+    /// Device-side resource metadata; no host pixel data is exposed.
+    pub fn layout(&self) -> GpuBufferLayout {
+        self.descriptor.layout
+    }
+
+    pub fn roi(&self) -> Roi {
+        self.roi
+    }
+
+    /// Dispatch through a typed graph operation while keeping the tile resident.
+    pub fn dispatch_operation(
+        &mut self,
+        node: &Node,
+        operation: &dyn crate::gpu_graph::GpuGraphOperation,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        if operation.operation_id() != node.operation {
+            return Err(TileExecutionError::Operation(
+                "GPU operation ID does not match graph node".into(),
+            ));
+        }
+        let parameters = operation.parameters_for(node)?;
+        parameters.validate()?;
+        let submission = self.backend.dispatch(self.descriptor.id, parameters)?;
+        self.last_submission = Some(submission);
+        Ok(())
+    }
+
+    /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
             .backend
