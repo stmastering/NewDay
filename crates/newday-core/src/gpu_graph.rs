@@ -113,6 +113,9 @@ pub enum GpuRegistryError {
     DuplicateOperation(String),
     UnsupportedOperation(String),
     InvalidParameters(GpuError),
+    MissingNodeParameters(NodeId),
+    DuplicateNodeParameters(NodeId),
+    ParameterFingerprintMismatch { node: NodeId },
 }
 
 impl std::fmt::Display for GpuRegistryError {
@@ -454,6 +457,70 @@ mod tests {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpuNodeParameters {
+    pub parameter_fingerprint: [u8; 32],
+    pub parameters: GpuKernelParameters,
+}
+
+impl GpuNodeParameters {
+    pub fn new(
+        parameter_fingerprint: [u8; 32],
+        parameters: GpuKernelParameters,
+    ) -> Result<Self, GpuRegistryError> {
+        parameters
+            .validate()
+            .map_err(GpuRegistryError::InvalidParameters)?;
+        Ok(Self {
+            parameter_fingerprint,
+            parameters,
+        })
+    }
+
+    pub fn validate_for(&self, node: &Node) -> Result<(), GpuRegistryError> {
+        if self.parameter_fingerprint != node.parameter_fingerprint {
+            return Err(GpuRegistryError::ParameterFingerprintMismatch {
+                node: node.id,
+            });
+        }
+        self.parameters
+            .validate()
+            .map_err(GpuRegistryError::InvalidParameters)
+    }
+}
+
+/// Per-node GPU parameter snapshot. Values are supplied by the graph/document
+/// parameter owner; the registry only validates their operation-specific encoding.
+#[derive(Debug, Default, Clone)]
+pub struct GpuGraphParameters {
+    nodes: BTreeMap<NodeId, GpuNodeParameters>,
+}
+
+impl GpuGraphParameters {
+    pub fn insert(
+        &mut self,
+        node: NodeId,
+        parameters: GpuNodeParameters,
+    ) -> Result<(), GpuRegistryError> {
+        if self.nodes.insert(node, parameters).is_some() {
+            return Err(GpuRegistryError::DuplicateNodeParameters(node));
+        }
+        Ok(())
+    }
+
+    pub fn get(&self, node: NodeId) -> Option<&GpuNodeParameters> {
+        self.nodes.get(&node)
+    }
+
+    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
+        let parameters = self
+            .get(node.id)
+            .ok_or(GpuRegistryError::MissingNodeParameters(node.id))?;
+        parameters.validate_for(node)?;
+        Ok(parameters.parameters)
+    }
+}
+
 #[cfg(test)]
 mod registry_tests {
     use super::*;
@@ -483,6 +550,64 @@ mod registry_tests {
             enabled: true,
             input_halo: RoiHalo::default(),
         }
+    }
+
+
+    fn parameter_snapshot(node: &Node, stops: f32) -> GpuNodeParameters {
+        GpuNodeParameters::new(
+            node.parameter_fingerprint,
+            GpuKernelParameters::Exposure { stops },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn per_node_parameters_are_distinct_and_fingerprint_checked() {
+        let first = test_node("exposure");
+        let mut second = first.clone();
+        second.id = NodeId(3);
+        second.parameter_fingerprint = [0xBB; 32];
+
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(first.id, parameter_snapshot(&first, 0.5))
+            .unwrap();
+        parameters
+            .insert(second.id, parameter_snapshot(&second, 2.0))
+            .unwrap();
+
+        assert_eq!(
+            parameters.parameters_for(&first).unwrap(),
+            GpuKernelParameters::Exposure { stops: 0.5 }
+        );
+        assert_eq!(
+            parameters.parameters_for(&second).unwrap(),
+            GpuKernelParameters::Exposure { stops: 2.0 }
+        );
+
+        let mut stale = second;
+        stale.parameter_fingerprint = [0xCC; 32];
+        assert_eq!(
+            parameters.parameters_for(&stale),
+            Err(GpuRegistryError::ParameterFingerprintMismatch { node: stale.id })
+        );
+    }
+
+    #[test]
+    fn per_node_parameters_reject_missing_and_duplicate_entries() {
+        let node = test_node("exposure");
+        let mut parameters = GpuGraphParameters::default();
+        assert_eq!(
+            parameters.parameters_for(&node),
+            Err(GpuRegistryError::MissingNodeParameters(node.id))
+        );
+
+        let snapshot = parameter_snapshot(&node, 1.0);
+        parameters.insert(node.id, snapshot).unwrap();
+        assert_eq!(
+            parameters.insert(node.id, snapshot),
+            Err(GpuRegistryError::DuplicateNodeParameters(node.id))
+        );
     }
 
     #[test]
