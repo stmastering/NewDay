@@ -265,12 +265,19 @@ pub trait GpuBackend: Send + Sync {
     ) -> Result<GpuSubmission, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;
 
-    /// Non-blocking completion query used by the device-owned retirement queue.
+    /// Drive one non-blocking device poll. Backends without callback-based
+    /// completion may leave the default empty; their completion query can use
+    /// the blocking synchronization fallback below.
+    fn poll_device(&self) -> Result<(), GpuError> {
+        Ok(())
+    }
+
+    /// Check whether an accepted submission is safe to retire.
     ///
-    /// Backends without asynchronous completion callbacks may retain the safe
-    /// blocking default. Native GPU backends should override this with a poll
-    /// which returns `Ok(false)` while work is still in flight.
-    fn poll_completion(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
+    /// The default is deliberately conservative and waits synchronously. A
+    /// native backend with completion callbacks should override this method
+    /// with a non-blocking completion watermark check.
+    fn is_submission_complete(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
         self.synchronize(submission)?;
         Ok(true)
     }
