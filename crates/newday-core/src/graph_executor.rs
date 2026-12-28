@@ -707,6 +707,29 @@ impl GpuResidentTile {
         Ok(output)
     }
 
+    /// Dispatch a registered operation in-place on the current resident resource.
+    ///
+    /// The caller must only use this form for nodes with a single consumer.
+    /// The strict linear-chain executor uses out-of-place dispatch instead.
+    pub fn dispatch_operation_in_place(
+        &mut self,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
+        self.last_submission = Some(submission);
+        Ok(())
+    }
+
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
