@@ -478,17 +478,6 @@ impl GpuResidency {
         Ok(())
     }
 
-    fn quarantined_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
-        Ok(self
-            .state
-            .lock()
-            .map_err(|_| ResidencyError::LockPoisoned)?
-            .quarantined_submissions
-            .keys()
-            .copied()
-            .map(|sequence| GpuSubmission { sequence })
-            .collect())
-    }
 
     /// Clear a quarantine marker only after backend synchronization succeeds.
     fn complete_quarantined_submission(
