@@ -32,3 +32,9 @@ For raster files, `RasterImage::to_linear_srgb` is available when both `raster-i
 Remaining work: connect raster color-transform setup to the document/graph cache, cache transforms by source profile-byte fingerprint and intent, add black-point compensation/adaptation policy, add grayscale/CMYK transforms, and define the camera-profile-to-working-space path for RAW. Raster writing/embedding ICC profiles remains pending; the current adapter is a decode/develop boundary, not the complete editor color-management pipeline.
 
 No AgX or implicit tone mapper is part of this design.
+
+## Explicit color pipeline adapter
+
+The optional `color_pipeline` module is exposed with `icc-lcms2`. It separates transfer-curve operations from ICC profile transforms and labels the initial scene-linear sRGB and display-encoded sRGB spaces. It does not perform RAW camera characterization, DCP interpolation, tone mapping, or output-profile embedding. Raster source-profile conversion still requires the source profile's encoded coordinates; scene-linear values must not be sent through an encoded-profile transform.
+
+This adapter was ported from the earlier `work/color-pipeline-integration` branch onto current `main` without carrying over its stale manifest or unrelated documentation changes.
