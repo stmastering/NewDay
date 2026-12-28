@@ -538,11 +538,10 @@ mod tests {
         }
     }
 
-    fn allocation(backend: &Arc<MockBackend>) -> GpuResidentAllocation {
+    fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let trait_backend: Arc<dyn GpuBackend> = backend.clone();
-        GpuResidentAllocation::new(trait_backend, descriptor)
+        owner.create_allocation(descriptor)
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
@@ -551,10 +550,26 @@ mod tests {
     }
 
     #[test]
+    fn a_new_owner_generation_rejects_resources_from_an_old_device_lifetime() {
+        let backend = Arc::new(MockBackend::new());
+        let old_owner = device_owner(&backend);
+        let new_owner = device_owner(&backend);
+        let allocation = allocation(&old_owner, &backend);
+        let returned = match new_owner.retire(allocation) {
+            Ok(_) => panic!("a new owner must reject allocations from an earlier generation"),
+            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
+            Err((_, error)) => panic!("unexpected retirement error: {error}"),
+        };
+        let ticket = old_owner.retire(returned).unwrap();
+        assert_eq!(old_owner.poll_retirements().unwrap().completed_allocations, 1);
+        assert!(old_owner.is_retired(ticket).unwrap());
+    }
+
+    #[test]
     fn allocation_is_retained_until_every_normal_and_quarantined_use_completes() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let first = GpuSubmission { sequence: 10 };
         let second = GpuSubmission { sequence: 11 };
         allocation.record_submission(first).unwrap();
@@ -592,7 +607,7 @@ mod tests {
     fn completion_poll_error_preserves_ownership_for_retry() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let submission = GpuSubmission { sequence: 20 };
         allocation.record_submission(submission).unwrap();
 
@@ -616,7 +631,7 @@ mod tests {
     fn failed_native_release_is_terminal_across_every_later_poll() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -638,7 +653,7 @@ mod tests {
     fn allocation_with_an_active_read_lease_is_returned_to_the_caller() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let lease = allocation.acquire_read_lease().unwrap();
 
         let allocation = match owner.retire(allocation) {
@@ -657,8 +672,9 @@ mod tests {
     #[test]
     fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
         let allocation_backend = Arc::new(MockBackend::new());
+        let allocation_owner = device_owner(&allocation_backend);
         let foreign_device = device_owner(&Arc::new(MockBackend::new()));
-        let allocation = allocation(&allocation_backend);
+        let allocation = allocation(&allocation_owner, &allocation_backend);
 
         let allocation = match foreign_device.retire(allocation) {
             Ok(_) => panic!("foreign backend allocation must be rejected"),
@@ -676,7 +692,7 @@ mod tests {
     fn failed_native_release_is_terminal_and_is_never_retried() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
-        let allocation = allocation(&backend);
+        let allocation = allocation(&owner, &backend);
         let ticket = owner.retire(allocation).unwrap();
         backend.fail_next_release.store(true, Ordering::SeqCst);
 
@@ -699,7 +715,7 @@ mod tests {
         let backend = Arc::new(MockBackend::new());
         {
             let owner = device_owner(&backend);
-            let allocation = allocation(&backend);
+            let allocation = allocation(&owner, &backend);
             allocation
                 .record_submission(GpuSubmission { sequence: 31 })
                 .unwrap();
