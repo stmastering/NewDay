@@ -1,3 +1,12 @@
+## 2026-12-28 — PR #12
+
+- Acquired read leases for both input and output allocations before accepting an out-of-place GPU dispatch.
+- Kept both leases alive until submission usage was recorded against both resources, preventing retirement from racing the dispatch-to-accounting window.
+- Added regression coverage for refusing a new GPU read/dispatch after retirement begins.
+- Windows push run #688 and PR run #689 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final head `1935672f499a29c23547381d0118eaca9903b184`.
+- Merge commit: `48c2ce9a6671c3b50de238d2d644b2a4d2623644`.
+- This does not enable fan-out, a general submission receipt, or asynchronous retirement.
+
 ## 2026-12-28 — PR #11
 
 - Removed infallible Clone from GPU resident allocation handles.
