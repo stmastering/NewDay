@@ -671,65 +671,6 @@ impl GpuResidentTile {
         Ok(())
     }
 
-
-    /// Wait for all work currently submitted against this allocation.
-    pub fn synchronize_pending(&mut self) -> Result<(), TileExecutionError> {
-        if let Some(submission) = self.last_submission.take() {
-            self.backend.synchronize(submission)?;
-        }
-        Ok(())
-    }
-
-    /// Convert this first source/intermediate allocation into a terminal readback.
-    /// Ownership is consumed, so the buffer cannot be reused after host transfer.
-    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
-        self.synchronize_pending()?;
-        let readback = self.backend.readback(self.descriptor.id)?;
-        if readback.layout != self.descriptor.layout {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
-        self.released = true;
-        self.backend.release(self.descriptor.id)?;
-        Ok(tile)
-    }
-
-    /// Execute a registered operation into a distinct resident allocation.
-    /// The caller retains the immutable input and owns the returned output.
-    pub fn dispatch_into_output(
-        &mut self,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<GpuResidentOutput, TileExecutionError> {
-        let mut output = self.allocate_output()?;
-        self.dispatch_into(&mut output, node, registry, parameters)?;
-        Ok(output)
-    }
-
-    /// Dispatch a registered operation in-place on the current resident resource.
-    ///
-    /// The caller must only use this form for nodes with a single consumer.
-    /// The strict linear-chain executor uses out-of-place dispatch instead.
-    pub fn dispatch_operation_in_place(
-        &mut self,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<(), TileExecutionError> {
-        if !node.enabled || node.inputs.len() != 1 {
-            return Err(TileExecutionError::Operation(
-                "GPU tile operation requires an enabled unary graph node".into(),
-            ));
-        }
-        let kernel_parameters = registry
-            .parameters_for(node, parameters)
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
-        self.last_submission = Some(submission);
-        Ok(())
-    }
-
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self

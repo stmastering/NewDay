@@ -145,6 +145,30 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
+        // Every enabled node on the required path must belong to the requested
+        // output's ancestry. A branch that leaves the path but is included in the
+        // required subgraph is fan-out and is not accepted by the v1 linear runner.
+        for id in &ordered {
+            let node = graph
+                .node(*id)
+                .ok_or(GpuPreflightError::Graph(GraphError::UnknownNode(*id)))?;
+            if !node.enabled {
+                continue;
+            }
+            let physical = *physical_by_node
+                .get(id)
+                .ok_or(GpuPreflightError::NotLinearChain(*id))?;
+            let consumers = ordered
+                .iter()
+                .filter_map(|consumer_id| graph.node(*consumer_id))
+                .filter(|consumer| consumer.enabled && consumer.inputs.contains(id))
+                .count();
+            let is_output = physical_by_node.get(&output).copied() == Some(physical);
+            if consumers > 1 || (!is_output && consumers == 0) {
+                return Err(GpuPreflightError::NotLinearChain(*id));
+            }
+        }
+
         Ok(ordered)
     }
 
