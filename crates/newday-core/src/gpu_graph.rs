@@ -68,6 +68,90 @@ impl GpuOperationRegistry {
         Self::default()
     }
 
+    /// Check the complete requested execution path before creating GPU resources.
+    ///
+    /// The initial runner deliberately accepts only a single-source unary chain with
+    /// matching zero-halo ROIs. Unsupported nodes, missing parameters and stale
+    /// fingerprints are returned to the caller as preflight errors so it can select
+    /// the existing CPU executor without partially submitting GPU work.
+    pub fn validate_linear_chain(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        requested_roi: Roi,
+        graph_parameters: &GpuGraphParameters,
+    ) -> Result<Vec<NodeId>, GpuPreflightError> {
+        let order = graph
+            .topological_order()
+            .map_err(GpuPreflightError::Graph)?;
+        let required = graph
+            .required_rois(output, requested_roi)
+            .map_err(GpuPreflightError::Graph)?;
+        let ordered: Vec<NodeId> = order
+            .into_iter()
+            .filter(|id| required.contains_key(id))
+            .collect();
+        if ordered.is_empty() {
+            return Err(GpuPreflightError::Graph(GraphError::UnknownNode(output)));
+        }
+
+        let mut source_count = 0usize;
+        let mut previous_physical = None;
+        for id in &ordered {
+            let node = graph
+                .node(*id)
+                .ok_or(GpuPreflightError::Graph(GraphError::UnknownNode(*id)))?;
+            let roi = required[id];
+
+            if node.input_halo != Default::default() {
+                return Err(GpuPreflightError::UnsupportedHalo(*id));
+            }
+
+            match node.inputs.as_slice() {
+                [] => {
+                    source_count += 1;
+                    if source_count != 1 || previous_physical.is_some() {
+                        return Err(GpuPreflightError::NotLinearChain(*id));
+                    }
+                    previous_physical = Some(*id);
+                }
+                [input] => {
+                    if previous_physical != Some(*input) {
+                        return Err(GpuPreflightError::NotLinearChain(*id));
+                    }
+                    let input_roi = required
+                        .get(input)
+                        .ok_or(GpuPreflightError::Graph(GraphError::MissingInput {
+                            node: *id,
+                            input: *input,
+                        }))?;
+                    if *input_roi != roi {
+                        return Err(GpuPreflightError::RoiMismatch(*id));
+                    }
+
+                    if !node.enabled {
+                        previous_physical = Some(*input);
+                        continue;
+                    }
+
+                    self.parameters_for(node, graph_parameters)
+                        .map_err(|error| GpuPreflightError::Registry {
+                            node: *id,
+                            error,
+                        })?;
+                    previous_physical = Some(*id);
+                }
+                _ => return Err(GpuPreflightError::NotLinearChain(*id)),
+            }
+        }
+
+        if source_count != 1 || previous_physical.is_none() {
+            return Err(GpuPreflightError::NotLinearChain(output));
+        }
+
+        Ok(ordered)
+    }
+
     pub fn register(
         &mut self,
         operation: Arc<dyn GpuGraphOperation>,
@@ -174,6 +258,26 @@ impl GpuGraphParameters {
         Ok(snapshot.parameters)
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuPreflightError {
+    Graph(GraphError),
+    Registry {
+        node: NodeId,
+        error: GpuRegistryError,
+    },
+    UnsupportedHalo(NodeId),
+    NotLinearChain(NodeId),
+    RoiMismatch(NodeId),
+}
+
+impl std::fmt::Display for GpuPreflightError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuPreflightError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuRegistryError {
