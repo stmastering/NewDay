@@ -840,8 +840,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor);
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
         let shared = allocation.clone();
 
         assert!(allocation.release().is_err());
