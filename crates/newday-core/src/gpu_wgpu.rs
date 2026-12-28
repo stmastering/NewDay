@@ -96,10 +96,7 @@ impl WgpuBackend {
     /// Therefore the callback for sequence N is guaranteed to cover every earlier
     /// accepted submission and cannot accidentally certify an earlier sequence
     /// using a callback registered before its command was submitted.
-    fn submit_encoder(
-        &self,
-        encoder: wgpu::CommandEncoder,
-    ) -> Result<GpuSubmission, GpuError> {
+    fn submit_encoder(&self, encoder: wgpu::CommandEncoder) -> Result<GpuSubmission, GpuError> {
         let mut next = self.next_submission.lock().map_err(lock_error)?;
         let sequence = *next;
         let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
