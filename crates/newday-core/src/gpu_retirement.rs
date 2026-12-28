@@ -204,10 +204,22 @@ impl GpuRetirementQueue {
                     result.completed_allocations += 1;
                 }
                 Err(ReleaseAttemptError::BeforeRelease(error)) => {
-                    // The native release was not attempted; preserve ownership
-                    // in the queue and allow the device owner to retry.
-                    state.pending.push_front(pending);
-                    return Err(RetirementQueueError::Allocation(error));
+                    // A previously failed native release is terminal even if a
+                    // later poll reaches this path through an already failed handle.
+                    if pending.owner.release_failed().unwrap_or(false) {
+                        let error = GpuError::Backend(format!(
+                            "GPU allocation reached terminal retirement state: {error}"
+                        ));
+                        pending.release_failure = Some(error.clone());
+                        state.failed.insert(pending.ticket.sequence(), error);
+                        result.failed_allocations += 1;
+                        state.pending.push_back(pending);
+                    } else {
+                        // The native release was not attempted; preserve ownership
+                        // in the queue and allow the device owner to retry.
+                        state.pending.push_front(pending);
+                        return Err(RetirementQueueError::Allocation(error));
+                    }
                 }
                 Err(ReleaseAttemptError::Terminal(failure)) => {
                     // The native release may have failed ambiguously, or may
