@@ -569,7 +569,7 @@ mod tests {
 
                     // RCD only writes the 4-pixel-safe interior. The outer border
                     // must remain exactly equal to the bilinear fallback.
-                    if x < 4 || x >= 12 || y < 4 || y >= 12 {
+                    if !(4..12).contains(&x) || !(4..12).contains(&y) {
                         assert_eq!(pixel, bilinear.pixels()[index]);
                     }
                 }
