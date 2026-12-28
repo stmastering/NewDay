@@ -13,6 +13,7 @@ use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
     gpu::{GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_residency::GpuResidentAllocation,
+    gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
     scheduler::{CpuScheduler, JobHandle, TaskError, TaskPriority},
 };
@@ -741,6 +742,32 @@ impl GpuResidentTile {
             .parameters_for(node, parameters)
             .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
         dispatch_resident_kernel(&self.allocation, self.roi, output, node, kernel_parameters)
+    }
+
+    /// Transfer this unique resident tile into the owning device's retirement queue.
+    ///
+    /// The caller must drop all leases/cache pins and retain no aliases first.
+    pub fn retire(
+        self,
+        device: &GpuDeviceOwner,
+    ) -> Result<RetirementTicket, (Self, RetirementQueueError)> {
+        let Self { allocation, roi } = self;
+        match device.retire(allocation) {
+            Ok(ticket) => Ok(ticket),
+            Err((allocation, error)) => Err((Self { allocation, roi }, error)),
+        }
+    }
+
+    /// Transfer this unique intermediate into the owning device's retirement queue.
+    pub fn retire(
+        self,
+        device: &GpuDeviceOwner,
+    ) -> Result<RetirementTicket, (Self, RetirementQueueError)> {
+        let Self { allocation, roi } = self;
+        match device.retire(allocation) {
+            Ok(ticket) => Ok(ticket),
+            Err((allocation, error)) => Err((Self { allocation, roi }, error)),
+        }
     }
 
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
