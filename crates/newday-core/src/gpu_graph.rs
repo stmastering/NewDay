@@ -81,11 +81,11 @@ impl GpuOperationRegistry {
         requested_roi: Roi,
         graph_parameters: &GpuGraphParameters,
     ) -> Result<Vec<NodeId>, GpuPreflightError> {
-        let order = graph
-            .topological_order()
-            .map_err(GpuPreflightError::Graph)?;
         let required = graph
             .required_rois(output, requested_roi)
+            .map_err(GpuPreflightError::Graph)?;
+        let order = graph
+            .topological_order()
             .map_err(GpuPreflightError::Graph)?;
         let ordered: Vec<NodeId> = order
             .into_iter()
@@ -96,7 +96,7 @@ impl GpuOperationRegistry {
         }
 
         let mut source_count = 0usize;
-        let mut previous_physical = None;
+        let mut physical_by_node = BTreeMap::new();
         for id in &ordered {
             let node = graph
                 .node(*id)
@@ -110,42 +110,46 @@ impl GpuOperationRegistry {
             match node.inputs.as_slice() {
                 [] => {
                     source_count += 1;
-                    if source_count != 1 || previous_physical.is_some() {
+                    if source_count != 1 {
                         return Err(GpuPreflightError::NotLinearChain(*id));
                     }
-                    previous_physical = Some(*id);
+                    physical_by_node.insert(*id, *id);
                 }
                 [input] => {
-                    if previous_physical != Some(*input) {
-                        return Err(GpuPreflightError::NotLinearChain(*id));
-                    }
-                    let input_roi = required.get(input).ok_or(GpuPreflightError::Graph(
-                        GraphError::MissingInput {
+                    let physical_input = *physical_by_node
+                        .get(input)
+                        .ok_or(GpuPreflightError::NotLinearChain(*id))?;
+                    let input_roi = required.get(input).ok_or(
+                        GpuPreflightError::Graph(GraphError::MissingInput {
                             node: *id,
                             input: *input,
-                        },
-                    ))?;
+                        }),
+                    )?;
                     if *input_roi != roi {
                         return Err(GpuPreflightError::RoiMismatch(*id));
                     }
 
                     if !node.enabled {
-                        previous_physical = Some(*input);
+                        physical_by_node.insert(*id, physical_input);
                         continue;
                     }
 
                     self.parameters_for(node, graph_parameters)
                         .map_err(|error| GpuPreflightError::Registry { node: *id, error })?;
-                    previous_physical = Some(*id);
+                    physical_by_node.insert(*id, *id);
                 }
                 _ => return Err(GpuPreflightError::NotLinearChain(*id)),
             }
         }
 
-        if source_count != 1 || previous_physical.is_none() {
+        if source_count != 1 || !physical_by_node.contains_key(&output) {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
+        let output_resource = physical_by_node[&output];
+        if output_resource == NodeId(0) && output != NodeId(0) {
+            return Err(GpuPreflightError::NotLinearChain(output));
+        }
         Ok(ordered)
     }
 
