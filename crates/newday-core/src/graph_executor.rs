@@ -646,9 +646,10 @@ pub struct GpuResidentTile {
 
 impl GpuResidentTile {
     pub fn upload(
-        backend: Arc<dyn GpuBackend>,
+        device: &GpuDeviceOwner,
         tile: &TileRgba32f,
     ) -> Result<Self, TileExecutionError> {
+        let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
         backend
@@ -918,12 +919,12 @@ impl GpuResidentOutput {
 
 /// Execute a GPU-resident unary chain for one RGBA32F tile.
 pub struct GpuLinearChainExecutor {
-    backend: Arc<dyn GpuBackend>,
+    device: GpuDeviceOwner,
 }
 
 impl GpuLinearChainExecutor {
-    pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
-        Self { backend }
+    pub fn new(device: GpuDeviceOwner) -> Self {
+        Self { device }
     }
 
     /// The graph and all operation parameters are validated before the first
@@ -973,7 +974,7 @@ impl GpuLinearChainExecutor {
         }
 
         let mut resident = ResidentResource::Source(
-            GpuResidentTile::upload(Arc::clone(&self.backend), source)
+            GpuResidentTile::upload(&self.device, source)
                 .map_err(GpuLinearChainError::Execution)?,
         );
 
