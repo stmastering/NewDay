@@ -327,6 +327,7 @@ impl Drop for GpuRetirementQueue {
 pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
+    generation: GpuDeviceGeneration,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -334,6 +335,7 @@ pub struct GpuDeviceOwner {
 impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
+            generation: GpuDeviceGeneration::next(),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
@@ -379,6 +381,12 @@ impl GpuDeviceOwner {
         ticket: RetirementTicket,
     ) -> Result<Option<Result<(), GpuError>>, RetirementQueueError> {
         self.retirement_queue.take_result(ticket)
+    }
+
+    /// Unique identity for this owner lifetime. Allocations are not yet stamped
+    /// with this value; stale-handle invalidation remains a separate milestone.
+    pub fn generation(&self) -> GpuDeviceGeneration {
+        self.generation
     }
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
@@ -530,6 +538,14 @@ mod tests {
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn each_device_owner_receives_a_distinct_generation() {
+        let backend = Arc::new(MockBackend::new());
+        let first = device_owner(&backend);
+        let second = device_owner(&backend);
+        assert_ne!(first.generation(), second.generation());
     }
 
     #[test]
