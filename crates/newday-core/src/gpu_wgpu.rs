@@ -682,14 +682,14 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
-        if self.poll_completion(submission)? {
+        self.poll_device()?;
+        if self.is_submission_complete(submission)? {
             return Ok(());
         }
-        // Keep the legacy explicit synchronization API as a blocking fallback.
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| GpuError::Backend(error.to_string()))?;
-        if self.completed_submission.load(Ordering::Acquire) < submission.sequence {
+        if !self.is_submission_complete(submission)? {
             return Err(GpuError::Backend(format!(
                 "GPU submission {} did not reach its completion callback after device wait",
                 submission.sequence
@@ -698,10 +698,14 @@ impl GpuBackend for WgpuBackend {
         Ok(())
     }
 
-    fn poll_completion(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
+    fn poll_device(&self) -> Result<(), GpuError> {
         self.device
             .poll(wgpu::PollType::Poll)
             .map_err(|error| GpuError::Backend(error.to_string()))?;
+        Ok(())
+    }
+
+    fn is_submission_complete(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
         Ok(self.completed_submission.load(Ordering::Acquire) >= submission.sequence)
     }
 }
