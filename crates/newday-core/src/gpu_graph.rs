@@ -598,21 +598,16 @@ impl GpuGraphParameters {
 }
 
 
+
 #[cfg(test)]
 mod registry_tests {
     use super::*;
     use crate::graph::RoiHalo;
 
     struct ExposureGpu;
-
     impl GpuGraphOperation for ExposureGpu {
-        fn operation_id(&self) -> &'static str {
-            "exposure"
-        }
-
-        fn kernel(&self) -> GpuKernel {
-            GpuKernel::ExposureRgba32Float
-        }
+        fn operation_id(&self) -> &'static str { "exposure" }
+        fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
     }
 
     fn node(id: u64, fingerprint: [u8; 32]) -> Node {
@@ -627,28 +622,20 @@ mod registry_tests {
         }
     }
 
+    fn parameter(node: &Node, stops: f32) -> GpuNodeParameters {
+        GpuNodeParameters::new(
+            node.parameter_fingerprint,
+            GpuKernelParameters::Exposure { stops },
+        ).unwrap()
+    }
+
     #[test]
     fn resolves_independent_node_parameters() {
         let first = node(2, [2; 32]);
         let second = node(3, [3; 32]);
         let mut values = GpuGraphParameters::default();
-        values.insert(
-            first.id,
-            GpuNodeParameters::new(
-                first.parameter_fingerprint,
-                GpuKernelParameters::Exposure { stops: 0.5 },
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        values.insert(
-            second.id,
-            GpuNodeParameters::new(
-                second.parameter_fingerprint,
-                GpuKernelParameters::Exposure { stops: 2.0 },
-            ).unwrap()
-        )
-        .unwrap();
+        values.insert(first.id, parameter(&first, 0.5)).unwrap();
+        values.insert(second.id, parameter(&second, 2.0)).unwrap();
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(ExposureGpu)).unwrap();
@@ -670,18 +657,16 @@ mod registry_tests {
             values.parameters_for(&node),
             Err(GpuRegistryError::MissingNodeParameters(node.id))
         );
-        let value = GpuNodeParameters::new(
-            node.parameter_fingerprint,
-            GpuKernelParameters::Exposure { stops: 1.0 },
-        )
-        .unwrap();
+        let value = parameter(&node, 1.0);
         values.insert(node.id, value).unwrap();
         assert_eq!(
             values.insert(node.id, value),
             Err(GpuRegistryError::DuplicateNodeParameters(node.id))
         );
-        let mut changed = node.clone();
-        changed.parameter_fingerprint = [9; 32];
+        let changed = Node {
+            parameter_fingerprint: [9; 32],
+            ..node.clone()
+        };
         assert_eq!(
             values.parameters_for(&changed),
             Err(GpuRegistryError::ParameterFingerprintMismatch { node: node.id })
@@ -689,13 +674,22 @@ mod registry_tests {
         assert!(GpuNodeParameters::new(
             node.parameter_fingerprint,
             GpuKernelParameters::Exposure { stops: f32::NAN },
-        )
-        .is_err());
+        ).is_err());
     }
 
     #[test]
-    fn registry_checks_operation_ids() {
+    fn rejects_empty_duplicate_and_unknown_operation_ids() {
+        struct EmptyOperation;
+        impl GpuGraphOperation for EmptyOperation {
+            fn operation_id(&self) -> &'static str { " " }
+            fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+        }
+
         let mut registry = GpuOperationRegistry::new();
+        assert_eq!(
+            registry.register(Arc::new(EmptyOperation)).unwrap_err(),
+            GpuRegistryError::EmptyOperationId
+        );
         registry.register(Arc::new(ExposureGpu)).unwrap();
         assert_eq!(
             registry.register(Arc::new(ExposureGpu)).unwrap_err(),
