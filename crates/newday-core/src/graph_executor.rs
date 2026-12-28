@@ -689,8 +689,8 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
-        self.backend.release(self.descriptor.id)?;
         self.released = true;
+        self.backend.release(self.descriptor.id)?;
         Ok(tile)
     }
 }
