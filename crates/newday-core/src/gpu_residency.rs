@@ -515,15 +515,14 @@ impl RetirementOwner {
             ));
         }
         self.inner.synchronize_pending()?;
-        self.finish().map_err(|error| match error {
-            ReleaseAttemptError::BeforeRelease(error) => error,
-            ReleaseAttemptError::Terminal(failure) => {
-                GpuError::Backend(format!(
+        self.finish()
+            .map_err(|error| match error {
+                ReleaseAttemptError::BeforeRelease(error) => error,
+                ReleaseAttemptError::Terminal(failure) => GpuError::Backend(format!(
                     "GPU allocation reached terminal retirement state: {}",
                     failure.message()
-                ))
-            }
-        })
+                )),
+            })
     }
 }
 
