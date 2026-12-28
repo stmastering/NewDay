@@ -681,8 +681,9 @@ mod tests {
     #[test]
     fn foreign_backend_allocations_are_not_accepted_by_this_device_owner() {
         let allocation_backend = Arc::new(MockBackend::new());
+        let allocation_owner = device_owner(&allocation_backend);
         let foreign_device = device_owner(&Arc::new(MockBackend::new()));
-        let allocation = allocation(&foreign_device, &allocation_backend);
+        let allocation = allocation(&allocation_owner, &allocation_backend);
 
         let allocation = match foreign_device.retire(allocation) {
             Ok(_) => panic!("foreign backend allocation must be rejected"),
