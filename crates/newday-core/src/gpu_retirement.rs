@@ -365,7 +365,12 @@ impl GpuDeviceOwner {
         &self,
         descriptor: crate::gpu::GpuBufferDescriptor,
     ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation, Arc::clone(&self.active))
+        GpuResidentAllocation::new(
+            Arc::clone(&self.backend),
+            descriptor,
+            self.generation,
+            Arc::clone(&self.active),
+        )
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.

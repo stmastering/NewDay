@@ -1310,7 +1310,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = Arc::new(GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1)));
+        let allocation = Arc::new(GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        ));
         let barrier = Arc::new(Barrier::new(2));
 
         let clone_owner = Arc::clone(&allocation);

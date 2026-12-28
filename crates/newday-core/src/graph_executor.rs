@@ -814,7 +814,12 @@ fn allocate_resident_output(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor, input.device_generation(), Arc::clone(input.device_active())),
+        allocation: GpuResidentAllocation::new(
+            Arc::clone(input.backend()),
+            descriptor,
+            input.device_generation(),
+            Arc::clone(input.device_active()),
+        ),
         roi,
     })
 }
