@@ -1,7 +1,7 @@
 # GPU resident resource ownership — implementation contract
 
 Status: device-owned asynchronous retirement queue implemented; fan-out remains disabled
-Base: `bd57c48bc1247172b9777fd24b2a7ad4702306df` (PR #13, accepted-submission recovery)
+Base: `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb` (PR #14, device-owned retirement queue)
 
 ## Current boundary
 
