@@ -119,12 +119,12 @@ impl GpuOperationRegistry {
                     if previous_physical != Some(*input) {
                         return Err(GpuPreflightError::NotLinearChain(*id));
                     }
-                    let input_roi = required
-                        .get(input)
-                        .ok_or(GpuPreflightError::Graph(GraphError::MissingInput {
+                    let input_roi = required.get(input).ok_or(GpuPreflightError::Graph(
+                        GraphError::MissingInput {
                             node: *id,
                             input: *input,
-                        }))?;
+                        },
+                    ))?;
                     if *input_roi != roi {
                         return Err(GpuPreflightError::RoiMismatch(*id));
                     }
@@ -135,10 +135,7 @@ impl GpuOperationRegistry {
                     }
 
                     self.parameters_for(node, graph_parameters)
-                        .map_err(|error| GpuPreflightError::Registry {
-                            node: *id,
-                            error,
-                        })?;
+                        .map_err(|error| GpuPreflightError::Registry { node: *id, error })?;
                     previous_physical = Some(*id);
                 }
                 _ => return Err(GpuPreflightError::NotLinearChain(*id)),
@@ -725,31 +722,34 @@ mod preflight_tests {
         halo: RoiHalo,
         fingerprint: u8,
     ) {
-        graph.insert(Node {
-            id: NodeId(id),
-            inputs: inputs.iter().copied().map(NodeId).collect(),
-            operation: operation.into(),
-            parameter_fingerprint: [fingerprint; 32],
-            algorithm_version: 1,
-            enabled,
-            input_halo: halo,
-        }).unwrap();
+        graph
+            .insert(Node {
+                id: NodeId(id),
+                inputs: inputs.iter().copied().map(NodeId).collect(),
+                operation: operation.into(),
+                parameter_fingerprint: [fingerprint; 32],
+                algorithm_version: 1,
+                enabled,
+                input_halo: halo,
+            })
+            .unwrap();
     }
 
-    fn registry_and_parameters(
-        nodes: &[Node],
-    ) -> (GpuOperationRegistry, GpuGraphParameters) {
+    fn registry_and_parameters(nodes: &[Node]) -> (GpuOperationRegistry, GpuGraphParameters) {
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
         let mut parameters = GpuGraphParameters::default();
         for node in nodes {
-            parameters.insert(
-                node.id,
-                GpuNodeParameters::new(
-                    node.parameter_fingerprint,
-                    GpuKernelParameters::Exposure { stops: 0.5 },
-                ).unwrap(),
-            ).unwrap();
+            parameters
+                .insert(
+                    node.id,
+                    GpuNodeParameters::new(
+                        node.parameter_fingerprint,
+                        GpuKernelParameters::Exposure { stops: 0.5 },
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
         }
         (registry, parameters)
     }
@@ -759,10 +759,22 @@ mod preflight_tests {
         let mut graph = ProcessingGraph::default();
         insert(&mut graph, 1, &[], "source", true, RoiHalo::default(), 1);
         insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default(), 2);
-        insert(&mut graph, 3, &[2], "exposure", false, RoiHalo::default(), 3);
+        insert(
+            &mut graph,
+            3,
+            &[2],
+            "exposure",
+            false,
+            RoiHalo::default(),
+            3,
+        );
         insert(&mut graph, 4, &[3], "exposure", true, RoiHalo::default(), 4);
-        let nodes = graph.topological_order().unwrap()
-            .iter().filter_map(|id| graph.node(*id).cloned()).collect::<Vec<_>>();
+        let nodes = graph
+            .topological_order()
+            .unwrap()
+            .iter()
+            .filter_map(|id| graph.node(*id).cloned())
+            .collect::<Vec<_>>();
         let (registry, parameters) = registry_and_parameters(&nodes);
 
         let chain = registry
@@ -780,7 +792,12 @@ mod preflight_tests {
         let (registry, complete) = registry_and_parameters(&nodes);
 
         assert!(matches!(
-            registry.validate_linear_chain(&graph, NodeId(2), roi(), &GpuGraphParameters::default()),
+            registry.validate_linear_chain(
+                &graph,
+                NodeId(2),
+                roi(),
+                &GpuGraphParameters::default()
+            ),
             Err(GpuPreflightError::Registry {
                 node: NodeId(2),
                 error: GpuRegistryError::MissingNodeParameters(NodeId(2))
@@ -788,13 +805,13 @@ mod preflight_tests {
         ));
 
         let mut stale = GpuGraphParameters::default();
-        stale.insert(
-            NodeId(2),
-            GpuNodeParameters::new(
-                [99; 32],
-                GpuKernelParameters::Exposure { stops: 0.5 },
-            ).unwrap(),
-        ).unwrap();
+        stale
+            .insert(
+                NodeId(2),
+                GpuNodeParameters::new([99; 32], GpuKernelParameters::Exposure { stops: 0.5 })
+                    .unwrap(),
+            )
+            .unwrap();
         assert!(matches!(
             registry.validate_linear_chain(&graph, NodeId(2), roi(), &stale),
             Err(GpuPreflightError::Registry {
@@ -823,7 +840,15 @@ mod preflight_tests {
         insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default(), 2);
         insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default(), 3);
         insert(&mut graph, 4, &[2], "exposure", true, RoiHalo::default(), 4);
-        insert(&mut graph, 5, &[3, 4], "combine", true, RoiHalo::default(), 5);
+        insert(
+            &mut graph,
+            5,
+            &[3, 4],
+            "combine",
+            true,
+            RoiHalo::default(),
+            5,
+        );
         let nodes = vec![
             graph.node(NodeId(2)).unwrap().clone(),
             graph.node(NodeId(3)).unwrap().clone(),
@@ -836,14 +861,27 @@ mod preflight_tests {
         ));
 
         let mut halo_graph = ProcessingGraph::default();
-        insert(&mut halo_graph, 10, &[], "source", true, RoiHalo::default(), 10);
+        insert(
+            &mut halo_graph,
+            10,
+            &[],
+            "source",
+            true,
+            RoiHalo::default(),
+            10,
+        );
         insert(
             &mut halo_graph,
             11,
             &[10],
             "exposure",
             true,
-            RoiHalo { left: 1, top: 0, right: 0, bottom: 0 },
+            RoiHalo {
+                left: 1,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
             11,
         );
         let halo_nodes = vec![halo_graph.node(NodeId(11)).unwrap().clone()];
