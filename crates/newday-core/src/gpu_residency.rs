@@ -485,7 +485,6 @@ impl GpuResidency {
         Ok(())
     }
 
-
     /// Clear a quarantine marker only after backend synchronization succeeds.
     fn complete_quarantined_submission(
         &self,
