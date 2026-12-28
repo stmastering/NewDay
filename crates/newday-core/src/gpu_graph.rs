@@ -692,6 +692,170 @@ mod tests {
 }
 
 #[cfg(test)]
+mod preflight_tests {
+    use super::*;
+    use crate::graph::RoiHalo;
+
+    struct Exposure;
+    impl GpuGraphOperation for Exposure {
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
+    }
+
+    fn roi() -> Roi {
+        Roi {
+            x: 0,
+            y: 0,
+            width: 8,
+            height: 8,
+            scale_milli: 1000,
+        }
+    }
+
+    fn insert(
+        graph: &mut ProcessingGraph,
+        id: u64,
+        inputs: &[u64],
+        operation: &str,
+        enabled: bool,
+        halo: RoiHalo,
+        fingerprint: u8,
+    ) {
+        graph.insert(Node {
+            id: NodeId(id),
+            inputs: inputs.iter().copied().map(NodeId).collect(),
+            operation: operation.into(),
+            parameter_fingerprint: [fingerprint; 32],
+            algorithm_version: 1,
+            enabled,
+            input_halo: halo,
+        }).unwrap();
+    }
+
+    fn registry_and_parameters(
+        nodes: &[Node],
+    ) -> (GpuOperationRegistry, GpuGraphParameters) {
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let mut parameters = GpuGraphParameters::default();
+        for node in nodes {
+            parameters.insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 0.5 },
+                ).unwrap(),
+            ).unwrap();
+        }
+        (registry, parameters)
+    }
+
+    #[test]
+    fn preflight_accepts_single_source_unary_chain_and_disabled_aliases() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default(), 1);
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default(), 2);
+        insert(&mut graph, 3, &[2], "exposure", false, RoiHalo::default(), 3);
+        insert(&mut graph, 4, &[3], "exposure", true, RoiHalo::default(), 4);
+        let nodes = graph.topological_order().unwrap()
+            .iter().filter_map(|id| graph.node(*id).cloned()).collect::<Vec<_>>();
+        let (registry, parameters) = registry_and_parameters(&nodes);
+
+        let chain = registry
+            .validate_linear_chain(&graph, NodeId(4), roi(), &parameters)
+            .unwrap();
+        assert_eq!(chain, vec![NodeId(1), NodeId(2), NodeId(3), NodeId(4)]);
+    }
+
+    #[test]
+    fn preflight_rejects_missing_stale_and_unsupported_operation_parameters() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default(), 1);
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default(), 2);
+        let nodes = vec![graph.node(NodeId(2)).unwrap().clone()];
+        let (registry, complete) = registry_and_parameters(&nodes);
+
+        assert!(matches!(
+            registry.validate_linear_chain(&graph, NodeId(2), roi(), &GpuGraphParameters::default()),
+            Err(GpuPreflightError::Registry {
+                node: NodeId(2),
+                error: GpuRegistryError::MissingNodeParameters(NodeId(2))
+            })
+        ));
+
+        let mut stale = GpuGraphParameters::default();
+        stale.insert(
+            NodeId(2),
+            GpuNodeParameters::new(
+                [99; 32],
+                GpuKernelParameters::Exposure { stops: 0.5 },
+            ).unwrap(),
+        ).unwrap();
+        assert!(matches!(
+            registry.validate_linear_chain(&graph, NodeId(2), roi(), &stale),
+            Err(GpuPreflightError::Registry {
+                error: GpuRegistryError::ParameterFingerprintMismatch { node: NodeId(2) },
+                ..
+            })
+        ));
+
+        let mut unsupported = graph.clone();
+        let mut node = unsupported.node(NodeId(2)).unwrap().clone();
+        node.operation = "other".into();
+        unsupported.insert(node).unwrap();
+        assert!(matches!(
+            registry.validate_linear_chain(&unsupported, NodeId(2), roi(), &complete),
+            Err(GpuPreflightError::Registry {
+                error: GpuRegistryError::UnsupportedOperation(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn preflight_rejects_fan_out_multiple_sources_and_halo() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default(), 1);
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default(), 2);
+        insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default(), 3);
+        insert(&mut graph, 4, &[2], "exposure", true, RoiHalo::default(), 4);
+        insert(&mut graph, 5, &[3, 4], "combine", true, RoiHalo::default(), 5);
+        let nodes = vec![
+            graph.node(NodeId(2)).unwrap().clone(),
+            graph.node(NodeId(3)).unwrap().clone(),
+            graph.node(NodeId(4)).unwrap().clone(),
+        ];
+        let (registry, parameters) = registry_and_parameters(&nodes);
+        assert!(matches!(
+            registry.validate_linear_chain(&graph, NodeId(5), roi(), &parameters),
+            Err(GpuPreflightError::NotLinearChain(_))
+        ));
+
+        let mut halo_graph = ProcessingGraph::default();
+        insert(&mut halo_graph, 10, &[], "source", true, RoiHalo::default(), 10);
+        insert(
+            &mut halo_graph,
+            11,
+            &[10],
+            "exposure",
+            true,
+            RoiHalo { left: 1, top: 0, right: 0, bottom: 0 },
+            11,
+        );
+        let halo_nodes = vec![halo_graph.node(NodeId(11)).unwrap().clone()];
+        let (_, halo_parameters) = registry_and_parameters(&halo_nodes);
+        assert!(matches!(
+            registry.validate_linear_chain(&halo_graph, NodeId(11), roi(), &halo_parameters),
+            Err(GpuPreflightError::UnsupportedHalo(NodeId(11)))
+        ));
+    }
+}
+
+#[cfg(test)]
 mod registry_tests {
     use super::*;
     use crate::graph::RoiHalo;
