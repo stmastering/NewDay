@@ -18,6 +18,8 @@ pub struct ResidencyId(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResidencyError {
     Retired,
+    InUse,
+    PendingSubmissions,
     UnknownSubmission(GpuSubmission),
     LockPoisoned,
 }
@@ -407,7 +409,7 @@ impl GpuResidency {
         }
         if !state.retiring {
             if state.read_leases != 0 || state.cache_pins != 0 {
-                return Err(ResidencyError::Retired);
+                return Err(ResidencyError::InUse);
             }
             state.retiring = true;
         }
@@ -420,8 +422,11 @@ impl GpuResidency {
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
-        if !state.retiring || !state.in_flight.is_empty() {
+        if !state.retiring {
             return Err(ResidencyError::Retired);
+        }
+        if !state.in_flight.is_empty() {
+            return Err(ResidencyError::PendingSubmissions);
         }
         state.retiring = false;
         state.retired = true;
@@ -430,8 +435,19 @@ impl GpuResidency {
 
     /// Compatibility helper for backend-neutral accounting tests.
     pub fn mark_retired(&self) -> Result<(), ResidencyError> {
-        self.begin_retirement()?;
-        self.finish_retirement()
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        Self::ensure_active(&state)?;
+        if state.read_leases != 0 || state.cache_pins != 0 {
+            return Err(ResidencyError::InUse);
+        }
+        if !state.in_flight.is_empty() {
+            return Err(ResidencyError::PendingSubmissions);
+        }
+        state.retired = true;
+        Ok(())
     }
 
     pub fn is_retired(&self) -> Result<bool, ResidencyError> {
@@ -572,6 +588,22 @@ mod tests {
             residency.acquire_cache_pin(),
             Err(ResidencyError::Retired)
         ));
+    }
+
+    #[test]
+    fn direct_retirement_does_not_seal_a_resource_with_pending_submissions() {
+        let residency = GpuResidency::new(ResidencyId(7));
+        let submission = submission(71);
+        residency.record_submission(submission).unwrap();
+
+        assert_eq!(
+            residency.mark_retired(),
+            Err(ResidencyError::PendingSubmissions)
+        );
+        assert!(residency.complete_submission(submission).is_ok());
+        assert!(residency.is_retirable().unwrap());
+        residency.mark_retired().unwrap();
+        assert!(residency.is_retired().unwrap());
     }
 
     #[test]
