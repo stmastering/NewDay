@@ -600,8 +600,42 @@ fn evaluate_node(
     Ok(output)
 }
 
+/// A resident RGBA32F resource can be either an uploaded source or an intermediate.
+enum ResidentResource {
+    Source(GpuResidentTile),
+    Output(GpuResidentOutput),
+}
+
+impl ResidentResource {
+    fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
+        match self {
+            Self::Source(input) => input.allocate_output(),
+            Self::Output(input) => input.allocate_output(),
+        }
+    }
+
+    fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        match self {
+            Self::Source(input) => input.dispatch_into(output, node, registry, parameters),
+            Self::Output(input) => input.dispatch_into(output, node, registry, parameters),
+        }
+    }
+
+    fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
+        match self {
+            Self::Source(input) => input.readback(),
+            Self::Output(output) => output.readback(),
+        }
+    }
+}
+
 /// A GPU tile remains device-resident until the caller explicitly requests readback.
-/// Repeated dispatches operate on the same backend-owned buffer.
 pub struct GpuResidentTile {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
@@ -617,8 +651,7 @@ impl GpuResidentTile {
     ) -> Result<Self, TileExecutionError> {
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
-        let capabilities = backend.capabilities();
-        capabilities.validate_storage_bytes(layout.byte_len()?)?;
+        backend.capabilities().validate_storage_bytes(layout.byte_len()?)?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
         if descriptor.layout != layout
             || descriptor.adapter != backend.adapter_id()
@@ -648,13 +681,6 @@ impl GpuResidentTile {
         self.roi
     }
 
-    pub fn synchronize_pending(&mut self) -> Result<(), TileExecutionError> {
-        if let Some(submission) = self.last_submission.take() {
-            self.backend.synchronize(submission)?;
-        }
-        Ok(())
-    }
-
     pub fn dispatch_operation(
         &mut self,
         node: &Node,
@@ -674,15 +700,6 @@ impl GpuResidentTile {
         Ok(())
     }
 
-    pub fn dispatch_operation_in_place(
-        &mut self,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<(), TileExecutionError> {
-        self.dispatch_operation(node, registry, parameters)
-    }
-
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
             .backend
@@ -693,17 +710,6 @@ impl GpuResidentTile {
 
     pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
         allocate_resident_output(&self.backend, self.descriptor, self.roi)
-    }
-
-    pub fn dispatch_into_output(
-        &mut self,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<GpuResidentOutput, TileExecutionError> {
-        let mut output = self.allocate_output()?;
-        self.dispatch_into(&mut output, node, registry, parameters)?;
-        Ok(output)
     }
 
     pub fn dispatch_into(
@@ -725,20 +731,12 @@ impl GpuResidentTile {
         )
     }
 
-    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
-        self.synchronize_pending()?;
-        let readback = self.backend.readback(self.descriptor.id)?;
-        if readback.layout != self.descriptor.layout {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
-        self.released = true;
-        self.backend.release(self.descriptor.id)?;
-        Ok(tile)
+    pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
+        ResidentResource::Source(self).readback()
     }
 }
 
-/// A distinct output resource allocated for an out-of-place graph operation.
+/// An intermediate output resource which can feed another out-of-place pass.
 pub struct GpuResidentOutput {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
@@ -837,18 +835,8 @@ impl GpuResidentOutput {
         )
     }
 
-    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
-        if let Some(submission) = self.last_submission.take() {
-            self.backend.synchronize(submission)?;
-        }
-        let readback = self.backend.readback(self.descriptor.id)?;
-        if readback.layout != self.descriptor.layout {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
-        self.released = true;
-        self.backend.release(self.descriptor.id)?;
-        Ok(tile)
+    pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
+        ResidentResource::Output(self).readback()
     }
 }
 
