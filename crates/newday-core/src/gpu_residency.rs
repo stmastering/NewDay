@@ -665,7 +665,12 @@ mod allocation_tests {
             Ok(GpuSubmission { sequence: 1 })
         }
 
-        fn dispatch_into(&self, _input: GpuBufferId, _output: GpuBufferId, _parameters: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+        fn dispatch_into(
+            &self,
+            _input: GpuBufferId,
+            _output: GpuBufferId,
+            _parameters: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
             Ok(GpuSubmission { sequence: 1 })
         }
 
@@ -699,8 +704,12 @@ mod allocation_tests {
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
             GpuResidentAllocation::new(backend.clone(), descriptor);
-        allocation.record_submission(GpuSubmission { sequence: 2 }).unwrap();
-        allocation.record_submission(GpuSubmission { sequence: 4 }).unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 2 })
+            .unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 4 })
+            .unwrap();
         allocation.record_submission(GpuSubmission { sequence: 2 }).unwrap();
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
@@ -731,12 +740,16 @@ mod allocation_tests {
         let descriptor = backend.allocate(layout).unwrap();
         let allocation =
             GpuResidentAllocation::new(backend.clone(), descriptor);
-        allocation.record_submission(GpuSubmission { sequence: 9 }).unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 9 })
+            .unwrap();
 
         backend.fail_next_sync();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
-        assert!(allocation.record_submission(GpuSubmission { sequence: 10 }).is_err());
+        assert!(allocation
+            .record_submission(GpuSubmission { sequence: 10 })
+            .is_err());
 
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
