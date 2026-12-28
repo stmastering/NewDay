@@ -191,7 +191,10 @@ impl GpuResidentAllocation {
     }
 
     /// Register one use after acquiring a read lease for the submitted work.
-    pub(crate) fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+    pub(crate) fn record_submission(
+        &self,
+        submission: GpuSubmission,
+    ) -> Result<(), ResidencyError> {
         self.inner.residency.record_submission(submission)
     }
 
@@ -784,8 +787,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor);
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
