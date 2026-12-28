@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
-    gpu::{GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
+    gpu::{GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_residency::GpuResidentAllocation,
     gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
@@ -646,9 +646,9 @@ pub struct GpuResidentTile {
 
 impl GpuResidentTile {
     pub fn upload(device: &GpuDeviceOwner, tile: &TileRgba32f) -> Result<Self, TileExecutionError> {
-        if !device.is_valid() {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
+        let _device_work = device
+            .acquire_work_guard()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
         let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
@@ -690,7 +690,11 @@ impl GpuResidentTile {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<(), TileExecutionError> {
-        if !self.allocation.is_current() || !node.enabled || node.inputs.len() != 1 {
+        let _device_work = self
+            .allocation
+            .acquire_device_work()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        if !node.enabled || node.inputs.len() != 1 {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         let kernel_parameters = registry
@@ -712,9 +716,10 @@ impl GpuResidentTile {
 
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
-        if !self.allocation.is_current() {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
+        let _device_work = self
+            .allocation
+            .acquire_device_work()
+            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
         let _read_lease = self
             .allocation
             .acquire_read_lease()
@@ -777,9 +782,9 @@ fn readback_resident(
     allocation: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<TileRgba32f, TileExecutionError> {
-    if !allocation.is_current() {
-        return Err(TileExecutionError::UnsupportedGpuTile);
-    }
+    let _device_work = allocation
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     allocation.prepare_readback()?;
     let readback = allocation.backend().readback(allocation.descriptor().id)?;
     if readback.layout != allocation.layout() {
@@ -794,9 +799,9 @@ fn allocate_resident_output(
     input: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<GpuResidentOutput, TileExecutionError> {
-    if !input.is_current() {
-        return Err(TileExecutionError::UnsupportedGpuTile);
-    }
+    let _device_work = input
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     let descriptor = input.backend().allocate(input.layout())?;
     // A broken backend must not return the live input ID for a new allocation;
     // releasing that ID here would destroy the still-owned input resource.
@@ -815,7 +820,7 @@ fn allocate_resident_output(
             Arc::clone(input.backend()),
             descriptor,
             input.device_generation(),
-            Arc::clone(input.device_active()),
+            Arc::clone(input.device_activity()),
         ),
         roi,
     })
@@ -828,9 +833,12 @@ fn dispatch_resident_kernel(
     node: &Node,
     kernel_parameters: crate::gpu::GpuKernelParameters,
 ) -> Result<(), TileExecutionError> {
-    if !input.is_current() || !output.allocation.is_current() {
+    if !Arc::ptr_eq(input.device_activity(), output.allocation.device_activity()) {
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
+    let _device_work = input
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
     if !node.enabled || node.inputs.len() != 1 {
         return Err(TileExecutionError::Operation(
             "GPU tile operation requires an enabled unary graph node".into(),
@@ -1044,8 +1052,8 @@ impl std::error::Error for GpuLinearChainError {}
 mod gpu_resident_tests {
     use super::*;
     use crate::gpu::{
-        AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
-        GpuSubmission,
+        AdapterId, GpuBackend, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters,
+        GpuReadback, GpuSubmission,
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_residency::ResidencyError;

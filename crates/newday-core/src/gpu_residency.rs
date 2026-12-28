@@ -4,10 +4,10 @@
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
-use crate::gpu_retirement::GpuDeviceGeneration;
+use crate::gpu_retirement::{GpuDeviceActivity, GpuDeviceGeneration, GpuDeviceWorkGuard};
 use std::collections::BTreeMap;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicU64, Ordering},
     Arc, Mutex,
 };
 
@@ -109,7 +109,7 @@ struct ResidentAllocationInner {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
     device_generation: GpuDeviceGeneration,
-    device_active: Arc<AtomicBool>,
+    device_activity: Arc<GpuDeviceActivity>,
     residency: GpuResidency,
     lifecycle: Mutex<AllocationLifecycle>,
 }
@@ -243,7 +243,7 @@ impl GpuResidentAllocation {
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
         device_generation: GpuDeviceGeneration,
-        device_active: Arc<AtomicBool>,
+        device_activity: Arc<GpuDeviceActivity>,
     ) -> Self {
         let id = loop {
             let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
@@ -262,7 +262,7 @@ impl GpuResidentAllocation {
                 backend,
                 descriptor,
                 device_generation,
-                device_active,
+                device_activity,
                 residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
             }),
@@ -299,12 +299,12 @@ impl GpuResidentAllocation {
         self.inner.device_generation
     }
 
-    pub(crate) fn device_active(&self) -> &Arc<AtomicBool> {
-        &self.inner.device_active
+    pub(crate) fn device_activity(&self) -> &Arc<GpuDeviceActivity> {
+        &self.inner.device_activity
     }
 
-    pub(crate) fn is_current(&self) -> bool {
-        self.inner.device_active.load(Ordering::Acquire)
+    pub(crate) fn acquire_device_work(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        self.inner.device_activity.acquire()
     }
 
     pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
@@ -1173,7 +1173,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
@@ -1191,7 +1191,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         let owner = allocation.enqueue_retirement().unwrap();
 
@@ -1210,7 +1210,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
@@ -1237,7 +1237,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
@@ -1256,7 +1256,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         allocation
             .record_submission(GpuSubmission { sequence: 9 })
@@ -1283,7 +1283,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         let submission = GpuSubmission { sequence: 91 };
 
@@ -1307,7 +1307,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
 
         backend.fail_next_release();
@@ -1329,7 +1329,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
 
         allocation.prepare_readback().unwrap();
@@ -1354,7 +1354,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         ));
         let barrier = Arc::new(Barrier::new(2));
 
@@ -1401,7 +1401,7 @@ mod allocation_tests {
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
-            Arc::new(AtomicBool::new(true)),
+            Arc::new(GpuDeviceActivity::new()),
         );
         let shared = allocation.try_clone_handle().unwrap();
 

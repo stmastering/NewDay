@@ -12,8 +12,8 @@ use crate::{
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, RwLock, RwLockReadGuard,
     },
 };
 
@@ -21,6 +21,40 @@ static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GpuDeviceGeneration(pub u64);
+
+/// Shared admission gate for operations bound to one native device lifetime.
+pub(crate) struct GpuDeviceActivity {
+    active: RwLock<bool>,
+}
+
+/// A read-side admission lease. Device invalidation waits until all such leases drop.
+pub(crate) struct GpuDeviceWorkGuard<'a> {
+    _guard: RwLockReadGuard<'a, bool>,
+}
+
+impl GpuDeviceActivity {
+    pub(crate) fn new() -> Self {
+        Self { active: RwLock::new(true) }
+    }
+
+    pub(crate) fn acquire(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        let guard = self.active.read().ok()?;
+        if !*guard {
+            return None;
+        }
+        Some(GpuDeviceWorkGuard { _guard: guard })
+    }
+
+    pub(crate) fn is_valid(&self) -> bool {
+        self.active.read().map(|guard| *guard).unwrap_or(false)
+    }
+
+    pub(crate) fn invalidate(&self) {
+        if let Ok(mut active) = self.active.write() {
+            *active = false;
+        }
+    }
+}
 
 impl GpuDeviceGeneration {
     fn next() -> Self {
@@ -328,7 +362,7 @@ pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
     generation: GpuDeviceGeneration,
-    active: Arc<AtomicBool>,
+    active: Arc<GpuDeviceActivity>,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -337,7 +371,7 @@ impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
             generation: GpuDeviceGeneration::next(),
-            active: Arc::new(AtomicBool::new(true)),
+            active: Arc::new(GpuDeviceActivity::new()),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
@@ -346,12 +380,16 @@ impl GpuDeviceOwner {
     /// Mark this owner obsolete after native device loss or explicit recreation.
     /// Existing allocations remain retire-able, but cannot submit additional work.
     pub fn invalidate(&self) {
-        self.active.store(false, Ordering::Release);
+        self.active.invalidate();
     }
 
     /// Whether this owner can accept new GPU work.
     pub fn is_valid(&self) -> bool {
-        self.active.load(Ordering::Acquire)
+        self.active.is_valid()
+    }
+
+    pub(crate) fn acquire_work_guard(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        self.active.acquire()
     }
 
     /// Backend handle bound to this exact device lifetime.
