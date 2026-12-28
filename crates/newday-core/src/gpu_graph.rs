@@ -207,6 +207,23 @@ impl std::fmt::Display for GpuRegistryError {
 impl std::error::Error for GpuRegistryError {}
 
 impl GpuGraphPlan {
+    /// Compile using the validated GPU operation registry as the capability source.
+    /// GPU nodes whose parameters are unavailable or stale are not selected here;
+    /// parameter validation is performed at dispatch before any resource is modified.
+    pub fn compile_with_registry(
+        graph: &ProcessingGraph,
+        output: NodeId,
+        requested_roi: Roi,
+        registry: &GpuOperationRegistry,
+    ) -> Result<Self, GraphError> {
+        Self::compile(
+            graph,
+            output,
+            requested_roi,
+            &registry.supported_operation_ids(),
+        )
+    }
+
     /// Compile only nodes required to produce the requested output at the ROI.
     ///
     /// gpu_operations contains stable operation IDs with validated GPU
