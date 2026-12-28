@@ -548,7 +548,8 @@ impl GpuResidency {
             && !state.retired
             && state.read_leases == 0
             && state.cache_pins == 0
-            && state.in_flight.is_empty())
+            && state.in_flight.is_empty()
+            && state.quarantined_submissions.is_empty())
     }
 
     /// Atomically prevent new leases/submissions and start retirement.
