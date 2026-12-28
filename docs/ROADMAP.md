@@ -37,7 +37,8 @@ Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcde
 - [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
-- [ ] Add a real device-generation token and device-loss invalidation; current backend-instance identity is not a generation token.
+- [ ] Merge and verify PR #16's owner-generation token and complete stale-handle/device-loss invalidation; its corrected CI is running on head `24c0e0547afc6f627609cbe3eb1f9e48f01c3bd1`.
+- [ ] Keep fan-out disabled until stale-handle submission rejection, cancellation-safe resource retention and multi-branch parity are verified.
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
 ## Image quality and application
