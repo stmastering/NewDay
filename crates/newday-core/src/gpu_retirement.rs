@@ -11,7 +11,7 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -243,13 +243,7 @@ impl Drop for GpuRetirementQueue {
     fn drop(&mut self) {
         let state = match self.state.get_mut() {
             Ok(state) => state,
-            Err(PoisonError { .. }) => {
-                // A poisoned queue cannot safely be polled asynchronously. The
-                // retained entries are dropped below; their allocation lifecycle
-                // is already Releasing, so ResidentAllocationInner will not issue
-                // an unsafe duplicate release.
-                return;
-            }
+            Err(poisoned) => poisoned.into_inner(),
         };
 
         // Final-owner fallback: if the device owner itself is dropped before all
