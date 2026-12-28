@@ -465,7 +465,9 @@ impl GpuResidency {
         if state.retired {
             return Err(ResidencyError::Retired);
         }
-        if state.quarantined_submissions.contains_key(&submission.sequence) {
+        if state.in_flight.contains_key(&submission.sequence)
+            || state.quarantined_submissions.contains_key(&submission.sequence)
+        {
             return Err(ResidencyError::DuplicateSubmissionRegistration(submission));
         }
         state.quarantined_submissions.insert(submission.sequence, 1);
