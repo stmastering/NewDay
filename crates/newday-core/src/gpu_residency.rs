@@ -40,6 +40,12 @@ impl std::fmt::Display for ResidencyError {
 
 impl std::error::Error for ResidencyError {}
 
+impl ResidencyError {
+    pub fn message(self) -> String {
+        self.to_string()
+    }
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ResidencyState {
     read_leases: usize,
