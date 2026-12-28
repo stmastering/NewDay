@@ -4,7 +4,7 @@
 //! for retirement. The device owner remains responsible for confirming GPU
 //! completion and releasing the native buffer.
 use crate::gpu::GpuSubmission;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResidencyId(pub u64);
@@ -21,7 +21,7 @@ pub struct GpuResidency {
     id: ResidencyId,
     read_leases: usize,
     cache_pins: usize,
-    in_flight: BTreeSet<u64>,
+    in_flight: BTreeMap<u64, usize>,
     retired: bool,
 }
 
@@ -31,7 +31,7 @@ impl GpuResidency {
             id,
             read_leases: 0,
             cache_pins: 0,
-            in_flight: BTreeSet::new(),
+            in_flight: BTreeMap::new(),
             retired: false,
         }
     }
@@ -49,7 +49,7 @@ impl GpuResidency {
     }
 
     pub fn in_flight(&self) -> impl Iterator<Item = GpuSubmission> + '_ {
-        self.in_flight.iter().copied().map(|sequence| GpuSubmission { sequence })
+        self.in_flight.keys().copied().map(|sequence| GpuSubmission { sequence })
     }
 
     /// Create one owned graph-reader reference.
@@ -77,14 +77,19 @@ impl GpuResidency {
     /// device owner after its backend synchronization/completion operation.
     pub fn record_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.ensure_live()?;
-        self.in_flight.insert(submission.sequence);
+        let uses = self.in_flight.entry(submission.sequence).or_default();
+        *uses = uses.checked_add(1).expect("GPU submission use count overflow");
         Ok(())
     }
 
     pub fn complete_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.ensure_live()?;
-        if !self.in_flight.remove(&submission.sequence) {
+        let Some(uses) = self.in_flight.get_mut(&submission.sequence) else {
             return Err(ResidencyError::UnknownSubmission(submission));
+        };
+        *uses -= 1;
+        if *uses == 0 {
+            self.in_flight.remove(&submission.sequence);
         }
         Ok(())
     }
