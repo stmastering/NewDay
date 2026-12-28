@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
+Updated 2026-12-29. PR #22 is merged at `bb2592371275313ee8f99d57646534f0e7eeaf7d`.
 
 ## Core foundation
 
@@ -25,7 +25,7 @@ Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114ab
 - [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8; planner only).
 - [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8).
 - [x] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (PR #9; strict single-source, zero-halo scope).
-- [ ] Add GPU-resident intermediate cache and general graph fan-out; keep it disabled until device generation, cancellation and multi-branch parity gates pass.
+- [ ] Add GPU-resident intermediate cache and general graph fan-out; keep it disabled until device generation, cancellation-safe alias/output retention and multi-branch parity gates pass.
 - [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
 - [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.
@@ -38,6 +38,7 @@ Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114ab
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
 - [x] Add process-unique GPU device-owner generation identity and reject cross-generation retirement/dispatch (PR #16; Windows CI #858 passed on exact head `a6db7b100c45e343c7f71174afc8d7d37a7563ea`). This is not complete stale-handle invalidation or device-loss recovery; those remain follow-on work.
+- [x] Add cooperative cancellation to the strict GPU linear-chain executor (PR #22; cancellation does not interrupt already-submitted native commands).
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
 ## Image quality and application
@@ -78,3 +79,11 @@ Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114ab
 - Resident upload, dispatch, output allocation and readback acquire an activity read guard. Invalidation takes the write side, waits for admitted operations to finish and rejects subsequent operations. Dropping the owner invalidates surviving handles; retirement remains available to drain old resources.
 - Windows PR CI #907 and post-merge main CI #908 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This does not detect native device loss, recreate a wgpu device, recover work or implement CPU fallback. Fan-out remains disabled.
+
+
+## PR #22 — cooperative GPU-chain cancellation (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/22; merge commit: `bb2592371275313ee8f99d57646534f0e7eeaf7d`.
+- Final head `ab450596dcee8d896670c874ce7a00ad0ae355a0` passed Windows CI #924 and #925: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- `GpuLinearChainExecutor::execute_cancellable` uses the existing scheduler token; `execute` remains a compatibility wrapper. Cancellation is cooperative and does not interrupt native work already submitted.
+- GPU fan-out remains disabled. Multi-branch CPU/GPU parity, cache pins, VRAM budget/eviction and device-loss recovery remain outstanding.
