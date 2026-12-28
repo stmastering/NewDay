@@ -862,6 +862,129 @@ impl Drop for GpuResidentTile {
     }
 }
 
+/// Execute a GPU-resident unary chain for one RGBA32F tile.
+pub struct GpuLinearChainExecutor {
+    backend: Arc<dyn GpuBackend>,
+}
+
+impl GpuLinearChainExecutor {
+    pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
+        Self { backend }
+    }
+
+    /// The graph and all operation parameters are validated before the first
+    /// device allocation or upload. On preflight error no GPU work is submitted.
+    pub fn execute(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<TileRgba32f, GpuLinearChainError> {
+        let order = registry
+            .validate_linear_chain(graph, output, roi, parameters)
+            .map_err(GpuLinearChainError::Preflight)?;
+
+        if source.roi != roi {
+            return Err(GpuLinearChainError::SourceRoiMismatch {
+                expected: roi,
+                actual: source.roi,
+            });
+        }
+
+        // Snapshot each operation's parameters before any GPU activity.
+        let mut operations = Vec::new();
+        for id in order {
+            let node = graph
+                .node(id)
+                .ok_or(GpuLinearChainError::Preflight(
+                    crate::gpu_graph::GpuPreflightError::Graph(
+                        crate::graph::GraphError::UnknownNode(id),
+                    ),
+                ))?;
+            if !node.enabled || node.inputs.is_empty() {
+                continue;
+            }
+            let kernel_parameters = registry
+                .parameters_for(node, parameters)
+                .map_err(|error| {
+                    GpuLinearChainError::Preflight(
+                        crate::gpu_graph::GpuPreflightError::Registry {
+                            node: id,
+                            error,
+                        },
+                    )
+                })?;
+            operations.push((id, kernel_parameters));
+        }
+
+        if operations.is_empty() {
+            return Ok(source.clone());
+        }
+
+        let mut resident = ResidentResource::Source(
+            GpuResidentTile::upload(Arc::clone(&self.backend), source)
+                .map_err(GpuLinearChainError::Execution)?,
+        );
+
+        for (node_id, expected_parameters) in operations {
+            let node = graph
+                .node(node_id)
+                .ok_or(GpuLinearChainError::Preflight(
+                    crate::gpu_graph::GpuPreflightError::Graph(
+                        crate::graph::GraphError::UnknownNode(node_id),
+                    ),
+                ))?;
+            let mut next = resident
+                .allocate_output()
+                .map_err(GpuLinearChainError::Execution)?;
+            // Revalidate against the preflight snapshot to detect accidental changes
+            // in the supplied parameter map between planning and execution.
+            let actual = registry
+                .parameters_for(node, parameters)
+                .map_err(|error| {
+                    GpuLinearChainError::Preflight(
+                        crate::gpu_graph::GpuPreflightError::Registry {
+                            node: node_id,
+                            error,
+                        },
+                    )
+                })?;
+            if actual != expected_parameters {
+                return Err(GpuLinearChainError::Execution(
+                    "GPU parameters changed after preflight".into(),
+                ));
+            }
+            resident
+                .dispatch_into(&mut next, node, registry, parameters)
+                .map_err(GpuLinearChainError::Execution)?;
+            // Retire the prior input only after submission has been accepted.
+            // Its Drop synchronizes before releasing the allocation.
+            resident = ResidentResource::Output(next);
+        }
+
+        resident.readback().map_err(GpuLinearChainError::Execution)
+    }
+}
+
+/// Failure categories preserve the CPU fallback boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuLinearChainError {
+    Preflight(crate::gpu_graph::GpuPreflightError),
+    SourceRoiMismatch { expected: Roi, actual: Roi },
+    Execution(TileExecutionError),
+}
+
+impl std::fmt::Display for GpuLinearChainError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuLinearChainError {}
+
 #[cfg(test)]
 mod gpu_resident_tests {
     use super::*;
