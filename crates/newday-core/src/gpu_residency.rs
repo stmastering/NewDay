@@ -97,9 +97,9 @@ pub(crate) enum ReleaseFailure {
 impl ReleaseFailure {
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::Native(error)
-            | Self::Lifecycle(error)
-            | Self::Residency(error) => error.to_string(),
+            Self::Native(error) | Self::Lifecycle(error) | Self::Residency(error) => {
+                error.to_string()
+            }
         }
     }
 }
@@ -453,12 +453,12 @@ impl RetirementOwner {
         match lifecycle {
             AllocationLifecycle::Released => return Ok(()),
             AllocationLifecycle::ReleaseFailed => {
-                return Err(ReleaseAttemptError::Terminal(
-                    ReleaseFailure::Native(GpuError::Backend(
+                return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Native(
+                    GpuError::Backend(
                         "GPU allocation native release previously failed and will not be retried"
                             .into(),
-                    )),
-                ))
+                    ),
+                )))
             }
             AllocationLifecycle::Releasing => {}
             AllocationLifecycle::Active => {
@@ -471,22 +471,20 @@ impl RetirementOwner {
         if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
             let bookkeeping = self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed);
             let error = bookkeeping.err().unwrap_or(error);
-            return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::Native(error),
-            ));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Native(error)));
         }
 
         // Record the native release before final bookkeeping so a poisoned state
         // lock can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
-            return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::Lifecycle(error),
-            ));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(
+                error,
+            )));
         }
         if let Err(error) = self.inner.residency.finish_retirement() {
-            return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::Residency(residency_error_to_gpu(error)),
-            ));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
+                residency_error_to_gpu(error),
+            )));
         }
         Ok(())
     }
