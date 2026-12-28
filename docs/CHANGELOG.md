@@ -1,3 +1,10 @@
+## 2026-12-28 — PR #17 merged: explicit color pipeline adapter
+
+- Merged `work/color-pipeline-port-v1` into `main`.
+- Merge commit: `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+- Added explicit sRGB transfer helpers and a thin Little CMS RGB-float transform adapter behind the existing `icc-lcms2` feature.
+- No new dependency was introduced. This does not add DCP interpretation, camera characterization, dual-illuminant interpolation or full RAW output color management.
+
 ## 2026-12-28 — PR #14 merged: GPU device-owned retirement queue
 
 - Added `GpuDeviceOwner` with an explicit retirement queue, tickets and application-driven `poll_retirements`.
