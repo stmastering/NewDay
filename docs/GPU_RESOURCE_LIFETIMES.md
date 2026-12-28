@@ -82,3 +82,8 @@ Real adapter:
 ## Non-goals of this increment
 
 No blanket rewrite of `GraphTileExecutor`; no premature graph-wide GPU marketing; no automatic dependency adoption; no memory-budget policy based only on approximate texture byte counts; no cache eviction of pinned or in-flight resources; no fan-out enablement; no claim of device-loss recovery.
+
+
+## PR #16 — generation identity verified (2026-12-29)
+
+The process-unique owner-generation token and cross-generation retirement/dispatch rejection are implemented on PR #16 head `a6db7b100c45e343c7f71174af8c7d37a7563ea`; Windows CI #858 passed on that exact head. Generation identity does not yet invalidate every stale handle for every possible operation and does not recreate a lost backend. Before fan-out, still require complete stale-handle submission invalidation, cancellation/alias/output-retention coverage, multi-branch CPU/GPU parity, cache pin integration, and a validated VRAM budget/eviction policy.
