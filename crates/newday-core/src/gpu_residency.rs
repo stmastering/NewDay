@@ -138,10 +138,7 @@ pub struct GpuResidentAllocation {
 }
 
 impl GpuResidentAllocation {
-    pub(crate) fn new(
-        backend: Arc<dyn GpuBackend>,
-        descriptor: GpuBufferDescriptor,
-    ) -> Self {
+    pub(crate) fn new(backend: Arc<dyn GpuBackend>, descriptor: GpuBufferDescriptor) -> Self {
         let id = NEXT_RESIDENCY_ID
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current.checked_add(1)
@@ -656,7 +653,10 @@ mod allocation_tests {
             }
         }
 
-        fn allocate(&self, layout: crate::gpu::GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
+        fn allocate(
+            &self,
+            layout: crate::gpu::GpuBufferLayout,
+        ) -> Result<GpuBufferDescriptor, GpuError> {
             let id = self.next_id.fetch_add(1, Ordering::Relaxed);
             Ok(GpuBufferDescriptor {
                 id: GpuBufferId(id),
@@ -674,7 +674,11 @@ mod allocation_tests {
             Ok(())
         }
 
-        fn upload(&self, layout: GpuBufferLayout, _bytes: &[u8]) -> Result<GpuBufferDescriptor, GpuError> {
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            _bytes: &[u8],
+        ) -> Result<GpuBufferDescriptor, GpuError> {
             self.allocate(layout)
         }
 
@@ -684,7 +688,11 @@ mod allocation_tests {
             GpuReadback::new(layout, Arc::from(vec![0_u8; 16]))
         }
 
-        fn dispatch(&self, _buffer: GpuBufferId, _parameters: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+        fn dispatch(
+            &self,
+            _buffer: GpuBufferId,
+            _parameters: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
             self.sync_count.fetch_add(0, Ordering::Relaxed);
             Ok(GpuSubmission { sequence: 1 })
         }
@@ -712,8 +720,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor);
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -734,7 +741,9 @@ mod allocation_tests {
         allocation
             .record_submission(GpuSubmission { sequence: 4 })
             .unwrap();
-        allocation.record_submission(GpuSubmission { sequence: 2 }).unwrap();
+        allocation
+            .record_submission(GpuSubmission { sequence: 2 })
+            .unwrap();
         allocation.release().unwrap();
         assert_eq!(backend.sync_count.load(Ordering::SeqCst), 2);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
@@ -792,7 +801,9 @@ mod allocation_tests {
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
-        assert!(allocation.record_submission(GpuSubmission { sequence: 77 }).is_err());
+        assert!(allocation
+            .record_submission(GpuSubmission { sequence: 77 })
+            .is_err());
     }
 
     #[test]
