@@ -1358,7 +1358,6 @@ mod gpu_resident_tests {
         assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
     }
 
-
     #[test]
     fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
         let backend = MockGpu::new();
