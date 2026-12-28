@@ -8,7 +8,6 @@ Updated: 2026-12-28
 - Backend-neutral contracts validate RGBA32F layouts, adapter identity, allocation size and readback length.
 - The backend exposes allocation, upload, readback, synchronization, in-place exposure dispatch and out-of-place dispatch into a distinct output.
 - `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place passes can chain resident outputs without intermediate readback.
-- `GpuDeviceOwner` receives a process-unique `GpuDeviceGeneration` for its lifetime. This is owner identity only: allocations are not yet stamped with it, and stale-handle submission rejection is not implemented.
 - `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
 - `GpuLinearChainExecutor` executes a deliberately narrow single-source, unary, zero-halo RGBA32F chain. It preflights graph shape, registered operations and parameter fingerprints before GPU work; uploads once, dispatches into distinct resident outputs and reads back only the terminal result.
 - The general `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache. Do not describe the general graph tile executor as GPU accelerated or GPU resident.
@@ -57,7 +56,7 @@ The backend dispatch API should accept a list of input handles, one or more outp
 
 1. Validate the strict unary RGBA32F runner with CPU/GPU parity and the available fallback adapter (PR #9).
 2. Add fan-out, cache pinning, memory budget and cancellation-safe resource retirement.
-3. Add device-loss recovery and deterministic CPU fallback; a process-unique owner identity is available, but allocation stamping and stale-handle invalidation remain unimplemented.
+3. Add device-loss recovery and deterministic CPU fallback
 4. Expand operation coverage only after the execution contract is stable.
 
 ## Validation gates
@@ -71,7 +70,7 @@ The backend dispatch API should accept a list of input handles, one or more outp
 
 ## PR #10 — shared physical allocation ownership
 
-The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue and process-unique owner-lifetime token are implemented. Allocation generation stamping and stale-handle invalidation remain unimplemented. Alias-aware fan-out lifetime planning, VRAM budget/eviction and active device-loss recovery remain follow-on work.
+The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue is implemented. Alias-aware fan-out lifetime planning, VRAM budget/eviction and active device-loss recovery remain follow-on work.
 
 
 ## PR #11 — serialize handle duplication with retirement
