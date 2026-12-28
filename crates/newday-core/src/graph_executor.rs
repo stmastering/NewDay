@@ -640,7 +640,6 @@ impl GpuResidentTile {
         self.descriptor.adapter
     }
 
-    /// Device-side resource metadata; no host pixel data is exposed.
     pub fn layout(&self) -> GpuBufferLayout {
         self.descriptor.layout
     }
@@ -649,7 +648,13 @@ impl GpuResidentTile {
         self.roi
     }
 
-    /// Dispatch a registered operation using parameters owned by the graph.
+    pub fn synchronize_pending(&mut self) -> Result<(), TileExecutionError> {
+        if let Some(submission) = self.last_submission.take() {
+            self.backend.synchronize(submission)?;
+        }
+        Ok(())
+    }
+
     pub fn dispatch_operation(
         &mut self,
         node: &Node,
@@ -664,14 +669,20 @@ impl GpuResidentTile {
         let kernel_parameters = registry
             .parameters_for(node, parameters)
             .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self
-            .backend
-            .dispatch(self.descriptor.id, kernel_parameters)?;
+        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
         self.last_submission = Some(submission);
         Ok(())
     }
 
-    /// Backward-compatible low-level exposure primitive.
+    pub fn dispatch_operation_in_place(
+        &mut self,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        self.dispatch_operation(node, registry, parameters)
+    }
+
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
             .backend
@@ -680,10 +691,42 @@ impl GpuResidentTile {
         Ok(())
     }
 
+    pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
+        allocate_resident_output(&self.backend, self.descriptor, self.roi)
+    }
+
+    pub fn dispatch_into_output(
+        &mut self,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<GpuResidentOutput, TileExecutionError> {
+        let mut output = self.allocate_output()?;
+        self.dispatch_into(&mut output, node, registry, parameters)?;
+        Ok(output)
+    }
+
+    pub fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        dispatch_resident_into(
+            &self.backend,
+            self.descriptor,
+            self.roi,
+            &mut self.last_submission,
+            output,
+            node,
+            registry,
+            parameters,
+        )
+    }
+
     pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
-        if let Some(submission) = self.last_submission {
-            self.backend.synchronize(submission)?;
-        }
+        self.synchronize_pending()?;
         let readback = self.backend.readback(self.descriptor.id)?;
         if readback.layout != self.descriptor.layout {
             return Err(TileExecutionError::UnsupportedGpuTile);
@@ -695,8 +738,7 @@ impl GpuResidentTile {
     }
 }
 
-/// A graph output allocated separately from its immutable input, so fan-out
-/// consumers can continue reading the original resident resource.
+/// A distinct output resource allocated for an out-of-place graph operation.
 pub struct GpuResidentOutput {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
@@ -705,114 +747,63 @@ pub struct GpuResidentOutput {
     released: bool,
 }
 
-impl GpuResidentTile {
-    pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
-        let descriptor = self.backend.allocate(self.descriptor.layout)?;
-        if descriptor.layout != self.descriptor.layout
-            || descriptor.adapter != self.descriptor.adapter
-            || descriptor.allocation_bytes < self.descriptor.layout.byte_len()?
-        {
-            let _ = self.backend.release(descriptor.id);
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        Ok(GpuResidentOutput {
-            backend: Arc::clone(&self.backend),
-            descriptor,
-            roi: self.roi,
-            last_submission: None,
-            released: false,
-        })
+fn allocate_resident_output(
+    backend: &Arc<dyn GpuBackend>,
+    input: GpuBufferDescriptor,
+    roi: Roi,
+) -> Result<GpuResidentOutput, TileExecutionError> {
+    let descriptor = backend.allocate(input.layout)?;
+    if descriptor.layout != input.layout
+        || descriptor.adapter != input.adapter
+        || descriptor.allocation_bytes < input.layout.byte_len()?
+        || descriptor.id == input.id
+    {
+        let _ = backend.release(descriptor.id);
+        return Err(TileExecutionError::UnsupportedGpuTile);
     }
+    Ok(GpuResidentOutput {
+        backend: Arc::clone(backend),
+        descriptor,
+        roi,
+        last_submission: None,
+        released: false,
+    })
+}
 
-    /// Keep a typed, fingerprint-validated operation result in a new GPU buffer.
-    pub fn dispatch_into(
-        &mut self,
-        output: &mut GpuResidentOutput,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<(), TileExecutionError> {
-        if !node.enabled || node.inputs.len() != 1 {
-            return Err(TileExecutionError::Operation(
-                "GPU tile operation requires an enabled unary graph node".into(),
-            ));
-        }
-        if self.descriptor.id == output.descriptor.id {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        if self.descriptor.adapter != output.descriptor.adapter
-            || self.descriptor.layout != output.descriptor.layout
-            || self.roi != output.roi
-        {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-
-        let kernel_parameters = registry
-            .parameters_for(node, parameters)
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self.backend.dispatch_into(
-            self.descriptor.id,
-            output.descriptor.id,
-            kernel_parameters,
-        )?;
-        self.last_submission = Some(submission);
-        output.last_submission = Some(submission);
-        Ok(())
+fn dispatch_resident_into(
+    backend: &Arc<dyn GpuBackend>,
+    input: GpuBufferDescriptor,
+    roi: Roi,
+    input_submission: &mut Option<GpuSubmission>,
+    output: &mut GpuResidentOutput,
+    node: &Node,
+    registry: &crate::gpu_graph::GpuOperationRegistry,
+    parameters: &crate::gpu_graph::GpuGraphParameters,
+) -> Result<(), TileExecutionError> {
+    if !node.enabled || node.inputs.len() != 1 {
+        return Err(TileExecutionError::Operation(
+            "GPU tile operation requires an enabled unary graph node".into(),
+        ));
     }
+    if input.id == output.descriptor.id
+        || input.adapter != output.descriptor.adapter
+        || input.layout != output.descriptor.layout
+        || roi != output.roi
+    {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
+    let kernel_parameters = registry
+        .parameters_for(node, parameters)
+        .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+    let submission = backend.dispatch_into(input.id, output.descriptor.id, kernel_parameters)?;
+    *input_submission = Some(submission);
+    output.last_submission = Some(submission);
+    Ok(())
 }
 
 impl GpuResidentOutput {
-    /// Allocate the next graph output while keeping this intermediate resident.
     pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
-        let descriptor = self.backend.allocate(self.descriptor.layout)?;
-        if descriptor.layout != self.descriptor.layout
-            || descriptor.adapter != self.descriptor.adapter
-            || descriptor.allocation_bytes < self.descriptor.layout.byte_len()?
-        {
-            let _ = self.backend.release(descriptor.id);
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-        Ok(GpuResidentOutput {
-            backend: Arc::clone(&self.backend),
-            descriptor,
-            roi: self.roi,
-            last_submission: None,
-            released: false,
-        })
-    }
-
-    /// Dispatch another registered unary operation into a distinct resident output.
-    pub fn dispatch_into(
-        &mut self,
-        output: &mut GpuResidentOutput,
-        node: &Node,
-        registry: &crate::gpu_graph::GpuOperationRegistry,
-        parameters: &crate::gpu_graph::GpuGraphParameters,
-    ) -> Result<(), TileExecutionError> {
-        if !node.enabled || node.inputs.len() != 1 {
-            return Err(TileExecutionError::Operation(
-                "GPU tile operation requires an enabled unary graph node".into(),
-            ));
-        }
-        if self.descriptor.id == output.descriptor.id
-            || self.descriptor.adapter != output.descriptor.adapter
-            || self.descriptor.layout != output.descriptor.layout
-            || self.roi != output.roi
-        {
-            return Err(TileExecutionError::UnsupportedGpuTile);
-        }
-
-        let kernel_parameters = registry
-            .parameters_for(node, parameters)
-            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self.backend.dispatch_into(
-            self.descriptor.id,
-            output.descriptor.id,
-            kernel_parameters,
-        )?;
-        self.last_submission = Some(submission);
-        output.last_submission = Some(submission);
-        Ok(())
+        allocate_resident_output(&self.backend, self.descriptor, self.roi)
     }
 
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
@@ -827,8 +818,27 @@ impl GpuResidentOutput {
         self.roi
     }
 
+    pub fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        dispatch_resident_into(
+            &self.backend,
+            self.descriptor,
+            self.roi,
+            &mut self.last_submission,
+            output,
+            node,
+            registry,
+            parameters,
+        )
+    }
+
     pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
-        if let Some(submission) = self.last_submission {
+        if let Some(submission) = self.last_submission.take() {
             self.backend.synchronize(submission)?;
         }
         let readback = self.backend.readback(self.descriptor.id)?;
