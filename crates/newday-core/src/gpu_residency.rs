@@ -1169,7 +1169,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -1182,7 +1187,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         let owner = allocation.enqueue_retirement().unwrap();
 
         owner.finish().unwrap();
@@ -1196,7 +1206,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
             .unwrap();
@@ -1218,7 +1233,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
@@ -1232,7 +1252,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         allocation
             .record_submission(GpuSubmission { sequence: 9 })
             .unwrap();
@@ -1254,7 +1279,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         let submission = GpuSubmission { sequence: 91 };
 
         allocation.quarantine_submission(submission).unwrap();
@@ -1273,7 +1303,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
 
         backend.fail_next_release();
         assert!(allocation.release().is_err());
@@ -1290,7 +1325,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
 
         allocation.prepare_readback().unwrap();
         assert!(matches!(
@@ -1357,7 +1397,12 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor, GpuDeviceGeneration(1), Arc::new(AtomicBool::new(true)));
+        let allocation = GpuResidentAllocation::new(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(AtomicBool::new(true)),
+        );
         let shared = allocation.try_clone_handle().unwrap();
 
         assert!(allocation.release().is_err());

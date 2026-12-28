@@ -645,10 +645,7 @@ pub struct GpuResidentTile {
 }
 
 impl GpuResidentTile {
-    pub fn upload(
-        device: &GpuDeviceOwner,
-        tile: &TileRgba32f,
-    ) -> Result<Self, TileExecutionError> {
+    pub fn upload(device: &GpuDeviceOwner, tile: &TileRgba32f) -> Result<Self, TileExecutionError> {
         if !device.is_valid() {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
@@ -966,7 +963,9 @@ impl GpuLinearChainExecutor {
             .map_err(GpuLinearChainError::Preflight)?;
 
         if !self.device.is_valid() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::UnsupportedGpuTile,
+            ));
         }
         if source.roi != roi {
             return Err(GpuLinearChainError::SourceRoiMismatch {

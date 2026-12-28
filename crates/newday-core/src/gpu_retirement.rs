@@ -17,7 +17,6 @@ use std::{
     },
 };
 
-
 static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -584,7 +583,10 @@ mod tests {
             Err((_, error)) => panic!("unexpected retirement error: {error}"),
         };
         let ticket = old_owner.retire(returned).unwrap();
-        assert_eq!(old_owner.poll_retirements().unwrap().completed_allocations, 1);
+        assert_eq!(
+            old_owner.poll_retirements().unwrap().completed_allocations,
+            1
+        );
         assert!(old_owner.is_retired(ticket).unwrap());
     }
 
