@@ -70,7 +70,7 @@ The backend dispatch API should accept a list of input handles, one or more outp
 
 ## PR #10 — shared physical allocation ownership
 
-The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue, device-generation token, alias-aware fan-out lifetime planning, VRAM budget/eviction and device-loss recovery remain follow-on work.
+The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue and owner-generation identity are implemented. Alias-aware fan-out lifetime planning, VRAM budget/eviction and active device-loss recovery remain follow-on work.
 
 
 ## PR #11 — serialize handle duplication with retirement

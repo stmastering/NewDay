@@ -162,3 +162,13 @@ Always refresh live branch, PR and CI state before merging.
 - PR #16 is one commit behind/diverged from current `main` and needs a careful synchronization/audit before merge. Do not merge while CI is incomplete.
 - GPU fan-out remains disabled. No claim of full device-loss recovery or general GPU-accelerated graph execution is permitted.
 - Immediate next steps: finish PR #16 CI; inspect/fix any further failures; synchronize its branch with current `main` without losing scoped changes; verify complete CI on final head; only then consider merge.
+
+
+## PR #16 — GPU owner-generation identity (verified 2026-12-29)
+
+- PR #16: https://github.com/stmastering/NewDay/pull/16; branch `work/gpu-device-generation-v1`.
+- Verified head: `a6db7b100c45e343c7f71174afc8d7d37a7563ea`.
+- Windows CI run #858 / ID `52385988405` passed the complete job on this exact head: formatting, 145 workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Added process-unique `GpuDeviceGeneration`; allocations are stamped when created through `GpuDeviceOwner`; retirement rejects allocations from another owner generation even when its backend `Arc` is reused. Resident dispatch validates generation equality.
+- This is generation identity and cross-generation rejection, not active device-loss recovery. It does not by itself invalidate every stale handle for every possible operation. Fan-out remains disabled.
+- Current `main` is `9c631509e5162cd59c99922d401ac26cf898b148`; PR #16 base is `2ac37d0c6127170566bec3c08a3cf3cd49484bf6`. The only commits after the PR base on `main` are PR #17 and docs PR #18. Sync branch and rerun full CI before merge.
