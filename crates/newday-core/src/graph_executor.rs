@@ -811,40 +811,32 @@ fn dispatch_resident_kernel(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
 
-    let _read_lease = input
+    // Acquire both resource leases before submitting. Retirement cannot seal
+    // either allocation while this accepted submission is being registered.
+    let _input_lease = input
         .acquire_read_lease()
         .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    let _output_lease = output
+        .allocation
+        .acquire_read_lease()
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+
     let submission = input.backend().dispatch_into(
         input.descriptor().id,
         output.allocation.descriptor().id,
         kernel_parameters,
     )?;
 
-    // Register the accepted submission against both resources before dropping
-    // the read lease. If the second registration fails, both owners still keep
-    // their allocations alive and their final cleanup synchronizes the input.
-    let input_tracking = input.record_submission(submission);
-    let output_tracking = output.allocation.record_submission(submission);
-    if let Err(error) = input_tracking {
-        let sync = input.backend().synchronize(submission);
-        let message = match sync {
-            Ok(()) => format!("input submission tracking failed: {error:?}"),
-            Err(sync_error) => format!(
-                "input submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
-            ),
-        };
-        return Err(TileExecutionError::Operation(message));
-    }
-    if let Err(error) = output_tracking {
-        let sync = input.backend().synchronize(submission);
-        let message = match sync {
-            Ok(()) => format!("output submission tracking failed: {error:?}"),
-            Err(sync_error) => format!(
-                "output submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
-            ),
-        };
-        return Err(TileExecutionError::Operation(message));
-    }
+    // Register the accepted command on both allocations before releasing either
+    // lease. The leases keep them alive and prevent retirement from racing the
+    // accounting operation.
+    input
+        .record_submission(submission)
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    output
+        .allocation
+        .record_submission(submission)
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
     Ok(())
 }
 
