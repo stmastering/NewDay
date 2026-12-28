@@ -350,8 +350,7 @@ impl GpuDeviceOwner {
     }
 
     pub(crate) fn owns(&self, allocation: &GpuResidentAllocation) -> bool {
-        allocation.is_managed_by(&self.backend)
-            && allocation.device_generation() == self.generation
+        allocation.is_managed_by(&self.backend) && allocation.device_generation() == self.generation
     }
 
     /// Transfer a uniquely owned allocation into this device's retirement queue.
