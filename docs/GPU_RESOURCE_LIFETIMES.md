@@ -1,6 +1,6 @@
 # GPU resident resource ownership — implementation contract
 
-Status: device-owned asynchronous retirement queue implemented; fan-out remains disabled
+Status: device-owned asynchronous retirement queue and owner-generation identity implemented; fan-out remains disabled
 Base: `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb` (PR #14, device-owned retirement queue)
 
 ## Current boundary
@@ -19,7 +19,7 @@ For wgpu 31, each ordered queue submission registers an `on_submitted_work_done`
 
 If the device owner itself is dropped with pending entries, the queue performs a synchronous final drain as a last-resort cleanup path. A native release failure is terminal and is never retried, because the backend may have partially released or recycled the resource ID. The queue retains the failed owner and exposes the failure through its ticket result.
 
-The queue checks exact backend-instance identity, not a real device-generation token. Device-loss invalidation and recreation-safe generation checks remain separate work. This increment does not change the supported graph shape or enable fan-out.
+The queue checks both exact backend-instance identity and a process-unique owner-generation token. Each new `GpuDeviceOwner` receives a distinct generation; resident allocations carry the generation supplied at creation, and retirement rejects an allocation from an older owner lifetime even if the same backend `Arc` is reused. This prevents cross-generation retirement, but it does not yet stop submissions through stale handles or rebuild a lost backend. Active device-loss detection/recovery remains separate work. This increment does not change the supported graph shape or enable fan-out.
 
 ## Target ownership model
 
@@ -29,7 +29,7 @@ Separate logical graph values from physical backend allocations.
 - Each consumer receives a read lease. Submitted GPU uses are recorded separately by submission sequence and may be completed out of order.
 - A cache pin is an independent lease class. Cache eviction may release its pin only after the entry is no longer externally visible.
 - Explicit retirement seals the allocation, transfers unique ownership to the device queue, and releases native memory only after every outstanding use is confirmed complete.
-- Backend/device generation must eventually become part of the allocation identity. A lost device must invalidate all allocations from that generation.
+- Backend/device generation is part of the allocation identity. A lost device must invalidate all allocations from that generation; stale-handle submission rejection and backend recreation are still required.
 - Never recycle a resource while a command buffer, readback or cache pin can still access it.
 
 ## Execution receipts and completion
@@ -77,7 +77,7 @@ Real adapter:
 4. PR #13 added durable recovery if an accepted submission cannot be registered on every referenced resource.
 5. The device-owned retirement queue now supports explicit ownership transfer, completion polling, ticket status, out-of-order completion, poll retry and terminal native-release errors.
 6. The narrow linear executor remains the only GPU graph runtime. Fan-out is still rejected during preflight.
-7. Still required before fan-out: a real device-generation token, cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, cache pin integration and a validated VRAM budget/eviction policy.
+7. Implemented owner-generation identity and cross-generation retirement rejection. Still required before fan-out: stale-handle submission rejection, cancellation/alias/output-retention tests, multi-branch CPU/GPU parity, cache pin integration and a validated VRAM budget/eviction policy.
 
 ## Non-goals of this increment
 
