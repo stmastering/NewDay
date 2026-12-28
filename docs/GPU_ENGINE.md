@@ -2,14 +2,15 @@
 
 Updated: 2026-12-28
 
-## Current implementation (verified on main)
+## Current implementation (PR #8 branch; not yet merged into main)
 
 - The optional `gpu-wgpu` feature uses wgpu 31.0.1 and provides a concrete Windows-capable backend.
 - Backend-neutral contracts validate RGBA32F layouts, adapter identity, allocation size and readback length.
-- The backend currently exposes allocation, upload, readback, synchronization and an in-place exposure dispatch.
-- `GpuResidentTile` owns one GPU buffer with RAII cleanup, can dispatch exposure repeatedly, and reads back only when explicitly requested.
+- The backend exposes allocation, upload, readback, synchronization, in-place exposure dispatch and out-of-place exposure dispatch into a distinct output.
+- `GpuResidentTile` and `GpuResidentOutput` own backend buffers with RAII cleanup; low-level out-of-place exposure can chain resident outputs without intermediate readback.
 - `GraphTileExecutor` performs graph-node tile evaluation on the CPU scheduler and CPU tile cache.
-- **Not implemented:** graph-wide GPU operation dispatch, GPU-resident graph intermediates shared across nodes, GPU cache integration, device-loss recovery and GPU memory-budget/eviction policy.
+- `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
+- **Not implemented:** a runtime that executes the compiled plan, general mixed CPU/GPU pass dispatch, GPU cache pins, graph-level last-consumer retirement, device-loss recovery and GPU memory-budget/eviction policy.
 
 Do not describe the current graph executor as GPU accelerated or GPU resident.
 

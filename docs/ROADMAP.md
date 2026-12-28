@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. Status reflects the merged source on `main`.
+Updated 2026-12-28. Items marked in the PR #8 section are present on `work/gpu-graph-residency-v1` and are not yet merged into `main`.
 
 ## Core foundation
 
@@ -21,9 +21,10 @@ Updated 2026-12-28. Status reflects the merged source on `main`.
 - [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
 - [x] Add optional wgpu 31.0.1 backend and RGBA32F exposure compute kernel with CPU parity coverage.
 - [x] Add low-level GPU-resident RGBA32F tile ownership, repeated in-place exposure dispatch and explicit readback.
-- [ ] Define typed graph GPU operation contract with explicit input/output resource handles.
-- [ ] Compile requested processing subgraphs into deterministic GPU schedules.
-- [ ] Execute a unary RGBA32F graph chain entirely on GPU without intermediate host readback.
+- [x] Define typed graph GPU operation registry and fingerprint-checked per-node parameter contract (PR #8 branch).
+- [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8 branch; planner only).
+- [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8 branch; not yet a graph executor).
+- [ ] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback.
 - [ ] Add GPU-resident intermediate cache, fan-out and consumer-lifetime tracking.
 - [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
