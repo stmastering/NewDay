@@ -1360,6 +1360,36 @@ mod gpu_resident_tests {
 
 
     #[test]
+    #[test]
+    fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut output = input.allocate_output().unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        input.allocation.prepare_readback().unwrap();
+        assert!(input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .is_err());
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        drop(output);
+        drop(input);
+    }
+
     fn two_pass_graph() -> (ProcessingGraph, Node, Node) {
         let source = Node {
             id: NodeId(1),
