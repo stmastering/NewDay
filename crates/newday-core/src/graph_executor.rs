@@ -1028,6 +1028,8 @@ mod gpu_resident_tests {
         releases: Mutex<Vec<GpuBufferId>>,
         synchronizations: Mutex<Vec<GpuSubmission>>,
         fail_dispatch_into: Mutex<bool>,
+        fail_allocate: Mutex<bool>,
+        fail_readback: Mutex<bool>,
         uploads: AtomicUsize,
         allocations: AtomicUsize,
         readbacks: AtomicUsize,
@@ -1042,6 +1044,8 @@ mod gpu_resident_tests {
                 releases: Mutex::new(Vec::new()),
                 synchronizations: Mutex::new(Vec::new()),
                 fail_dispatch_into: Mutex::new(false),
+                fail_allocate: Mutex::new(false),
+                fail_readback: Mutex::new(false),
                 uploads: AtomicUsize::new(0),
                 allocations: AtomicUsize::new(0),
                 readbacks: AtomicUsize::new(0),
@@ -1055,6 +1059,14 @@ mod gpu_resident_tests {
 
         fn fail_next_dispatch_into(&self) {
             *self.fail_dispatch_into.lock().unwrap() = true;
+        }
+
+        fn fail_next_allocate(&self) {
+            *self.fail_allocate.lock().unwrap() = true;
+        }
+
+        fn fail_next_readback(&self) {
+            *self.fail_readback.lock().unwrap() = true;
         }
 
         fn create_buffer(
@@ -1097,6 +1109,9 @@ mod gpu_resident_tests {
             layout: GpuBufferLayout,
         ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
             self.allocations.fetch_add(1, Ordering::Relaxed);
+            if std::mem::take(&mut *self.fail_allocate.lock().unwrap()) {
+                return Err(GpuError::Backend("injected allocation failure".into()));
+            }
             let len =
                 usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             Ok(self.create_buffer(layout, vec![0; len]))
@@ -1127,6 +1142,9 @@ mod gpu_resident_tests {
 
         fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
             self.readbacks.fetch_add(1, Ordering::Relaxed);
+            if std::mem::take(&mut *self.fail_readback.lock().unwrap()) {
+                return Err(GpuError::Backend("injected readback failure".into()));
+            }
             let buffers = self.buffers.lock().unwrap();
             let (layout, bytes) = buffers
                 .get(&id)
@@ -1529,6 +1547,50 @@ mod gpu_resident_tests {
         assert_eq!(backend.allocations.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn allocation_failure_releases_source_without_dispatch_or_readback() {
+        let backend = MockGpu::new();
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.fail_next_allocate();
+
+        let executor = GpuLinearChainExecutor::new(backend.clone());
+        assert!(matches!(
+            executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
+            Err(GpuLinearChainError::Execution(_))
+        ));
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn readback_failure_releases_terminal_resource_after_synchronization() {
+        let backend = MockGpu::new();
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.fail_next_readback();
+
+        let executor = GpuLinearChainExecutor::new(backend.clone());
+        assert!(matches!(
+            executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
+            Err(GpuLinearChainError::Execution(_))
+        ));
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
     }
 }
