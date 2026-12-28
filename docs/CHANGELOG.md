@@ -1,3 +1,10 @@
+## 2026-12-28 — PR #10
+
+- Added shared GPU allocation ownership, typed read leases and independent cache pins.
+- Added submission-aware retirement accounting and exactly-once native release policy with retryable synchronization failures.
+- Integrated the shared owner with the resident linear-chain input/output wrappers. General DAG execution and fan-out remain disabled.
+- Windows CI passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final PR head `d22fc29da074b90e51456151d2253c138b6bfd7d`.
+
 # Changelog
 
 ## Unreleased — 2026-12-28 (PR #9 merged)
