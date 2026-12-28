@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain executor is merged at `e464762a2e95ed9c131dcae6a85e41ee4e54765b`.
+Updated 2026-12-28. PR #12 is merged at `48c2ce9a6671c3b50de238d2d644b2a4d2623644`.
 
 ## Core foundation
 
@@ -25,7 +25,7 @@ Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain e
 - [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8; planner only).
 - [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8).
 - [x] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (PR #9; strict single-source, zero-halo scope).
-- [ ] Add GPU-resident intermediate cache, graph fan-out and consumer-lifetime tracking.
+- [ ] Add GPU-resident intermediate cache and general graph fan-out; keep it disabled until the retirement queue, device generation, cancellation and multi-branch parity gates pass.
 - [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
 - [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.
@@ -35,7 +35,9 @@ Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain e
 
 - [x] Remove infallible handle cloning and serialize handle creation against final-owner retirement.
 - [x] Add and pass a threaded regression test racing handle duplication with explicit release.
-- [ ] Continue with accepted-submission registration failure accounting and device-owned retirement queue.
+- [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
+- [ ] Add a durable recovery path for an accepted submission if registration itself fails despite its leases.
+- [ ] Add a device-owned asynchronous retirement queue and device-generation invalidation.
 
 ## Image quality and application
 
@@ -47,7 +49,7 @@ Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain e
 - [ ] Select and implement native Windows shell, editor UI, export queue and MSI packaging.
 
 
-## GPU resource lifetime milestone — PR #10 merged
+## GPU resource lifetime milestone — PR #10 and PR #12 merged
 
 - [x] Shared thread-safe residency accounting for graph read leases, cache pins and submission uses.
 - [x] Shared physical allocation owner integrated with the strict linear GPU executor.
