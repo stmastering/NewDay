@@ -1,6 +1,6 @@
 # GPU resident resource ownership — implementation contract
 
-Status: design checkpoint for `work/gpu-resource-lifetimes-v1`
+Status: implementation checkpoint for `work/gpu-resource-lifetimes-v1`
 Base: `cf273b8da2890b660354d8480564ee90b9bd9f77`
 
 ## Current boundary
@@ -60,11 +60,11 @@ Real adapter:
 
 ## Delivery sequence
 
-1. Design typed shared allocation / read-lease / cache-pin contracts with an injectable completion tracker.
-2. Add mock tests for concurrent/out-of-order readers, cancellation, aliases and cache retention; keep the strict linear executor behavior intact.
-3. Add a fan-out executor for the narrow supported operation set and validate CPU/GPU parity.
-4. Only then add transient allocation reuse and a global VRAM budget/eviction policy.
-5. Handle device loss and deterministic CPU fallback before broadening kernel coverage.
+1. Implemented the backend-neutral, thread-safe `GpuResidency` accounting handle with scoped read leases, cache pins and per-submission use counts.
+2. Added unit tests for concurrent readers, cancellation, out-of-order completion, repeated buffer uses on one submission, cache retention and retirement rejection.
+3. Still required: bind the residency record to physical backend allocations and a device-owned retirement queue; ensure failures release each native resource exactly once.
+4. Only after backend ownership is integrated, add fan-out execution and validate CPU/GPU parity.
+5. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
 
 ## Non-goals of this increment
 
