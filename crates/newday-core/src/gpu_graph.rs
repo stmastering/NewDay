@@ -145,9 +145,8 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
-        // Every enabled node on the required path must belong to the requested
-        // output's ancestry. A branch that leaves the path but is included in the
-        // required subgraph is fan-out and is not accepted by the v1 linear runner.
+        // Enforce a single physical consumer for each live resource. Disabled
+        // passthrough aliases do not become independent GPU allocations.
         for id in &ordered {
             let node = graph
                 .node(*id)
@@ -161,10 +160,15 @@ impl GpuOperationRegistry {
             let consumers = ordered
                 .iter()
                 .filter_map(|consumer_id| graph.node(*consumer_id))
-                .filter(|consumer| consumer.enabled && consumer.inputs.contains(id))
+                .filter(|consumer| {
+                    consumer.enabled
+                        && consumer
+                            .inputs
+                            .iter()
+                            .any(|input| physical_by_node.get(input) == Some(&physical))
+                })
                 .count();
-            let is_output = physical_by_node.get(&output).copied() == Some(physical);
-            if consumers > 1 || (!is_output && consumers == 0) {
+            if physical != physical_by_node[&output] && consumers > 1 {
                 return Err(GpuPreflightError::NotLinearChain(*id));
             }
         }
