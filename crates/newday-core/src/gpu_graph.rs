@@ -109,6 +109,7 @@ impl GpuOperationRegistry {
         }
         Ok(parameters)
     }
+}
 
 /// A typed GPU parameter snapshot tied to the exact cache fingerprint of a node.
 #[derive(Debug, Clone, Copy, PartialEq)]
