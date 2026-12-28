@@ -248,6 +248,14 @@ pub trait GpuBackend: Send + Sync {
         buffer: GpuBufferId,
         parameters: GpuKernelParameters,
     ) -> Result<GpuSubmission, GpuError>;
+    /// Dispatch a kernel from an immutable input into a distinct output resource.
+    /// This is the default graph execution contract; it preserves fan-out inputs.
+    fn dispatch_into(
+        &self,
+        input: GpuBufferId,
+        output: GpuBufferId,
+        parameters: GpuKernelParameters,
+    ) -> Result<GpuSubmission, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;
 }
 
