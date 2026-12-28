@@ -11,9 +11,7 @@ use std::{
 
 use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
-    gpu::{
-        GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat, GpuSubmission,
-    },
+    gpu::{GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_residency::GpuResidentAllocation,
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
     scheduler::{CpuScheduler, JobHandle, TaskError, TaskPriority},
@@ -990,6 +988,7 @@ mod gpu_resident_tests {
     use super::*;
     use crate::gpu::{
         AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
+        GpuSubmission,
     };
     use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use std::collections::BTreeMap;
@@ -1336,9 +1335,9 @@ mod gpu_resident_tests {
     fn dropping_input_after_dispatch_into_synchronizes_before_releasing_input() {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
-        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
         let input_id = input.allocation.descriptor().id;
-        let mut output = input.allocate_output().unwrap();
+        let output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 10 };
         input.allocation.record_submission(submission).unwrap();
@@ -1360,7 +1359,6 @@ mod gpu_resident_tests {
         let output = input.allocate_output().unwrap();
         let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 9 };
-        let mut output = output;
         output.allocation.record_submission(submission).unwrap();
         drop(output);
 
