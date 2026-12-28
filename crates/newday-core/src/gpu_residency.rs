@@ -3,9 +3,7 @@
 //! A residency handle and every lease keep the physical backend allocation alive.
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
-use crate::gpu::{
-    GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuError, GpuSubmission,
-};
+use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -547,8 +545,8 @@ mod tests {
 mod allocation_tests {
     use super::*;
     use crate::gpu::{
-        AdapterId, GpuBufferLayout, GpuCapabilities, GpuKernelParameters, GpuPixelFormat,
-        GpuReadback,
+        AdapterId, GpuBufferId, GpuBufferLayout, GpuCapabilities, GpuKernelParameters,
+        GpuPixelFormat, GpuReadback,
     };
     use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
