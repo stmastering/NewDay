@@ -152,7 +152,7 @@ impl GpuResidentAllocation {
         }
     }
 
-    pub fn descriptor(&self) -> GpuBufferDescriptor {
+    pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
         self.inner.descriptor
     }
 
@@ -164,11 +164,11 @@ impl GpuResidentAllocation {
         self.inner.descriptor.layout
     }
 
-    pub fn backend(&self) -> &Arc<dyn GpuBackend> {
+    pub(crate) fn backend(&self) -> &Arc<dyn GpuBackend> {
         &self.inner.backend
     }
 
-    pub fn residency(&self) -> &GpuResidency {
+    pub(crate) fn residency(&self) -> &GpuResidency {
         &self.inner.residency
     }
 
@@ -189,7 +189,7 @@ impl GpuResidentAllocation {
     }
 
     /// Register one use after acquiring a read lease for the submitted work.
-    pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
+    pub(crate) fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.inner.residency.record_submission(submission)
     }
 
@@ -203,7 +203,7 @@ impl GpuResidentAllocation {
     }
 
     /// Wait for all uses recorded on this allocation without sealing it.
-    pub fn synchronize_pending(&self) -> Result<(), GpuError> {
+    pub(crate) fn synchronize_pending(&self) -> Result<(), GpuError> {
         self.inner.synchronize_pending()
     }
 
