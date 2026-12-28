@@ -28,3 +28,10 @@ GPU execution validates finite inputs and exposure output ranges before upload, 
 The current ImageExecutor is an operation-level bridge for a packed RGBA32F image. It provides CPU/GPU selection for exposure and explicit transfer ownership, but it does not yet execute ProcessingGraph nodes or partition graph work through the CPU tile scheduler. That integration remains a separate milestone.
 
 Auto selects the GPU only when f32 storage, storage binding size, and dispatch workgroup limits allow the request; otherwise it runs the CPU reference. Forced GPU requests return an explicit capability error. GPU-owned buffers are released on every exit path, and the host image is changed only after successful synchronization, readback validation, and release.
+## Graph and tile execution
+
+The graph executor evaluates a requested output ROI as deterministic output tiles. For each tile it propagates the required regions backwards through the DAG, clips input regions to the image bounds, and evaluates dependencies in topological order. CPU tile jobs run through the shared priority scheduler; each intermediate tile is validated and published to the byte-budgeted LRU cache only after successful operation completion.
+
+Cache keys retain the source revision, node and parameter identity, caller-supplied canonical upstream digest, ROI, quality and color-context fingerprint. The executor requires the upstream digest map explicitly rather than inventing a hash for serialized graph state.
+
+GPU-resident RGBA32F tiles own their backend buffer through an RAII handle. Multiple exposure dispatches can be submitted against the same buffer; synchronization and readback happen only when the caller explicitly requests a CPU tile. Dropping a resident tile releases its GPU resource.

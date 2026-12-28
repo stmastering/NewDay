@@ -1136,4 +1136,5 @@ pub mod executor;
 pub mod gpu;
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
+pub mod graph_executor;
 pub mod scheduler;

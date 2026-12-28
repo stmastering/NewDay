@@ -11,8 +11,14 @@ pub enum DemosaicError {
     MissingCfa,
     UnsupportedCfa,
     InvalidFrame(RawError),
-    MissingNeighbor { x: u32, y: u32, channel: usize },
+    MissingNeighbor {
+        x: u32,
+        y: u32,
+        channel: usize,
+    },
     Image(EngineError),
+    #[cfg(feature = "rawtherapee-rcd")]
+    Rcd(newday_rcd::RcdError),
 }
 
 impl std::fmt::Display for DemosaicError {
@@ -247,6 +253,75 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
     Ok(rgb)
 }
 
+/// Selectable CPU Bayer demosaic methods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DemosaicMethod {
+    /// Fast reference interpolation for previews and edge fallback.
+    Bilinear,
+    /// Malvar-He-Cutler 5x5 linear reconstruction for detail-oriented previews.
+    MalvarHeCutler,
+    #[cfg(feature = "rawtherapee-rcd")]
+    Rcd,
+}
+
+/// Common entry point for callers that store the demosaic method in a develop
+/// profile or processing-graph node.
+pub fn demosaic(frame: &RawFrame, method: DemosaicMethod) -> Result<LinearRgbImage, DemosaicError> {
+    match method {
+        DemosaicMethod::Bilinear => demosaic_bilinear(frame),
+        DemosaicMethod::MalvarHeCutler => demosaic_malvar_he_cutler(frame),
+        #[cfg(feature = "rawtherapee-rcd")]
+        DemosaicMethod::Rcd => demosaic_rcd(frame),
+    }
+}
+
+/// Demosaic a normalized Bayer sensor frame using Ratio-Corrected Demosaicing.
+///
+/// Bilinear interpolation supplies the 4-pixel boundary that the upstream RCD
+/// algorithm does not compute. The scene-linear raw mosaic and RGB output remain
+/// floating-point; the optional GPL module does not apply display clipping.
+#[cfg(feature = "rawtherapee-rcd")]
+pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
+    if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
+        return Err(DemosaicError::UnsupportedCfa);
+    }
+
+    // Upstream RCD 2.3's interpolation schedule is written for RGGB.
+    // Other Bayer phases retain the native bilinear implementation until a
+    // phase-normalization adapter with dedicated parity tests is added.
+    if cfa.cells
+        != [
+            CfaColor::Red,
+            CfaColor::Green,
+            CfaColor::Green,
+            CfaColor::Blue,
+        ]
+    {
+        return demosaic_bilinear(frame);
+    }
+    let pattern = [0, 1, 1, 2];
+
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    let mut image = demosaic_bilinear(frame)?;
+    newday_rcd::demosaic_in_place(
+        &normalized,
+        image.pixels_mut(),
+        frame.metadata.width,
+        frame.metadata.height,
+        &pattern,
+    )
+    .map_err(DemosaicError::Rcd)?;
+    Ok(image)
+}
+
 /// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
 ///
 /// Black/white normalization is delegated to RawFrame::normalized_samples.
@@ -434,6 +509,87 @@ mod tests {
                 CfaColor::Blue,
             ],
         }
+    }
+
+    #[cfg(feature = "rawtherapee-rcd")]
+    #[test]
+    fn rcd_reconstructs_constant_color_for_all_bayer_phases() {
+        let patterns = [
+            rggb(),
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Red,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Red,
+                    CfaColor::Blue,
+                    CfaColor::Green,
+                ],
+            },
+            CfaPattern {
+                width: 2,
+                height: 2,
+                cells: vec![
+                    CfaColor::Green,
+                    CfaColor::Blue,
+                    CfaColor::Red,
+                    CfaColor::Green,
+                ],
+            },
+        ];
+        for pattern in patterns {
+            let source = frame(pattern, 16, 16);
+            let normalized = source.normalized_samples().unwrap();
+            let bilinear = demosaic_bilinear(&source).unwrap();
+            let image = demosaic_rcd(&source).unwrap();
+            let cfa = source.metadata.cfa.as_ref().unwrap();
+
+            assert!(image
+                .pixels()
+                .iter()
+                .flatten()
+                .all(|sample| sample.is_finite()));
+
+            for y in 0..16 {
+                for x in 0..16 {
+                    let index = (y * 16 + x) as usize;
+                    let pixel = image.pixels()[index];
+                    let sensor_channel = channel(cfa.color_at(x, y).unwrap());
+                    assert_eq!(pixel[sensor_channel], normalized[index]);
+
+                    // RCD only writes the 4-pixel-safe interior. The outer border
+                    // must remain exactly equal to the bilinear fallback.
+                    if !(4..12).contains(&x) || !(4..12).contains(&y) {
+                        assert_eq!(pixel, bilinear.pixels()[index]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "rawtherapee-rcd")]
+    #[test]
+    fn rcd_preserves_values_above_one_and_uses_bilinear_for_small_images() {
+        let mut source = frame(rggb(), 16, 16);
+        source.metadata.white_levels.values[0] = 500.0;
+        let image = demosaic_rcd(&source).unwrap();
+        assert!(image.pixels().iter().any(|pixel| pixel[0] > 1.0));
+
+        let small = frame(rggb(), 8, 8);
+        assert_eq!(
+            demosaic_rcd(&small).unwrap(),
+            demosaic_bilinear(&small).unwrap()
+        );
     }
 
     #[test]
