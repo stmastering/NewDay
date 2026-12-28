@@ -37,7 +37,7 @@ Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcde
 - [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
-- [ ] Complete PR #16 owner-lifetime identity groundwork; allocation stamping, cross-generation retirement rejection and stale-handle/device-loss invalidation remain required.
+- [ ] Add end-to-end GPU device-generation identity: stamp every resident allocation, bind uploads/outputs to the owning device, and reject stale-generation retirement and dispatch.
 - [ ] Keep fan-out disabled until stale-handle submission rejection, cancellation-safe resource retention and multi-branch parity are verified.
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
