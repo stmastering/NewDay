@@ -697,18 +697,19 @@ mod tests {
     }
 
     #[test]
-    fn out_of_order_and_repeated_submission_uses_are_counted() {
+    fn duplicate_submission_receipt_is_rejected_without_leaking_a_use() {
         let residency = GpuResidency::new(ResidencyId(2));
         let lease = residency.acquire_read_lease().unwrap();
         residency.record_submission(submission(11)).unwrap();
         residency.record_submission(submission(12)).unwrap();
-        residency.record_submission(submission(11)).unwrap();
 
+        assert_eq!(
+            residency.record_submission(submission(11)),
+            Err(ResidencyError::DuplicateSubmissionRegistration(submission(11)))
+        );
         residency.complete_submission(submission(12)).unwrap();
         residency.complete_submission(submission(11)).unwrap();
-        assert_eq!(residency.in_flight().unwrap(), vec![submission(11)]);
-        assert!(!residency.is_retirable().unwrap());
-        residency.complete_submission(submission(11)).unwrap();
+        assert!(residency.in_flight().unwrap().is_empty());
         assert!(!residency.is_retirable().unwrap());
         drop(lease);
         assert!(residency.is_retirable().unwrap());
