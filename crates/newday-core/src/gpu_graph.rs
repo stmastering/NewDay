@@ -118,12 +118,12 @@ impl GpuOperationRegistry {
                     let physical_input = *physical_by_node
                         .get(input)
                         .ok_or(GpuPreflightError::NotLinearChain(*id))?;
-                    let input_roi = required.get(input).ok_or(
-                        GpuPreflightError::Graph(GraphError::MissingInput {
+                    let input_roi = required.get(input).ok_or(GpuPreflightError::Graph(
+                        GraphError::MissingInput {
                             node: *id,
                             input: *input,
-                        }),
-                    )?;
+                        },
+                    ))?;
                     if *input_roi != roi {
                         return Err(GpuPreflightError::RoiMismatch(*id));
                     }
