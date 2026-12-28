@@ -145,6 +145,30 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
+        // Enforce a single consumer for each live physical resource.
+        let mut consumer_counts = BTreeMap::<NodeId, usize>::new();
+        for consumer_id in &ordered {
+            let consumer = graph.node(*consumer_id).ok_or(GpuPreflightError::Graph(
+                GraphError::UnknownNode(*consumer_id),
+            ))?;
+            if !consumer.enabled {
+                continue;
+            }
+            for input in &consumer.inputs {
+                let resource = *physical_by_node
+                    .get(input)
+                    .ok_or(GpuPreflightError::NotLinearChain(*consumer_id))?;
+                *consumer_counts.entry(resource).or_default() += 1;
+            }
+        }
+        let output_resource = physical_by_node[&output];
+        if consumer_counts
+            .iter()
+            .any(|(resource, count)| *resource != output_resource && *count > 1)
+        {
+            return Err(GpuPreflightError::NotLinearChain(output));
+        }
+
         Ok(ordered)
     }
 
