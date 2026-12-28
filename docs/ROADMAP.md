@@ -64,7 +64,7 @@ Updated 2026-12-29. PR #20 is merged at `7c9591eea1cc6eb269a895389cea0fb4f6114ab
 - Branch: `work/gpu-device-generation-v1`.
 - Current observed head: `a6db7b100c45e343c7f71174afc8d7d37a7563ea`.
 - Windows CI run #858 (`52385988405`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on this exact head.
-- PR #16 is still two commits behind current `main`; the four-file code diff must be synchronized and revalidated before merge.
+- PR #16 was superseded and closed without merging; do not reopen or merge its stale divergent branch.
 - Device-generation ownership is not equivalent to full device-loss recovery. GPU fan-out remains disabled.
 
 
