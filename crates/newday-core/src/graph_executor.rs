@@ -640,6 +640,38 @@ impl GpuResidentTile {
         self.descriptor.adapter
     }
 
+    /// Device-side resource metadata; no host pixel data is exposed.
+    pub fn layout(&self) -> GpuBufferLayout {
+        self.descriptor.layout
+    }
+
+    pub fn roi(&self) -> Roi {
+        self.roi
+    }
+
+    /// Dispatch a registered operation using parameters owned by the graph.
+    pub fn dispatch_operation(
+        &mut self,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self
+            .backend
+            .dispatch(self.descriptor.id, kernel_parameters)?;
+        self.last_submission = Some(submission);
+        Ok(())
+    }
+
+    /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
             .backend
@@ -657,20 +689,533 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
-        self.backend.release(self.descriptor.id)?;
         self.released = true;
+        self.backend.release(self.descriptor.id)?;
         Ok(tile)
+    }
+}
+
+/// A graph output allocated separately from its immutable input, so fan-out
+/// consumers can continue reading the original resident resource.
+pub struct GpuResidentOutput {
+    backend: Arc<dyn GpuBackend>,
+    descriptor: GpuBufferDescriptor,
+    roi: Roi,
+    last_submission: Option<GpuSubmission>,
+    released: bool,
+}
+
+impl GpuResidentTile {
+    pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
+        let descriptor = self.backend.allocate(self.descriptor.layout)?;
+        if descriptor.layout != self.descriptor.layout
+            || descriptor.adapter != self.descriptor.adapter
+            || descriptor.allocation_bytes < self.descriptor.layout.byte_len()?
+        {
+            let _ = self.backend.release(descriptor.id);
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        Ok(GpuResidentOutput {
+            backend: Arc::clone(&self.backend),
+            descriptor,
+            roi: self.roi,
+            last_submission: None,
+            released: false,
+        })
+    }
+
+    /// Keep a typed, fingerprint-validated operation result in a new GPU buffer.
+    pub fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        if self.descriptor.id == output.descriptor.id {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        if self.descriptor.adapter != output.descriptor.adapter
+            || self.descriptor.layout != output.descriptor.layout
+            || self.roi != output.roi
+        {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self.backend.dispatch_into(
+            self.descriptor.id,
+            output.descriptor.id,
+            kernel_parameters,
+        )?;
+        self.last_submission = Some(submission);
+        output.last_submission = Some(submission);
+        Ok(())
+    }
+}
+
+impl GpuResidentOutput {
+    /// Allocate the next graph output while keeping this intermediate resident.
+    pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
+        let descriptor = self.backend.allocate(self.descriptor.layout)?;
+        if descriptor.layout != self.descriptor.layout
+            || descriptor.adapter != self.descriptor.adapter
+            || descriptor.allocation_bytes < self.descriptor.layout.byte_len()?
+        {
+            let _ = self.backend.release(descriptor.id);
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        Ok(GpuResidentOutput {
+            backend: Arc::clone(&self.backend),
+            descriptor,
+            roi: self.roi,
+            last_submission: None,
+            released: false,
+        })
+    }
+
+    /// Dispatch another registered unary operation into a distinct resident output.
+    pub fn dispatch_into(
+        &mut self,
+        output: &mut GpuResidentOutput,
+        node: &Node,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+    ) -> Result<(), TileExecutionError> {
+        if !node.enabled || node.inputs.len() != 1 {
+            return Err(TileExecutionError::Operation(
+                "GPU tile operation requires an enabled unary graph node".into(),
+            ));
+        }
+        if self.descriptor.id == output.descriptor.id
+            || self.descriptor.adapter != output.descriptor.adapter
+            || self.descriptor.layout != output.descriptor.layout
+            || self.roi != output.roi
+        {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+
+        let kernel_parameters = registry
+            .parameters_for(node, parameters)
+            .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
+        let submission = self.backend.dispatch_into(
+            self.descriptor.id,
+            output.descriptor.id,
+            kernel_parameters,
+        )?;
+        self.last_submission = Some(submission);
+        output.last_submission = Some(submission);
+        Ok(())
+    }
+
+    pub fn adapter_id(&self) -> crate::gpu::AdapterId {
+        self.descriptor.adapter
+    }
+
+    pub fn layout(&self) -> GpuBufferLayout {
+        self.descriptor.layout
+    }
+
+    pub fn roi(&self) -> Roi {
+        self.roi
+    }
+
+    pub fn readback(mut self) -> Result<TileRgba32f, TileExecutionError> {
+        if let Some(submission) = self.last_submission {
+            self.backend.synchronize(submission)?;
+        }
+        let readback = self.backend.readback(self.descriptor.id)?;
+        if readback.layout != self.descriptor.layout {
+            return Err(TileExecutionError::UnsupportedGpuTile);
+        }
+        let tile = TileRgba32f::from_le_bytes(self.roi, &readback.bytes)?;
+        self.released = true;
+        self.backend.release(self.descriptor.id)?;
+        Ok(tile)
+    }
+}
+
+impl Drop for GpuResidentOutput {
+    fn drop(&mut self) {
+        if !self.released {
+            if let Some(submission) = self.last_submission {
+                let _ = self.backend.synchronize(submission);
+            }
+            let _ = self.backend.release(self.descriptor.id);
+        }
     }
 }
 
 impl Drop for GpuResidentTile {
     fn drop(&mut self) {
         if !self.released {
+            if let Some(submission) = self.last_submission {
+                let _ = self.backend.synchronize(submission);
+            }
             let _ = self.backend.release(self.descriptor.id);
         }
     }
 }
 
+#[cfg(test)]
+mod gpu_resident_tests {
+    use super::*;
+    use crate::gpu::{
+        AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
+    };
+    use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    struct MockGpu {
+        buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
+        next: Mutex<u64>,
+        releases: Mutex<Vec<GpuBufferId>>,
+        synchronizations: Mutex<Vec<GpuSubmission>>,
+        fail_dispatch_into: Mutex<bool>,
+    }
+
+    impl MockGpu {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                buffers: Mutex::new(BTreeMap::new()),
+                next: Mutex::new(1),
+                releases: Mutex::new(Vec::new()),
+                synchronizations: Mutex::new(Vec::new()),
+                fail_dispatch_into: Mutex::new(false),
+            })
+        }
+
+        fn buffer(&self, id: GpuBufferId) -> Vec<u8> {
+            self.buffers.lock().unwrap().get(&id).unwrap().1.clone()
+        }
+
+        fn fail_next_dispatch_into(&self) {
+            *self.fail_dispatch_into.lock().unwrap() = true;
+        }
+
+        fn create_buffer(
+            &self,
+            layout: GpuBufferLayout,
+            bytes: Vec<u8>,
+        ) -> crate::gpu::GpuBufferDescriptor {
+            let mut next = self.next.lock().unwrap();
+            let id = GpuBufferId(*next);
+            *next += 1;
+            self.buffers
+                .lock()
+                .unwrap()
+                .insert(id, (layout, bytes.clone()));
+            crate::gpu::GpuBufferDescriptor {
+                id,
+                adapter: AdapterId(1),
+                layout,
+                allocation_bytes: layout.byte_len().unwrap(),
+            }
+        }
+    }
+
+    impl GpuBackend for MockGpu {
+        fn adapter_id(&self) -> AdapterId {
+            AdapterId(1)
+        }
+
+        fn capabilities(&self) -> GpuCapabilities {
+            GpuCapabilities {
+                max_buffer_size: 1 << 20,
+                max_storage_buffer_binding_size: 1 << 20,
+                max_workgroups_per_dimension: 65_535,
+                supports_f32_storage: true,
+            }
+        }
+
+        fn allocate(
+            &self,
+            layout: GpuBufferLayout,
+        ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let len =
+                usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+            Ok(self.create_buffer(layout, vec![0; len]))
+        }
+
+        fn release(&self, id: GpuBufferId) -> Result<(), GpuError> {
+            self.releases.lock().unwrap().push(id);
+            self.buffers.lock().unwrap().remove(&id);
+            Ok(())
+        }
+
+        fn upload(
+            &self,
+            layout: GpuBufferLayout,
+            bytes: &[u8],
+        ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            let expected =
+                usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
+            if bytes.len() != expected {
+                return Err(GpuError::InvalidReadbackLength {
+                    expected,
+                    actual: bytes.len(),
+                });
+            }
+            Ok(self.create_buffer(layout, bytes.to_vec()))
+        }
+
+        fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
+            let buffers = self.buffers.lock().unwrap();
+            let (layout, bytes) = buffers
+                .get(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            GpuReadback::new(*layout, Arc::from(bytes.clone()))
+        }
+
+        fn dispatch(
+            &self,
+            id: GpuBufferId,
+            params: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            let stops = match params {
+                GpuKernelParameters::Exposure { stops } => stops,
+            };
+            params.validate()?;
+            let multiplier = 2.0_f32.powf(stops);
+            let mut buffers = self.buffers.lock().unwrap();
+            let (_, bytes) = buffers
+                .get_mut(&id)
+                .ok_or_else(|| GpuError::Backend("unknown buffer".into()))?;
+            apply_exposure_bytes(bytes, multiplier)?;
+            Ok(GpuSubmission { sequence: 1 })
+        }
+
+        fn dispatch_into(
+            &self,
+            input: GpuBufferId,
+            output: GpuBufferId,
+            params: GpuKernelParameters,
+        ) -> Result<GpuSubmission, GpuError> {
+            if std::mem::take(&mut *self.fail_dispatch_into.lock().unwrap()) {
+                return Err(GpuError::Backend("injected dispatch_into failure".into()));
+            }
+            if input == output {
+                return Err(GpuError::Backend("input and output must differ".into()));
+            }
+            let stops = match params {
+                GpuKernelParameters::Exposure { stops } => stops,
+            };
+            params.validate()?;
+            let multiplier = 2.0_f32.powf(stops);
+            let mut buffers = self.buffers.lock().unwrap();
+            let (input_layout, input_bytes) = buffers
+                .get(&input)
+                .cloned()
+                .ok_or_else(|| GpuError::Backend("unknown input".into()))?;
+            let (output_layout, output_bytes) = buffers
+                .get_mut(&output)
+                .ok_or_else(|| GpuError::Backend("unknown output".into()))?;
+            if input_layout != *output_layout || input_bytes.len() != output_bytes.len() {
+                return Err(GpuError::Backend("layout mismatch".into()));
+            }
+            let (source, sr) = input_bytes.as_chunks::<16>();
+            let (dest, dr) = output_bytes.as_chunks_mut::<16>();
+            if !sr.is_empty() || !dr.is_empty() {
+                return Err(GpuError::Backend("invalid RGBA32F payload".into()));
+            }
+            for (s, d) in source.iter().zip(dest) {
+                for channel in 0..3 {
+                    let offset = channel * 4;
+                    let v =
+                        f32::from_le_bytes(s[offset..offset + 4].try_into().unwrap()) * multiplier;
+                    d[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
+                }
+                d[12..16].copy_from_slice(&s[12..16]);
+            }
+            Ok(GpuSubmission { sequence: 2 })
+        }
+
+        fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+            self.synchronizations.lock().unwrap().push(submission);
+            Ok(())
+        }
+    }
+
+    fn apply_exposure_bytes(bytes: &mut [u8], multiplier: f32) -> Result<(), GpuError> {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        if !rest.is_empty() {
+            return Err(GpuError::Backend("invalid RGBA32F payload".into()));
+        }
+        for chunk in chunks {
+            for channel in 0..3 {
+                let offset = channel * 4;
+                let v =
+                    f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap()) * multiplier;
+                chunk[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
+            }
+        }
+        Ok(())
+    }
+
+    struct Exposure;
+    impl crate::gpu::GpuGraphOperation for Exposure {
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
+    }
+
+    fn roi() -> Roi {
+        Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+            scale_milli: 1000,
+        }
+    }
+
+    fn exposure_node() -> Node {
+        Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [2; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }
+    }
+
+    #[test]
+    fn separate_output_dispatch_preserves_input_for_fan_out_and_reads_back_expected_pixels() {
+        let backend = MockGpu::new();
+        let tile =
+            TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .unwrap();
+
+        assert_ne!(input_id, output_id);
+        assert_eq!(
+            backend.buffer(input_id),
+            tile.to_le_bytes().unwrap().to_vec()
+        );
+        let result = output.readback().unwrap();
+        assert_eq!(
+            result.pixels(),
+            &[[0.5, 1.0, 2.0, 0.3], [0.2, 0.4, 0.6, 0.7]]
+        );
+        assert!(!backend.releases.lock().unwrap().contains(&input_id));
+        drop(input);
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+    }
+
+    #[test]
+    fn failed_gpu_dispatch_keeps_input_valid_and_releases_temporary_output() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        backend.fail_next_dispatch_into();
+        assert!(input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .is_err());
+
+        assert_eq!(
+            backend.buffer(input_id),
+            tile.to_le_bytes().unwrap().to_vec()
+        );
+        assert!(!backend.releases.lock().unwrap().contains(&input_id));
+        drop(output);
+        assert!(backend.releases.lock().unwrap().contains(&output_id));
+        assert_eq!(
+            *backend.synchronizations.lock().unwrap(),
+            Vec::<GpuSubmission>::new()
+        );
+        drop(input);
+        assert!(backend.releases.lock().unwrap().contains(&input_id));
+    }
+
+    #[test]
+    fn dropping_input_after_dispatch_into_synchronizes_before_releasing_input() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let input_id = input.descriptor.id;
+        let mut output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+        let submission = GpuSubmission { sequence: 10 };
+        input.last_submission = Some(submission);
+        output.last_submission = Some(submission);
+
+        drop(input);
+
+        assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
+        assert_eq!(*backend.releases.lock().unwrap(), vec![input_id]);
+        assert!(!backend.releases.lock().unwrap().contains(&output_id));
+        drop(output);
+    }
+
+    #[test]
+    fn dropping_pending_output_synchronizes_before_releasing_it() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let output = input.allocate_output().unwrap();
+        let output_id = output.descriptor.id;
+        let submission = GpuSubmission { sequence: 9 };
+        let mut output = output;
+        output.last_submission = Some(submission);
+        drop(output);
+
+        assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
+        assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1074,30 +1619,117 @@ mod tests {
 #[cfg(all(test, feature = "gpu-wgpu"))]
 mod wgpu_residency_tests {
     use super::*;
+    use crate::gpu::{GpuGraphOperation, GpuKernel, GpuKernelParameters};
+    use crate::gpu_graph::{GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry};
     use crate::gpu_wgpu::WgpuBackend;
+
+    struct ExposureGpu;
+
+    impl GpuGraphOperation for ExposureGpu {
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
+    }
+
+    fn gpu_node(id: u64, input: u64, fingerprint: [u8; 32]) -> Node {
+        Node {
+            id: NodeId(id),
+            inputs: vec![NodeId(input)],
+            operation: "exposure".into(),
+            parameter_fingerprint: fingerprint,
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }
+    }
+
+    fn test_roi() -> Roi {
+        Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+            scale_milli: 1000,
+        }
+    }
+
+    fn request_backend() -> Option<Arc<WgpuBackend>> {
+        match WgpuBackend::request(true) {
+            Ok(backend) => Some(backend),
+            Err(GpuError::AdapterUnavailable) => None,
+            Err(error) => panic!("GPU initialization failed: {error}"),
+        }
+    }
 
     #[test]
     fn repeated_gpu_dispatches_keep_intermediate_tile_resident_until_readback() {
-        let backend = match WgpuBackend::request(true) {
-            Ok(backend) => backend,
-            Err(GpuError::AdapterUnavailable) => return,
-            Err(error) => panic!("GPU initialization failed: {error}"),
+        let Some(backend) = request_backend() else {
+            return;
         };
-        let source = TileRgba32f::new(
-            Roi {
-                x: 0,
-                y: 0,
-                width: 2,
-                height: 2,
-                scale_milli: 1000,
-            },
-            vec![[0.1, 0.2, 2.0, 0.25]; 4],
-        )
-        .unwrap();
+        let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
         let mut resident = GpuResidentTile::upload(backend, &source).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         resident.dispatch_exposure(1.0).unwrap();
         let output = resident.readback().unwrap();
         assert_eq!(output.pixels(), &[[0.4, 0.8, 8.0, 0.25]; 4]);
+    }
+
+    #[test]
+    fn graph_parameters_drive_two_distinct_out_of_place_gpu_passes() {
+        let Some(backend) = request_backend() else {
+            return;
+        };
+        let source = TileRgba32f::new(test_roi(), vec![[0.1, 0.2, 2.0, 0.25]; 4]).unwrap();
+        let mut first_input = GpuResidentTile::upload(backend, &source).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(ExposureGpu)).unwrap();
+
+        let first = gpu_node(2, 1, [2; 32]);
+        let second = gpu_node(3, 2, [3; 32]);
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                first.id,
+                GpuNodeParameters::new(
+                    first.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 0.5 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        parameters
+            .insert(
+                second.id,
+                GpuNodeParameters::new(
+                    second.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut first_output = first_input.allocate_output().unwrap();
+        first_input
+            .dispatch_into(&mut first_output, &first, &registry, &parameters)
+            .unwrap();
+
+        let mut second_output = first_output.allocate_output().unwrap();
+        first_output
+            .dispatch_into(&mut second_output, &second, &registry, &parameters)
+            .unwrap();
+
+        let result = second_output.readback().unwrap();
+        let first_result = 2.0_f32.powf(0.5);
+        let multiplier = first_result * 2.0;
+        for pixel in result.pixels() {
+            assert!((pixel[0] - 0.1 * multiplier).abs() <= 1e-6);
+            assert!((pixel[1] - 0.2 * multiplier).abs() <= 1e-6);
+            assert!((pixel[2] - 2.0 * multiplier).abs() <= 1e-6);
+            assert!((pixel[3] - 0.25).abs() <= 1e-6);
+        }
     }
 }

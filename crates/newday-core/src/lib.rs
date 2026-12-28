@@ -1134,6 +1134,10 @@ pub mod demosaic;
 pub mod engine;
 pub mod executor;
 pub mod gpu;
+pub mod gpu_graph;
+pub use gpu_graph::{
+    GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry, GpuRegistryError,
+};
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
 pub mod graph_executor;

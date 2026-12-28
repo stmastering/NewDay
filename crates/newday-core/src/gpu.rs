@@ -167,6 +167,13 @@ pub struct GpuSubmission {
 /// Backend-neutral compute operation identifiers. Concrete shaders are selected
 /// by the backend, while the graph deals only in stable operation IDs and scalar
 /// parameters.
+/// A GPU kernel is selected by the operation contract; execution parameters are
+/// resolved from a fingerprint-checked per-node snapshot in gpu_graph.
+pub trait GpuGraphOperation: Send + Sync {
+    fn operation_id(&self) -> &'static str;
+    fn kernel(&self) -> GpuKernel;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GpuKernel {
     ExposureRgba32Float,
@@ -246,6 +253,14 @@ pub trait GpuBackend: Send + Sync {
     fn dispatch(
         &self,
         buffer: GpuBufferId,
+        parameters: GpuKernelParameters,
+    ) -> Result<GpuSubmission, GpuError>;
+    /// Dispatch a kernel from an immutable input into a distinct output resource.
+    /// This is the default graph execution contract; it preserves fan-out inputs.
+    fn dispatch_into(
+        &self,
+        input: GpuBufferId,
+        output: GpuBufferId,
         parameters: GpuKernelParameters,
     ) -> Result<GpuSubmission, GpuError>;
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError>;

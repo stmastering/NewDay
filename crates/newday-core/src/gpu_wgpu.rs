@@ -225,6 +225,178 @@ impl WgpuBackend {
         *next = following;
         Ok(GpuSubmission { sequence })
     }
+
+    /// Apply exposure from an immutable input into a distinct output buffer.
+    /// This preserves graph values that may have multiple downstream consumers.
+    fn apply_exposure_into(
+        &self,
+        input_id: GpuBufferId,
+        output_id: GpuBufferId,
+        stops: f32,
+    ) -> Result<GpuSubmission, GpuError> {
+        if input_id == output_id {
+            return Err(GpuError::Backend(
+                "out-of-place dispatch requires distinct input and output buffers".into(),
+            ));
+        }
+        GpuKernelParameters::Exposure { stops }.validate()?;
+        let multiplier = 2.0_f32.powf(stops);
+
+        let (input, output, layout) = {
+            let buffers = self.buffers.lock().map_err(lock_error)?;
+            let input = buffers
+                .get(&input_id)
+                .ok_or_else(|| GpuError::Backend("unknown GPU input buffer".into()))?;
+            let output = buffers
+                .get(&output_id)
+                .ok_or_else(|| GpuError::Backend("unknown GPU output buffer".into()))?;
+            if input.layout != output.layout {
+                return Err(GpuError::Backend(
+                    "exposure input and output layouts must match".into(),
+                ));
+            }
+            let layout = input.layout;
+            if layout.format != GpuPixelFormat::Rgba32Float
+                || u64::from(layout.width).checked_mul(16) != Some(layout.bytes_per_row)
+            {
+                return Err(GpuError::Backend(
+                    "exposure requires tightly packed Rgba32Float rows".into(),
+                ));
+            }
+            (
+                Arc::clone(&input.buffer),
+                Arc::clone(&output.buffer),
+                layout,
+            )
+        };
+
+        let pixel_count = layout
+            .width
+            .checked_mul(layout.height)
+            .ok_or(GpuError::SizeOverflow)?;
+        let workgroups_x =
+            workgroups_per_row(layout.width, self.capabilities.max_workgroups_per_dimension)?;
+        let pixels_per_dispatch_row = workgroups_x.checked_mul(64).ok_or(GpuError::SizeOverflow)?;
+        let workgroups_y = pixel_count.div_ceil(pixels_per_dispatch_row);
+        if workgroups_y > self.capabilities.max_workgroups_per_dimension {
+            return Err(GpuError::Backend(
+                "exposure dispatch exceeds adapter workgroup limits".into(),
+            ));
+        }
+
+        let params = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("NewDay exposure parameters"),
+                contents: bytemuck::bytes_of(&ExposureParams {
+                    multiplier,
+                    pixel_count,
+                    workgroups_per_row: workgroups_x,
+                    _padding: 0,
+                }),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let shader = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("NewDay out-of-place exposure shader"),
+                source: wgpu::ShaderSource::Wgsl(EXPOSURE_INTO_WGSL.into()),
+            });
+        let bind_group_layout =
+            self.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("NewDay out-of-place exposure bindings"),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::COMPUTE,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                                has_dynamic_offset: false,
+                                min_binding_size: NonZeroU64::new(layout.byte_len()?),
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::COMPUTE,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                                has_dynamic_offset: false,
+                                min_binding_size: NonZeroU64::new(layout.byte_len()?),
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::COMPUTE,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: false,
+                                min_binding_size: NonZeroU64::new(16),
+                            },
+                            count: None,
+                        },
+                    ],
+                });
+        let pipeline_layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("NewDay out-of-place exposure pipeline layout"),
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                immediate_size: 0,
+            });
+        let pipeline = self
+            .device
+            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("NewDay out-of-place exposure pipeline"),
+                layout: Some(&pipeline_layout),
+                module: &shader,
+                entry_point: Some("main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                cache: None,
+            });
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("NewDay out-of-place exposure bind group"),
+            layout: &bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: input.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: output.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: params.as_entire_binding(),
+                },
+            ],
+        });
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("NewDay out-of-place exposure encoder"),
+            });
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("NewDay out-of-place exposure pass"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
+        }
+
+        let mut next = self.next_submission.lock().map_err(lock_error)?;
+        let sequence = *next;
+        let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
+        self.queue.submit([encoder.finish()]);
+        *next = following;
+        Ok(GpuSubmission { sequence })
+    }
 }
 
 #[repr(C)]
@@ -235,6 +407,28 @@ struct ExposureParams {
     workgroups_per_row: u32,
     _padding: u32,
 }
+
+const EXPOSURE_INTO_WGSL: &str = r#"
+struct Pixels { values: array<vec4<f32>> };
+struct Params {
+    multiplier: f32,
+    pixel_count: u32,
+    workgroups_per_row: u32,
+    _padding: u32,
+};
+@group(0) @binding(0) var<storage, read> source: Pixels;
+@group(0) @binding(1) var<storage, read_write> destination: Pixels;
+@group(0) @binding(2) var<uniform> params: Params;
+
+@compute @workgroup_size(64, 1, 1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let index = gid.y * params.workgroups_per_row * 64u + gid.x;
+    if (index < params.pixel_count) {
+        let pixel = source.values[index];
+        destination.values[index] = vec4<f32>(pixel.rgb * params.multiplier, pixel.a);
+    }
+}
+"#;
 
 const EXPOSURE_WGSL: &str = r#"
 struct Pixels { values: array<vec4<f32>> };
@@ -395,6 +589,20 @@ impl GpuBackend for WgpuBackend {
         }
     }
 
+    fn dispatch_into(
+        &self,
+        input: GpuBufferId,
+        output: GpuBufferId,
+        parameters: GpuKernelParameters,
+    ) -> Result<GpuSubmission, GpuError> {
+        parameters.validate()?;
+        match parameters {
+            GpuKernelParameters::Exposure { stops } => {
+                self.apply_exposure_into(input, output, stops)
+            }
+        }
+    }
+
     fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
         let (source, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
@@ -468,6 +676,55 @@ impl GpuBackend for WgpuBackend {
 mod tests {
     use super::*;
     use crate::engine::LinearRgbImage;
+
+    #[test]
+    fn out_of_place_exposure_preserves_the_input_resource() {
+        let gpu = match WgpuBackend::request(true) {
+            Ok(backend) => backend,
+            Err(GpuError::AdapterUnavailable) => return,
+            Err(error) => panic!("GPU initialization failed: {error}"),
+        };
+
+        let pixels: Vec<[f32; 4]> = (0..8)
+            .map(|index| {
+                let x = index as f32;
+                [x - 2.0, 0.25 + x, 2.0 + x, 0.5]
+            })
+            .collect();
+        let source_bytes: Vec<u8> = pixels
+            .iter()
+            .flat_map(|pixel| pixel.iter().flat_map(|value| value.to_le_bytes()))
+            .collect();
+        let layout = GpuBufferLayout::tight(4, 2, GpuPixelFormat::Rgba32Float).unwrap();
+        let input = gpu.upload(layout, &source_bytes).unwrap();
+        let output = gpu.allocate(layout).unwrap();
+        let submission = gpu
+            .dispatch_into(
+                input.id,
+                output.id,
+                GpuKernelParameters::Exposure { stops: 1.0 },
+            )
+            .unwrap();
+        gpu.synchronize(submission).unwrap();
+
+        let original = gpu.readback(input.id).unwrap();
+        let transformed = gpu.readback(output.id).unwrap();
+        assert_eq!(original.bytes.as_ref(), source_bytes.as_slice());
+        for (index, chunk) in transformed.bytes.as_chunks::<4>().0.iter().enumerate() {
+            let actual = f32::from_le_bytes(*chunk);
+            let pixel_index = index / 4;
+            let channel = index % 4;
+            let expected = if channel == 3 {
+                pixels[pixel_index][3]
+            } else {
+                pixels[pixel_index][channel] * 2.0
+            };
+            assert!((actual - expected).abs() <= 1e-6, "{actual} != {expected}");
+        }
+
+        gpu.release(output.id).unwrap();
+        gpu.release(input.id).unwrap();
+    }
 
     #[test]
     fn fallback_adapter_matches_cpu_exposure_without_clamping_hdr() {
