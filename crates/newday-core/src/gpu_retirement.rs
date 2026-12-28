@@ -389,6 +389,11 @@ impl GpuDeviceOwner {
         self.backend.adapter_id()
     }
 
+    /// The backend handle bound to this exact device lifetime.
+    pub(crate) fn backend(&self) -> Arc<dyn GpuBackend> {
+        Arc::clone(&self.backend)
+    }
+
     /// Unique lifetime identity for this owner. A recreated device must use a new owner.
     pub fn generation(&self) -> GpuDeviceGeneration {
         self.generation
