@@ -15,7 +15,7 @@ use crate::{
         GpuBackend, GpuBufferDescriptor, GpuBufferLayout, GpuError, GpuKernelParameters,
         GpuPixelFormat, GpuSubmission,
     },
-    gpu_residency::{GpuResidentAllocation, ResidencyId},
+    gpu_residency::GpuResidentAllocation,
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
     scheduler::{CpuScheduler, JobHandle, TaskError, TaskPriority},
 };
@@ -672,11 +672,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: GpuResidentAllocation::new(
-                backend,
-                descriptor,
-                ResidencyId(descriptor.id.0),
-            ),
+            allocation: GpuResidentAllocation::new(backend, descriptor),
             roi: tile.roi,
         })
     }
@@ -773,7 +769,7 @@ fn readback_resident(
     allocation: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<TileRgba32f, TileExecutionError> {
-    allocation.synchronize_pending()?;
+    allocation.prepare_readback()?;
     let readback = allocation.backend().readback(allocation.descriptor().id)?;
     if readback.layout != allocation.layout() {
         return Err(TileExecutionError::UnsupportedGpuTile);
@@ -801,11 +797,7 @@ fn allocate_resident_output(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(
-            Arc::clone(input.backend()),
-            descriptor,
-            ResidencyId(descriptor.id.0),
-        ),
+        allocation: GpuResidentAllocation::new(Arc::clone(input.backend()), descriptor),
         roi,
     })
 }
