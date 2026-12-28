@@ -1606,7 +1606,7 @@ mod wgpu_residency_tests {
 
     fn request_backend() -> Option<Arc<WgpuBackend>> {
         match WgpuBackend::request(true) {
-            Ok(backend) => Some(Arc::new(backend)),
+            Ok(backend) => Some(backend),
             Err(GpuError::AdapterUnavailable) => None,
             Err(error) => panic!("GPU initialization failed: {error}"),
         }
