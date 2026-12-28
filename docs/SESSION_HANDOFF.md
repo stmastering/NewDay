@@ -1,92 +1,76 @@
 # NewDay — session handoff
 
 Updated: 2026-12-28
-Purpose: this file is the handoff point for a new ChatGPT development session. Re-read the repository and refresh live GitHub/CI state before making changes; this note is a snapshot, not a substitute for verification.
+Repository: https://github.com/stmastering/NewDay
+Default branch: `main`
+Latest verified merge: `96f2d654f3f0ffb48b344b43abd34e099ff12583` (PR #7, squash-merged).
 
-## Product direction — do not change priorities
+## Product direction
 
-Follow the project brief supplied by the user ("ГЛАВНЫЙ ПРОМТ ПРОЕКТА NEWDAY", attached 2026-12-27).
+NewDay is a professional, local-first Windows photo editor. The user's current explicit priority is **a stable image-engine core and effective GPU execution**, not camera-specific optimization. Work in this order:
 
-NewDay is intended to become a professional, local-first Windows desktop photo editor, not a web demo. The order of priorities is:
-1. RAW image quality and sensor correctness, especially Nikon D850 NEF.
-2. Predictable color management and a documented, reproducible color pipeline.
-3. Image engine architecture, non-destructive graph, ROI, cache, scheduler and measured performance.
-4. Effective GPU execution with a numerically validated CPU fallback.
-5. Desktop workflow, editing tools, history, export and Windows installer.
-6. Neural tools and advanced retouching after the imaging foundation is reliable.
+1. Core correctness and stable contracts.
+2. Graph-wide GPU execution and persistent GPU-resident intermediates.
+3. CPU/GPU numerical parity and explicit fallback.
+4. Memory/VRAM management, cancellation and device-loss recovery.
+5. Measured performance.
+6. RAW/color pipeline and desktop UI built on the stable engine.
 
-Reuse mature upstream algorithms and libraries (darktable, RawTherapee, ART, vkdt, PhotoFlow, RapidRAW) where technically and legally appropriate. Do not rewrite working algorithms without a clear reason. Check exact source/file licenses and notices before importing code. Do not silently change the product priorities. Do not merge a PR without the user's explicit permission.
-
-## Repository workflow snapshot
-
-- Repository: https://github.com/stmastering/NewDay
-- Current working branch: `work/graph-tiles-correctness-v2`
-- Open draft PR: https://github.com/stmastering/NewDay/pull/7
-- PR title: "Harden graph tile execution and verify ROI halo correctness"
-- Base: `main` at `b210521b3339780319b44e1d077ed113e745ffb1`
-- Head at last verification: `a485484d8481f06df2a53238b4a431caf4a8891b`
-- PR is open, draft, and reported mergeable; do not merge without approval.
-- Push run #335 (`52192769424`) and PR run #336 (`52192774657`) completed with failure in `Tests`; the failure was the RCD FFI crate inheriting workspace `unsafe_code = forbid`. Clippy and GPU checks were skipped. Refresh status after the manifest fix below.
-
-## Implemented foundation (verify current source before extending)
-
-- Rust workspace and `newday-core` / `newday-rcd` crates.
-- Explicit linear/encoded sRGB contracts and scene-linear float image buffers.
-- RAW sensor metadata contracts, CFA and black/white-level handling; optional Rawler 0.8.0 decoder adapter.
-- Nikon D850 NEF validation harness; eight public sample variants have been exercised in Windows CI. Rawler reports a 16-bit output container for tested variants; do not mistake that for the original sensor bit depth.
-- Bilinear Bayer demosaic for standard Bayer phases and MHC 5x5 Bayer demosaic for four standard phases.
-- Optional vendored RCD demosaic, isolated in its crate and dispatched only for supported RGGB input, with safe fallback.
-- Optional Little CMS ICC adapter and graph-facing transform node.
-- Optional raster decoding for JPEG/PNG/TIFF/WebP with pixel precision and metadata preservation.
-- Deterministic processing DAG, invalidation/cache identity, ROI propagation, tile planning and halo handling.
-- Bounded CPU tile cache and priority-aware CPU worker scheduler with cancellation.
-- Graph-node CPU tile execution and low-level wgpu/GPU-resident RGBA32F building blocks. Do not claim that the complete graph is GPU-resident: graph-level dispatch of GPU-capable operations without host round trips remains incomplete.
-- CI tests have previously reported 92 passed, 0 failed on a prior run; that does not establish the latest head is green.
-
-## Recent CI fixes on this branch
-
-- `93e0df182d0d5631abccf67310e7194cb6c51032`: Clippy range-bound test style fix in `crates/newday-core/src/demosaic.rs`.
-- `50a828fd709249dfb1e27662a328ea384df304fc`: added `[lints] workspace = true` to `newday-rcd`; this was incorrect because it inherited core's workspace `unsafe_code = forbid` into the native FFI boundary.
-- The current follow-up replaces workspace lint inheritance with explicit crate-local `[lints]`, `[lints.rust] unsafe_code = allow`, and `[lints.clippy] all = warn`. The core crate retains the workspace unsafe-code prohibition.
-- Run #335/336 failed in Tests on the inherited unsafe-code lint; do not misreport them as RCD algorithm failures. Earlier run #330 passed Tests but failed Clippy on the range-bound style and the RCD crate manifest lint warning.
-- Verify the current follow-up head and full CI. Do not rely on historical red runs as the target.
-
-## Known incomplete areas / limitations
-
-- Complete DCP interpretation (hue/sat maps, look tables, calibration), dual-illuminant interpolation and broader camera characterization.
-- Float DNG and richer CFA sensor color labels.
-- Edge-aware/AHD and X-Trans demosaic.
-- Complete ICC policy/transforms beyond the current adapter, including transform caching and additional profile classes.
-- Graph-wide GPU dispatch and persistent GPU-resident intermediates.
-- Native Windows shell/framework selection, document persistence/history, preview/viewport workflow, editor UI, export queue and MSI packaging.
-- Full production RAW develop pipeline and end-to-end rendered-image quality comparison are not complete.
-- Performance targets must be measured, not asserted.
-
-## Immediate next actions
-
-1. Verify the explicit crate-local lint configuration in `crates/newday-rcd/Cargo.toml` and run the complete Windows CI, including Tests, Clippy, GPU check and GPU tests.
-2. If CI passes, close out PR #7 as a validated draft; do not merge without the user's explicit permission.
-3. After the tile correctness package is validated, resume the image-engine roadmap: inspect the current RAW/color pipeline and upstream mature modules for the next bounded integration package. Prefer quality-critical RAW/color work over UI cosmetics.
-4. Update `docs/ROADMAP.md`, `docs/CHANGELOG.md`, and this handoff in the same logical delivery when implementation status materially changes.
-5. Run relevant unit/integration tests and Windows CI; record what was actually tested and what remains unverified.
-
-## Documentation map
-
-- `docs/ARCHITECTURE.md`: module boundaries, architectural decisions and upstream reuse strategy.
-- `docs/ARCHITECTURE_RESEARCH.md`: comparative research on upstream editors/engines.
-- `docs/RAW_PIPELINE.md`: RAW stages and limitations.
-- `docs/COLOR_MANAGEMENT.md`: color pipeline decisions.
-- `docs/GPU_ENGINE.md`: GPU backend contracts and current boundary.
-- `docs/PERFORMANCE.md`: scheduling, tiling and performance contracts.
-- `docs/ROADMAP.md`: milestone checklist; keep it synchronized with implementation.
-- `docs/CHANGELOG.md`: user-visible/logical implementation history.
-- `docs/THIRD_PARTY.md`: dependency and license provenance.
+Do not optimize for one camera at the expense of the general engine. Keep camera fixtures as correctness coverage, not as the primary roadmap.
 
 ## Working rules
 
-- Less discussion, more verified implementation.
-- Inspect current GitHub state before editing; do not rely on stale hashes or this snapshot alone.
-- Preserve working code and existing architecture; avoid broad rewrites.
-- Never represent a plan as implemented or a compile as proof of image quality.
-- Record exact tests, CI run IDs, commit hashes, limitations and remaining work.
-- Keep user communication in Russian; technical identifiers/API/library names remain in English.
+- Less discussion; deliver small, verified engineering increments.
+- Search GitHub for mature solutions before writing new infrastructure.
+- Reuse libraries and algorithms when their technical fit, maintenance, MSRV, platform support and exact source/dependency licenses are acceptable.
+- Noncommercial use does not waive copyright or license obligations. Record repository, exact commit/tag, file/module, SPDX license, attribution, modifications and transitive dependencies before importing code.
+- Prefer narrow adapters. Do not pull GUI frameworks, global state or foreign threading assumptions into the core.
+- Never claim an implementation, test, benchmark or CI result that has not actually happened.
+- User explicitly authorized merging PRs without another confirmation; still require passing validation and inspect the merge result. Do not merge failing or unreviewed changes.
+- Communicate in Russian; keep API and code identifiers in English.
+
+## Current implementation
+
+- Rust workspace: `newday-core` and isolated optional GPL-3.0-only `newday-rcd`.
+- RAW metadata/decoder contracts, optional Rawler adapter, bilinear/MHC demosaic and optional RGGB RCD adapter.
+- ICC Little CMS adapter and raster JPEG/PNG/TIFF/WebP decoding.
+- Deterministic processing DAG, invalidation/cache identity, ROI propagation, tile planning and halo handling.
+- Bounded CPU tile cache and priority-aware CPU scheduler with cancellation.
+- Graph-node CPU tile executor with ROI correctness coverage.
+- Optional wgpu 31.0.1 backend and low-level GPU-resident RGBA32F tile with in-place exposure dispatch and explicit readback.
+
+## GPU boundary — critical
+
+The graph tile executor is still CPU-backed. The current GPU-resident tile is a low-level primitive, not a graph scheduler. Graph-wide GPU dispatch, shared resident intermediates, GPU cache integration, VRAM budget/eviction and device-loss recovery are not implemented. See `docs/GPU_ENGINE.md` for the verified state and delivery sequence.
+
+## Latest PR #7
+
+- URL: https://github.com/stmastering/NewDay/pull/7
+- Status: closed and merged.
+- Merge commit: `96f2d654f3f0ffb48b344b43abd34e099ff12583`.
+- Both push and PR Windows CI runs passed format, tests, Clippy, GPU feature check and GPU tests before merge.
+- PR body contains stale historical CI text; do not treat it as current project status.
+
+## Current work
+
+Branch: `work/gpu-graph-residency-v1`
+
+The immediate task is to establish a correct graph-wide GPU dispatch contract. Research references:
+- vkdt: GPU DAG scheduling, topological compilation and memory planning; mixed BSD-2-Clause/GPL-3.0 repository, so audit file-level licenses.
+- darktable Pixelpipe: mature ROI/tiling and CPU/OpenCL fallback patterns; review exact source licenses before reuse.
+- ZenFG: MIT wgpu frame-graph compiler and transient resource planner; evaluate compatibility before adoption (NewDay currently pins wgpu 31.0.1; the package metadata reviewed references wgpu 30.0.1).
+
+No external frame-graph crate has been adopted yet. The photo graph's color, ROI, CPU-reference and cache semantics remain NewDay-owned.
+
+## Documentation map
+
+- `docs/ARCHITECTURE.md`: module boundaries and upstream reuse strategy.
+- `docs/GPU_ENGINE.md`: GPU execution architecture, resource lifecycle and validation gates.
+- `docs/RAW_PIPELINE.md`: RAW stages and limitations.
+- `docs/COLOR_MANAGEMENT.md`: color pipeline decisions.
+- `docs/PERFORMANCE.md`: scheduling, tiling and measurement.
+- `docs/ROADMAP.md`: milestone checklist.
+- `docs/CHANGELOG.md`: logical delivery history.
+- `docs/THIRD_PARTY.md`: dependency and license provenance.
+
+Always refresh live branch, PR and CI state before continuing. Update roadmap, changelog and this handoff when a logical milestone changes.
