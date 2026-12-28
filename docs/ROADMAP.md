@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcdeb`.
+Updated 2026-12-28. PR #17 is merged at `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
 
 ## Core foundation
 
@@ -37,7 +37,7 @@ Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcde
 - [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
 - [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
 - [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
-- [ ] Add a real device-generation token and device-loss invalidation; current backend-instance identity is not a generation token.
+- [ ] Merge and verify PR #16's real device-generation token and complete stale-handle/device-loss invalidation; the PR is still open and its CI is not yet complete.
 - [ ] Add cancellation-safe alias/output-retention tests and multi-branch parity before fan-out.
 
 ## Image quality and application
@@ -49,3 +49,21 @@ Updated 2026-12-28. PR #14 is merged at `f3e9d07272a07ed45b6ae563d73309c9dc5bcde
 - [ ] Implement non-destructive document/history persistence.
 - [ ] Implement preview, viewport and export render requests.
 - [ ] Select and implement native Windows shell, editor UI, export queue and MSI packaging.
+
+
+## Recent update — PR #17 merged
+
+- PR #17, `work/color-pipeline-port-v1`, was merged into `main`.
+- Merge commit: `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+- Adds explicit sRGB transfer helpers and a thin Little CMS RGB-float transform adapter behind `icc-lcms2`.
+- This is not DCP interpretation, camera characterization, dual-illuminant interpolation or complete RAW output color management.
+
+## Current continuation — PR #16
+
+- PR #16: https://github.com/stmastering/NewDay/pull/16
+- Branch: `work/gpu-device-generation-v1`.
+- Current observed head: `8c36d8d6ccf97f6d64f8177e302bd7601a03704c`.
+- A test helper visibility/scope issue was corrected in this head.
+- Latest observed Windows CI run #52382342927 had formatting passed and workspace tests in progress; Clippy and GPU feature gates had not yet run.
+- Do not merge until the complete applicable CI passes on this exact final head and the PR is synchronized/audited against current `main`.
+- Device-generation ownership is not equivalent to full device-loss recovery. GPU fan-out remains disabled.
