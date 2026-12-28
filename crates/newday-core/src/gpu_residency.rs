@@ -78,6 +78,32 @@ enum AllocationLifecycle {
     Released,
 }
 
+/// Outcome of an attempt to finish a queue-owned allocation.
+#[derive(Debug)]
+pub(crate) enum ReleaseAttemptError {
+    /// The native release was not attempted and can safely be retried.
+    BeforeRelease(GpuError),
+    /// The native release was attempted; never retry the backend release.
+    Terminal(ReleaseFailure),
+}
+
+#[derive(Debug)]
+pub(crate) enum ReleaseFailure {
+    Native(GpuError),
+    Lifecycle(GpuError),
+    Residency(GpuError),
+}
+
+impl ReleaseFailure {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Native(error) | Self::Lifecycle(error) | Self::Residency(error) => {
+                error.to_string()
+            }
+        }
+    }
+}
+
 struct ResidentAllocationInner {
     backend: Arc<dyn GpuBackend>,
     descriptor: GpuBufferDescriptor,
@@ -408,50 +434,69 @@ impl RetirementOwner {
     }
 
     /// Release after the device owner has proven that no submission remains in flight.
-    pub(crate) fn finish(&self) -> Result<(), GpuError> {
+    pub(crate) fn finish(&self) -> Result<(), ReleaseAttemptError> {
         if !self
             .pending_submissions()
-            .map_err(residency_error_to_gpu)?
+            .map_err(residency_error_to_gpu)
+            .map_err(ReleaseAttemptError::BeforeRelease)?
             .is_empty()
         {
-            return Err(GpuError::Backend(
+            return Err(ReleaseAttemptError::BeforeRelease(GpuError::Backend(
                 "GPU retirement attempted native release with pending submissions".into(),
-            ));
+            )));
         }
-        let lifecycle = *self
-            .inner
-            .lifecycle
-            .lock()
-            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?;
+        let lifecycle = *self.inner.lifecycle.lock().map_err(|_| {
+            ReleaseAttemptError::BeforeRelease(GpuError::Backend(
+                "GPU allocation lifecycle lock poisoned".into(),
+            ))
+        })?;
         match lifecycle {
             AllocationLifecycle::Released => return Ok(()),
             AllocationLifecycle::ReleaseFailed => {
-                return Err(GpuError::Backend(
-                    "GPU allocation native release previously failed and will not be retried"
-                        .into(),
-                ))
+                return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Native(
+                    GpuError::Backend(
+                        "GPU allocation native release previously failed and will not be retried"
+                            .into(),
+                    ),
+                )))
             }
             AllocationLifecycle::Releasing => {}
             AllocationLifecycle::Active => {
-                return Err(GpuError::Backend(
+                return Err(ReleaseAttemptError::BeforeRelease(GpuError::Backend(
                     "GPU retirement owner does not own a sealed allocation".into(),
-                ))
+                )))
             }
         }
 
         if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
-            self.inner
-                .set_lifecycle(AllocationLifecycle::ReleaseFailed)?;
-            return Err(error);
+            let bookkeeping = self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed);
+            let error = bookkeeping.err().unwrap_or(error);
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Native(error)));
         }
 
-        // Record the native release before final bookkeeping so a poisoned state
-        // lock can never cause a second release of the same backend ID.
-        self.inner.set_lifecycle(AllocationLifecycle::Released)?;
-        self.inner
-            .residency
-            .finish_retirement()
-            .map_err(residency_error_to_gpu)
+        // Record the native release before final bookkeeping so a poisoned state lock
+        // can never cause a second release of the same backend ID.
+        if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(
+                error,
+            )));
+        }
+        if let Err(error) = self.inner.residency.finish_retirement() {
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
+                residency_error_to_gpu(error),
+            )));
+        }
+        Ok(())
+    }
+
+    /// Returns true only after a native release attempt failed ambiguously.
+    pub(crate) fn release_failed(&self) -> Result<bool, GpuError> {
+        Ok(*self
+            .inner
+            .lifecycle
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation lifecycle lock poisoned".into()))?
+            == AllocationLifecycle::ReleaseFailed)
     }
 
     /// Synchronous final-owner fallback used only when the device queue is dropped.
@@ -468,7 +513,13 @@ impl RetirementOwner {
             ));
         }
         self.inner.synchronize_pending()?;
-        self.finish()
+        self.finish().map_err(|error| match error {
+            ReleaseAttemptError::BeforeRelease(error) => error,
+            ReleaseAttemptError::Terminal(failure) => GpuError::Backend(format!(
+                "GPU allocation reached terminal retirement state: {}",
+                failure.message()
+            )),
+        })
     }
 }
 
@@ -1101,6 +1152,20 @@ mod allocation_tests {
         drop(allocation);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
         drop(lease);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn queue_owner_finish_is_idempotent_after_native_release_succeeds() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
+        let owner = allocation.enqueue_retirement().unwrap();
+
+        owner.finish().unwrap();
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+        owner.finish().unwrap();
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
     }
 
