@@ -1627,4 +1627,3 @@ mod wgpu_residency_tests {
         }
     }
 }
-
