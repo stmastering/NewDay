@@ -89,7 +89,10 @@ impl GpuResidency {
     }
 
     pub fn acquire_cache_pin(&self) -> Result<CachePin, ResidencyError> {
-        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
         state.cache_pins = state
             .cache_pins
@@ -103,7 +106,10 @@ impl GpuResidency {
 
     /// Register one use of this physical allocation by a submitted GPU workload.
     pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
-        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
         let uses = state.in_flight.entry(submission.sequence).or_default();
         *uses = uses
@@ -114,7 +120,10 @@ impl GpuResidency {
 
     /// Acknowledge one previously recorded use after backend completion.
     pub fn complete_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
-        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
         let Some(uses) = state.in_flight.get_mut(&submission.sequence) else {
             return Err(ResidencyError::UnknownSubmission(submission));
@@ -127,7 +136,10 @@ impl GpuResidency {
     }
 
     pub fn is_retirable(&self) -> Result<bool, ResidencyError> {
-        let state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Ok(!state.retired
             && state.read_leases == 0
             && state.cache_pins == 0
@@ -136,7 +148,10 @@ impl GpuResidency {
 
     /// Mark retirement once the device owner has actually released the buffer.
     pub fn mark_retired(&self) -> Result<(), ResidencyError> {
-        let mut state = self.state.lock().map_err(|_| ResidencyError::LockPoisoned)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
         Self::ensure_live(&state)?;
         if state.read_leases != 0 || state.cache_pins != 0 || !state.in_flight.is_empty() {
             return Err(ResidencyError::Retired);
