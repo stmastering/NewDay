@@ -955,8 +955,7 @@ impl GpuLinearChainExecutor {
         self.device.invalidate();
     }
 
-    /// The graph and all operation parameters are validated before the first
-    /// device allocation or upload. On preflight error no GPU work is submitted.
+    /// Execute without caller-owned cancellation.
     pub fn execute(
         &self,
         graph: &ProcessingGraph,
@@ -966,10 +965,42 @@ impl GpuLinearChainExecutor {
         registry: &crate::gpu_graph::GpuOperationRegistry,
         parameters: &crate::gpu_graph::GpuGraphParameters,
     ) -> Result<TileRgba32f, GpuLinearChainError> {
+        self.execute_cancellable(
+            graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            crate::scheduler::CancellationToken::default(),
+        )
+    }
+
+    /// Execute a GPU-resident unary chain with caller-owned cooperative cancellation.
+    // Keep the existing execution inputs intact and add the token as the sole new argument.
+    #[allow(clippy::too_many_arguments)]
+    /// Cancellation is checked before upload, before each allocation/dispatch pair,
+    /// after every accepted dispatch, and before readback. On cancellation after a
+    /// submission, local RAII owners remain alive until their drop paths synchronize
+    /// pending work and safely retire the underlying allocations.
+    pub fn execute_cancellable(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+        cancellation: crate::scheduler::CancellationToken,
+    ) -> Result<TileRgba32f, GpuLinearChainError> {
         let order = registry
             .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
-
+        if cancellation.is_cancelled() {
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
+        }
         if !self.device.is_valid() {
             return Err(GpuLinearChainError::Execution(
                 TileExecutionError::UnsupportedGpuTile,
@@ -981,8 +1012,6 @@ impl GpuLinearChainExecutor {
                 actual: source.roi,
             });
         }
-
-        // Snapshot each operation's parameters before any GPU activity.
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
@@ -1001,17 +1030,24 @@ impl GpuLinearChainExecutor {
             })?;
             operations.push((id, kernel_parameters));
         }
-
+        if cancellation.is_cancelled() {
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
+        }
         if operations.is_empty() {
             return Ok(source.clone());
         }
-
         let mut resident = ResidentResource::Source(
             GpuResidentTile::upload(&self.device, source)
                 .map_err(GpuLinearChainError::Execution)?,
         );
-
         for (node_id, expected_parameters) in operations {
+            if cancellation.is_cancelled() {
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
+            }
             let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
                 crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
                     node_id,
@@ -1020,14 +1056,28 @@ impl GpuLinearChainExecutor {
             let mut next = resident
                 .allocate_output()
                 .map_err(GpuLinearChainError::Execution)?;
+            if cancellation.is_cancelled() {
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
+            }
             resident
                 .dispatch_into_prevalidated(&mut next, node, expected_parameters)
                 .map_err(GpuLinearChainError::Execution)?;
-            // Retire the prior input only after submission has been accepted.
-            // Its Drop synchronizes before releasing the allocation.
+            if cancellation.is_cancelled() {
+                // Both owners stay alive through this return; their RAII drop paths
+                // synchronize accepted work before releasing resident allocations.
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
+            }
             resident = ResidentResource::Output(next);
         }
-
+        if cancellation.is_cancelled() {
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
+        }
         resident.readback().map_err(GpuLinearChainError::Execution)
     }
 }
@@ -1662,6 +1712,39 @@ mod gpu_resident_tests {
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn pre_cancelled_linear_chain_does_not_touch_gpu_backend() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let executor = GpuLinearChainExecutor::new(device);
+        let cancellation = crate::scheduler::CancellationToken::default();
+        assert!(cancellation.cancel());
+
+        assert_eq!(
+            executor.execute_cancellable(
+                &graph,
+                NodeId(3),
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                cancellation,
+            ),
+            Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
+        );
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
     }
 
     #[test]
