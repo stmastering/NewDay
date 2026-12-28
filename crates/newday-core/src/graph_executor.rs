@@ -1368,6 +1368,55 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn accepted_submission_tracking_failure_quarantines_both_allocations() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut output = input.allocate_output().unwrap();
+        let input_id = input.allocation.descriptor().id;
+        let output_id = output.allocation.descriptor().id;
+        let node = exposure_node();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        // Simulate an already-recorded sequence on the output. The mock backend
+        // returns the same queue sequence for this dispatch, so output accounting
+        // fails after the input accepted the use.
+        output
+            .allocation
+            .record_submission(GpuSubmission { sequence: 2 })
+            .unwrap();
+        assert!(input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .is_err());
+
+        drop(output);
+        drop(input);
+
+        // Both input and output are quarantined. Retirement must synchronize the
+        // accepted sequence before either native resource may be released.
+        assert_eq!(
+            *backend.synchronizations.lock().unwrap(),
+            vec![GpuSubmission { sequence: 2 }, GpuSubmission { sequence: 2 }]
+        );
+        assert_eq!(
+            *backend.releases.lock().unwrap(),
+            vec![output_id, input_id]
+        );
+    }
+
+    #[test]
     fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
