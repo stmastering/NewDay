@@ -79,6 +79,11 @@ impl ResidentAllocationInner {
         let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
         for submission in pending {
             self.backend.synchronize(submission)?;
+        }
+        // Only acknowledge the tracked use set after every wait succeeded.
+        // Partial completion tracking would make retries synchronize an
+        // incomplete view of the backend's outstanding work.
+        for submission in pending {
             self.residency
                 .complete_submission_all(submission)
                 .map_err(residency_error_to_gpu)?;
