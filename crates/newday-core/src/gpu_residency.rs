@@ -48,10 +48,7 @@ struct ResidentAllocationInner {
 
 impl ResidentAllocationInner {
     fn synchronize_pending(&self) -> Result<(), GpuError> {
-        let pending = self
-            .residency
-            .in_flight()
-            .map_err(residency_error_to_gpu)?;
+        let pending = self.residency.in_flight().map_err(residency_error_to_gpu)?;
         for submission in pending {
             self.backend.synchronize(submission)?;
             self.residency
@@ -733,8 +730,7 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation =
-            GpuResidentAllocation::new(backend.clone(), descriptor);
+        let allocation = GpuResidentAllocation::new(backend.clone(), descriptor);
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
             .unwrap();
