@@ -91,5 +91,5 @@ A process-unique `GpuDeviceGeneration` now identifies each `GpuDeviceOwner` life
 - `GpuDeviceOwner` creates a process-unique generation and shared activity gate. Each resident allocation stores both, so backend pointer reuse cannot make a resource from an old owner valid for a new owner.
 - Upload, resident dispatch, output allocation and readback acquire a read-side work guard. `invalidate()` obtains the write side, waits for admitted host-side operations to finish, then blocks subsequent work. Dropping the owner invalidates any handles that outlive it.
 - Retirement does not require the gate to remain active, so old resources can still be drained.
-- Windows PR CI #907 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head. Post-merge main CI #908 must also pass.
+- Windows PR CI #907 and post-merge main CI #908 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Scope limitation: this does not observe native device-loss events, recreate the native device/backend, restore GPU allocations or reroute failed work to CPU. GPU fan-out remains disabled.
