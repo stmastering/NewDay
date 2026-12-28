@@ -671,10 +671,6 @@ impl GpuResidentTile {
         Ok(())
     }
 
-    /// Dispatch a registered operation in-place on the current resident resource.
-    ///
-    /// The caller must only use this form for nodes with a single consumer.
-    /// The strict linear-chain executor uses out-of-place dispatch instead.
     /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
