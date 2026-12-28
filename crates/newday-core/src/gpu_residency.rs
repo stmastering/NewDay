@@ -21,7 +21,7 @@ pub struct GpuResidency {
     id: ResidencyId,
     read_leases: usize,
     cache_pins: usize,
-    in_flight: BTreeSet<GpuSubmission>,
+    in_flight: BTreeSet<u64>,
     retired: bool,
 }
 
@@ -49,7 +49,7 @@ impl GpuResidency {
     }
 
     pub fn in_flight(&self) -> impl Iterator<Item = GpuSubmission> + '_ {
-        self.in_flight.iter().copied()
+        self.in_flight.iter().copied().map(|sequence| GpuSubmission { sequence })
     }
 
     /// Create one owned graph-reader reference.
@@ -77,13 +77,13 @@ impl GpuResidency {
     /// device owner after its backend synchronization/completion operation.
     pub fn record_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.ensure_live()?;
-        self.in_flight.insert(submission);
+        self.in_flight.insert(submission.sequence);
         Ok(())
     }
 
     pub fn complete_submission(&mut self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         self.ensure_live()?;
-        if !self.in_flight.remove(&submission) {
+        if !self.in_flight.remove(&submission.sequence) {
             return Err(ResidencyError::UnknownSubmission(submission));
         }
         Ok(())
