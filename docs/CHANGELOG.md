@@ -1,3 +1,18 @@
+## 2026-12-28 — GPU device-owned retirement queue (current PR)
+
+- Added `GpuDeviceOwner` with an explicit retirement queue, tickets and application-driven `poll_retirements`.
+- Added safe ownership transfer from `GpuResidentTile` and `GpuResidentOutput`; transfer fails without consuming the original handle while aliases, leases or cache pins remain.
+- Added backend completion polling. The wgpu 31 backend uses ordered `on_submitted_work_done` watermarks and non-blocking `Device::poll(Poll)`; generic backends retain a conservative synchronous fallback.
+- The queue handles out-of-order receipt completion, retains allocations across poll failures, supports consuming terminal ticket results, and never retries ambiguous native release failures.
+- Dropping the device owner performs a final synchronous drain. A real device-generation token and device-loss invalidation remain future work; fan-out remains disabled.
+
+## 2026-12-28 — PR #13 merged
+
+- Added quarantine tracking for accepted GPU submissions if receipt registration fails on one of the referenced allocations.
+- Retirement includes quarantined receipts; duplicate sequence registration is rejected and receipts are cleared only after completion is confirmed.
+- Windows push CI #721 and PR CI #722 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on final PR head `47e25cff53bef56359e056fc50c81d155f9eba1c`.
+- Merge commit: `bd57c48bc1247172b9777fd24b2a7ad4702306df`.
+
 ## 2026-12-28 — PR #12
 
 - Acquired read leases for both input and output allocations before accepting an out-of-place GPU dispatch.
