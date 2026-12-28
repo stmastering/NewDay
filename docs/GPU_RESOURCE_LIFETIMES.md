@@ -1,6 +1,6 @@
 # GPU resident resource ownership — implementation contract
 
-Status: implementation checkpoint for `work/gpu-resource-lifetimes-v1`
+Status: partial implementation checkpoint for `work/gpu-resource-lifetimes-v1`
 Base: `cf273b8da2890b660354d8480564ee90b9bd9f77`
 
 ## Current boundary
@@ -14,7 +14,7 @@ That ownership model must not be extended to fan-out by merely removing the pref
 Separate logical graph values from physical backend allocations.
 
 - A physical allocation is owned by a shared residency record, not by each graph edge.
-- Each consumer receives a read lease. A lease records the submission that last used the allocation; dropping an unsubmitted lease releases only its logical reference.
+- Each consumer receives a read lease. The thread-safe residency record counts each logical lease independently; submitted GPU uses are recorded separately and must be acknowledged after backend completion.
 - A cache pin is an independent lease class. Cache eviction may release its pin only after the entry is no longer externally visible.
 - A physical allocation is eligible for retirement only when graph consumers, in-flight GPU uses and cache pins have all retired.
 - Resource retirement is completion-driven. Do not equate command submission with command completion.
