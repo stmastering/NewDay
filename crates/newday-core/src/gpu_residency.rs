@@ -90,16 +90,16 @@ pub(crate) enum ReleaseAttemptError {
 #[derive(Debug)]
 pub(crate) enum ReleaseFailure {
     NativeRelease(GpuError),
-    LifecycleAfterNativeRelease(GpuError),
-    ResidencyAfterNativeRelease(GpuError),
+    LifecycleAfterRelease(GpuError),
+    ResidencyAfterRelease(GpuError),
 }
 
 impl ReleaseFailure {
     pub(crate) fn message(&self) -> String {
         match self {
             Self::NativeRelease(error)
-            | Self::LifecycleAfterNativeRelease(error)
-            | Self::ResidencyAfterNativeRelease(error) => error.to_string(),
+            | Self::LifecycleAfterRelease(error)
+            | Self::ResidencyAfterRelease(error) => error.to_string(),
         }
     }
 }
@@ -480,12 +480,12 @@ impl RetirementOwner {
         // lock can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
             return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::LifecycleAfterNativeRelease(error),
+                ReleaseFailure::LifecycleAfterRelease(error),
             ));
         }
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(
-                ReleaseFailure::ResidencyAfterNativeRelease(residency_error_to_gpu(error)),
+                ReleaseFailure::ResidencyAfterRelease(residency_error_to_gpu(error)),
             ));
         }
         Ok(())
