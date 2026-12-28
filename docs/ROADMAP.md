@@ -31,6 +31,12 @@ Updated 2026-12-28. PR #8 is merged at `2cfbc8a`; PR #9 strict unary GPU chain e
 - [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.
 - [ ] Measure full-pipeline latency, transfer volume, peak VRAM and CPU/GPU utilization.
 
+## GPU allocation clone/retirement race — PR #11 merged
+
+- [x] Remove infallible handle cloning and serialize handle creation against final-owner retirement.
+- [x] Add and pass a threaded regression test racing handle duplication with explicit release.
+- [ ] Continue with accepted-submission registration failure accounting and device-owned retirement queue.
+
 ## Image quality and application
 
 - [ ] Complete DNG/DCP profile interpretation and dual-illuminant interpolation.
