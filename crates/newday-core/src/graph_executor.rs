@@ -1025,8 +1025,8 @@ impl std::error::Error for GpuLinearChainError {}
 
 #[cfg(test)]
 mod gpu_resident_tests {
-    use crate::gpu::GpuBackend;
     use super::*;
+    use crate::gpu::GpuBackend;
     use crate::gpu::{
         AdapterId, GpuBufferId, GpuCapabilities, GpuKernel, GpuKernelParameters, GpuReadback,
         GpuSubmission,
