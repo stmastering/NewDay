@@ -661,7 +661,7 @@ impl GpuResidentTile {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         Ok(Self {
-            allocation: GpuResidentAllocation::new(backend, descriptor, device.generation()),
+            allocation: device.create_allocation(descriptor),
             roi: tile.roi,
         })
     }
