@@ -349,10 +349,6 @@ impl GpuDeviceOwner {
         GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
     }
 
-    pub(crate) fn owns(&self, allocation: &GpuResidentAllocation) -> bool {
-        allocation.is_managed_by(&self.backend) && allocation.device_generation() == self.generation
-    }
-
     /// Transfer a uniquely owned allocation into this device's retirement queue.
     ///
     /// On error the original allocation handle is returned unchanged.
