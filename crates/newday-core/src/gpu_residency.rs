@@ -28,8 +28,12 @@ impl std::fmt::Display for ResidencyError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Retired => formatter.write_str("GPU residency is retiring or retired"),
-            Self::InUse => formatter.write_str("GPU residency still has active readers or cache pins"),
-            Self::PendingSubmissions => formatter.write_str("GPU residency still has pending submissions"),
+            Self::InUse => {
+                formatter.write_str("GPU residency still has active readers or cache pins")
+            }
+            Self::PendingSubmissions => {
+                formatter.write_str("GPU residency still has pending submissions")
+            }
             Self::UnknownSubmission(submission) => {
                 write!(formatter, "unknown GPU submission {}", submission.sequence)
             }
