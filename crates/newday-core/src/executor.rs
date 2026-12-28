@@ -423,56 +423,6 @@ mod tests {
             }
             Ok(GpuSubmission { sequence: 1 })
         }
-        fn dispatch_into(
-            &self,
-            input: GpuBufferId,
-            output: GpuBufferId,
-            parameters: GpuKernelParameters,
-        ) -> Result<GpuSubmission, GpuError> {
-            if self.should_fail("dispatch_into") {
-                return Err(GpuError::Backend("out-of-place dispatch failed".into()));
-            }
-            if input == output {
-                return Err(GpuError::Backend(
-                    "out-of-place dispatch requires distinct buffers".into(),
-                ));
-            }
-            parameters.validate()?;
-            let multiplier = match parameters {
-                GpuKernelParameters::Exposure { stops } => 2.0_f32.powf(stops),
-            };
-            let mut buffers = self.buffers.lock().unwrap();
-            let (input_layout, input_bytes) = buffers
-                .get(&input)
-                .cloned()
-                .ok_or_else(|| GpuError::Backend("unknown input buffer".into()))?;
-            let (output_layout, output_bytes) = buffers
-                .get_mut(&output)
-                .ok_or_else(|| GpuError::Backend("unknown output buffer".into()))?;
-            if input_layout != *output_layout || input_bytes.len() != output_bytes.len() {
-                return Err(GpuError::Backend(
-                    "input and output layouts must match".into(),
-                ));
-            }
-            let (source_chunks, source_remainder) = input_bytes.as_chunks::<16>();
-            let (output_chunks, output_remainder) = output_bytes.as_chunks_mut::<16>();
-            if !source_remainder.is_empty() || !output_remainder.is_empty() {
-                return Err(GpuError::Backend(
-                    "RGBA32F byte payload must be tightly packed".into(),
-                ));
-            }
-            for (source, destination) in source_chunks.iter().zip(output_chunks) {
-                for channel in 0..3 {
-                    let offset = channel * 4;
-                    let value = f32::from_le_bytes(source[offset..offset + 4].try_into().unwrap())
-                        * multiplier;
-                    destination[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-                }
-                destination[12..16].copy_from_slice(&source[12..16]);
-            }
-            Ok(GpuSubmission { sequence: 1 })
-        }
-
         fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
             if self.should_fail("synchronize") {
                 return Err(GpuError::Backend("synchronize failed".into()));
