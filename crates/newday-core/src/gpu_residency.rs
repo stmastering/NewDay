@@ -291,34 +291,35 @@ impl GpuResidentAllocation {
     /// Transfer the unique allocation handle into a device-owned retirement path.
     /// No new consumer can acquire this allocation after this transition.
     pub(crate) fn enqueue_retirement(self) -> Result<RetirementOwner, (Self, GpuError)> {
-        {
-            let mut lifecycle = match self.inner.lifecycle.lock() {
-                Ok(lifecycle) => lifecycle,
-                Err(_) => {
-                    return Err((
-                        self,
-                        GpuError::Backend("GPU allocation lifecycle lock poisoned".into()),
-                    ))
+        let transition_error = {
+            match self.inner.lifecycle.lock() {
+                Ok(mut lifecycle) => {
+                    if *lifecycle != AllocationLifecycle::Active {
+                        Some(GpuError::Backend(
+                            "GPU allocation is already retiring or retired".into(),
+                        ))
+                    } else if Arc::strong_count(&self.inner) != 1 {
+                        Some(GpuError::Backend(
+                            "GPU allocation still has shared owners or active leases".into(),
+                        ))
+                    } else {
+                        match self.inner.residency.begin_retirement() {
+                            Ok(()) => {
+                                *lifecycle = AllocationLifecycle::Releasing;
+                                None
+                            }
+                            Err(error) => Some(residency_error_to_gpu(error)),
+                        }
+                    }
                 }
-            };
-            if *lifecycle != AllocationLifecycle::Active {
-                return Err((
-                    self,
-                    GpuError::Backend("GPU allocation is already retiring or retired".into()),
-                ));
+                Err(_) => Some(GpuError::Backend(
+                    "GPU allocation lifecycle lock poisoned".into(),
+                )),
             }
-            if Arc::strong_count(&self.inner) != 1 {
-                return Err((
-                    self,
-                    GpuError::Backend(
-                        "GPU allocation still has shared owners or active leases".into(),
-                    ),
-                ));
-            }
-            if let Err(error) = self.inner.residency.begin_retirement() {
-                return Err((self, residency_error_to_gpu(error)));
-            }
-            *lifecycle = AllocationLifecycle::Releasing;
+        };
+
+        if let Some(error) = transition_error {
+            return Err((self, error));
         }
 
         let GpuResidentAllocation { inner } = self;
