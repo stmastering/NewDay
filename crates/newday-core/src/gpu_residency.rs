@@ -474,8 +474,8 @@ impl RetirementOwner {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Native(error)));
         }
 
-        // Record the native release before final bookkeeping so a poisoned state
-        // lock can never cause a second release of the same backend ID.
+        // Record the native release before final bookkeeping so a poisoned state lock
+        // can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(
                 error,
