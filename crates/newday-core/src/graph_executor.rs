@@ -664,7 +664,9 @@ impl GpuResidentTile {
         let kernel_parameters = registry
             .parameters_for(node, parameters)
             .map_err(|error| TileExecutionError::Operation(error.to_string()))?;
-        let submission = self.backend.dispatch(self.descriptor.id, kernel_parameters)?;
+        let submission = self
+            .backend
+            .dispatch(self.descriptor.id, kernel_parameters)?;
         self.last_submission = Some(submission);
         Ok(())
     }
@@ -692,7 +694,6 @@ impl GpuResidentTile {
         Ok(tile)
     }
 }
-
 
 /// A graph output allocated separately from its immutable input, so fan-out
 /// consumers can continue reading the original resident resource.
@@ -725,7 +726,7 @@ impl GpuResidentTile {
 
     /// Keep a typed, fingerprint-validated operation result in a new GPU buffer.
     pub fn dispatch_into(
-        &self,
+        &mut self,
         output: &mut GpuResidentOutput,
         node: &Node,
         registry: &crate::gpu_graph::GpuOperationRegistry,
@@ -754,6 +755,7 @@ impl GpuResidentTile {
             output.descriptor.id,
             kernel_parameters,
         )?;
+        self.last_submission = Some(submission);
         output.last_submission = Some(submission);
         Ok(())
     }
@@ -808,7 +810,6 @@ impl Drop for GpuResidentTile {
         }
     }
 }
-
 
 #[cfg(test)]
 mod gpu_resident_tests {
@@ -876,8 +877,8 @@ mod gpu_resident_tests {
             &self,
             layout: GpuBufferLayout,
         ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
-            let len = usize::try_from(layout.tight_byte_len()?)
-                .map_err(|_| GpuError::SizeOverflow)?;
+            let len =
+                usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             Ok(self.create_buffer(layout, vec![0; len]))
         }
 
@@ -892,8 +893,8 @@ mod gpu_resident_tests {
             layout: GpuBufferLayout,
             bytes: &[u8],
         ) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
-            let expected = usize::try_from(layout.tight_byte_len()?)
-                .map_err(|_| GpuError::SizeOverflow)?;
+            let expected =
+                usize::try_from(layout.tight_byte_len()?).map_err(|_| GpuError::SizeOverflow)?;
             if bytes.len() != expected {
                 return Err(GpuError::InvalidReadbackLength {
                     expected,
@@ -962,8 +963,8 @@ mod gpu_resident_tests {
             for (s, d) in source.iter().zip(dest) {
                 for channel in 0..3 {
                     let offset = channel * 4;
-                    let v = f32::from_le_bytes(s[offset..offset + 4].try_into().unwrap())
-                        * multiplier;
+                    let v =
+                        f32::from_le_bytes(s[offset..offset + 4].try_into().unwrap()) * multiplier;
                     d[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
                 }
                 d[12..16].copy_from_slice(&s[12..16]);
@@ -985,8 +986,8 @@ mod gpu_resident_tests {
         for chunk in chunks {
             for channel in 0..3 {
                 let offset = channel * 4;
-                let v = f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap())
-                    * multiplier;
+                let v =
+                    f32::from_le_bytes(chunk[offset..offset + 4].try_into().unwrap()) * multiplier;
                 chunk[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
             }
         }
@@ -1028,12 +1029,9 @@ mod gpu_resident_tests {
     #[test]
     fn separate_output_dispatch_preserves_input_for_fan_out_and_reads_back_expected_pixels() {
         let backend = MockGpu::new();
-        let tile = TileRgba32f::new(
-            roi(),
-            vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]],
-        )
-        .unwrap();
-        let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let tile =
+            TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
         let input_id = input.descriptor.id;
         let mut output = input.allocate_output().unwrap();
         let output_id = output.descriptor.id;
@@ -1042,22 +1040,26 @@ mod gpu_resident_tests {
         registry.register(Arc::new(Exposure)).unwrap();
         let node = exposure_node();
         let mut parameters = GpuGraphParameters::default();
-        parameters.insert(
-            node.id,
-            GpuNodeParameters::new(
-                node.parameter_fingerprint,
-                GpuKernelParameters::Exposure { stops: 1.0 },
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
             )
-            .unwrap(),
-        )
-        .unwrap();
+            .unwrap();
 
         input
             .dispatch_into(&mut output, &node, &registry, &parameters)
             .unwrap();
 
         assert_ne!(input_id, output_id);
-        assert_eq!(backend.buffer(input_id), tile.to_le_bytes().unwrap().to_vec());
+        assert_eq!(
+            backend.buffer(input_id),
+            tile.to_le_bytes().unwrap().to_vec()
+        );
         let result = output.readback().unwrap();
         assert_eq!(
             result.pixels(),
