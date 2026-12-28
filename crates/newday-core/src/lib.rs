@@ -1134,8 +1134,8 @@ pub mod demosaic;
 pub mod engine;
 pub mod executor;
 pub mod gpu;
-pub mod gpu_residency;
 pub mod gpu_graph;
+pub mod gpu_residency;
 pub use gpu_graph::{
     GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry, GpuRegistryError,
 };
