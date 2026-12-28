@@ -1,13 +1,14 @@
 # Graph-wide GPU execution design
 
- (verified on main)
+ (verified on main; updated 2026-12-29)
 
 - The optional `gpu-wgpu` feature uses wgpu 31.0.1 and provides a concrete Windows-capable backend.
 - Backend-neutral contracts validate RGBA32F layouts, adapter identity, allocation size and readback length.
-- The backend currently exposes allocation, upload, readback, synchronization and an in-place exposure dispatch.
-- `GpuResidentTile` owns one GPU buffer with RAII cleanup, can dispatch exposure repeatedly, and reads back only when explicitly requested.
+- The backend exposes allocation, upload, readback, synchronization, in-place exposure and out-of-place input-to-output exposure dispatch.
+- `GpuResidentTile` / `GpuResidentOutput` provide explicit resident input/output ownership; the strict linear-chain executor uses distinct outputs and avoids intermediate host readback.
+- `GpuLinearChainExecutor::execute_cancellable` supports cooperative scheduler-token cancellation. It cannot interrupt a native command already accepted by the backend; accepted work remains tracked and synchronized before resources are released.
 - `GraphTileExecutor` performs graph-node tile evaluation on the CPU scheduler and CPU tile cache.
-- **Not implemented:** graph-wide GPU operation dispatch, GPU-resident graph intermediates shared across nodes, GPU cache integration, device-loss recovery and GPU memory-budget/eviction policy.
+- **Not implemented:** graph-wide GPU runtime execution, general fan-out, GPU cache integration, device-loss recovery and GPU memory-budget/eviction policy. The CPU-side `GpuGraphPlan` can describe fan-out and lifetimes, but `validate_linear_chain` intentionally rejects multi-consumer execution.
 
 Do not describe the current graph executor as GPU accelerated or GPU resident.
 
@@ -34,7 +35,7 @@ A GPU-capable operation must declare:
 - CPU reference implementation and parity tolerance;
 - whether it supports tiled execution and safe aliasing.
 
-The backend dispatch API should accept a list of input handles, one or more output handles, and typed kernel parameters. The current single-buffer in-place exposure API remains a low-level primitive; it is not sufficient as the graph execution contract.
+The backend currently supports explicit single-input/single-output dispatch for the implemented exposure kernel, alongside a low-level in-place primitive. Multi-input/multi-output graph execution remains a target contract, not an implemented API.
 
 ## Resource lifecycle and cache
 
@@ -51,3 +52,11 @@ The backend dispatch API should accept a list of input handles, one or more outp
 - [ZenFG](https://github.com/uinosoft/zenfg) is an MIT-licensed wgpu frame-graph compiler with dependency derivation, pass culling, transient resource lifetime planning and allocation reuse. It is a candidate to evaluate rather than an adopted dependency: NewDay uses edition 2021 / Rust 1.89 / wgpu 31.0.1, while ZenFG 0.4.0 currently declares edition 2024 / Rust 1.98 / wgpu 30.0.1. This is a hard MSRV and dependency-version mismatch today. Do not add it directly unless the project deliberately raises its MSRV and a compatibility test validates the wgpu split; otherwise borrow concepts or isolate it behind an adapter.
 - Keep NewDay's RAW/color semantics, CPU reference operations, ROI contract and render-generation ownership. A generic render graph is not a substitute for the photo-processing graph.
 
+
+
+## Current implementation boundary — PR #22 / #24
+
+- PR #22 adds cooperative cancellation to the strict unary GPU chain; it does not interrupt native commands already submitted.
+- PR #24 tests cancellation immediately after accepted dispatch and confirms both input and output allocations are synchronized before release, with no terminal readback.
+- The planner can describe a fan-out schedule and compute logical resource lifetimes through disabled-node aliases. The runtime still rejects fan-out; planner capability must not be mistaken for executable GPU graph support.
+- Current `main` after PR #24: `33849688c57262b8e9f87d58a6c34c72fe82798d`.
