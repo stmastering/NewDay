@@ -690,6 +690,7 @@ impl GpuResidentTile {
         self.descriptor.adapter
     }
 
+    /// Device-side resource metadata; no host pixel data is exposed.
     pub fn layout(&self) -> GpuBufferLayout {
         self.descriptor.layout
     }
@@ -698,6 +699,8 @@ impl GpuResidentTile {
         self.roi
     }
 
+    /// Dispatch a registered operation in-place on this resident buffer.
+    /// Callers must ensure that no other consumer needs the input value.
     pub fn dispatch_operation(
         &mut self,
         node: &Node,
@@ -719,6 +722,7 @@ impl GpuResidentTile {
         Ok(())
     }
 
+    /// Backward-compatible low-level exposure primitive.
     pub fn dispatch_exposure(&mut self, stops: f32) -> Result<(), TileExecutionError> {
         let submission = self
             .backend
@@ -731,6 +735,7 @@ impl GpuResidentTile {
         allocate_resident_output(&self.backend, self.descriptor, self.roi)
     }
 
+    /// Keep a typed, fingerprint-validated operation result in a new GPU buffer.
     pub fn dispatch_into(
         &mut self,
         output: &mut GpuResidentOutput,
@@ -870,6 +875,7 @@ fn dispatch_resident_into(
 }
 
 impl GpuResidentOutput {
+    /// Allocate the next graph output while keeping this intermediate resident.
     pub fn allocate_output(&self) -> Result<GpuResidentOutput, TileExecutionError> {
         allocate_resident_output(&self.backend, self.descriptor, self.roi)
     }
@@ -886,6 +892,7 @@ impl GpuResidentOutput {
         self.roi
     }
 
+    /// Dispatch another registered unary operation into a distinct resident output.
     pub fn dispatch_into(
         &mut self,
         output: &mut GpuResidentOutput,
@@ -974,7 +981,9 @@ impl GpuLinearChainExecutor {
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(id)),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    id,
+                )),
             ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
