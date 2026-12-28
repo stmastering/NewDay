@@ -11,6 +11,8 @@ use crate::graph::{GraphError, NodeId, ProcessingGraph, Roi};
 pub enum NodeExecution {
     Cpu,
     Gpu,
+    /// Disabled single-input nodes forward their input without creating a resource.
+    Passthrough,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,6 +50,8 @@ pub struct GpuGraphPlan {
     pub output: NodeId,
     pub passes: Vec<GpuGraphPass>,
     pub transfers: Vec<GpuTransfer>,
+    /// Logical disabled-node IDs mapped to the physical resource they forward.
+    pub aliases: BTreeMap<NodeId, NodeId>,
     pub resources: Vec<GpuResourceLifetime>,
 }
 
@@ -55,8 +59,9 @@ impl GpuGraphPlan {
     /// Compile only nodes required to produce the requested output at the ROI.
     ///
     /// gpu_operations contains stable operation IDs with validated GPU
-    /// implementations. Source nodes and unsupported/disabled nodes stay on CPU.
-    /// Transfers are emitted only where adjacent node backends differ.
+    /// implementations. Sources and unsupported operations stay on CPU.
+    /// Disabled single-input nodes are aliases and do not create resources.
+    /// Transfers are emitted only where physical resource and consumer backends differ.
     pub fn compile(
         graph: &ProcessingGraph,
         output: NodeId,
@@ -77,17 +82,32 @@ impl GpuGraphPlan {
             .collect();
 
         let mut execution_by_node = BTreeMap::new();
+        let mut physical_resource_by_node = BTreeMap::new();
+        let mut aliases = BTreeMap::new();
+
         for id in &required_order {
             let node = graph.node(*id).ok_or(GraphError::UnknownNode(*id))?;
-            let execution = if node.enabled
-                && !node.inputs.is_empty()
-                && gpu_operations.contains(&node.operation)
-            {
-                NodeExecution::Gpu
+            if !node.enabled && node.inputs.len() == 1 {
+                let input = node.inputs[0];
+                let physical = physical_resource_by_node
+                    .get(&input)
+                    .copied()
+                    .ok_or(GraphError::MissingInput { node: *id, input })?;
+                physical_resource_by_node.insert(*id, physical);
+                aliases.insert(*id, physical);
+                execution_by_node.insert(*id, NodeExecution::Passthrough);
             } else {
-                NodeExecution::Cpu
-            };
-            execution_by_node.insert(*id, execution);
+                let execution = if node.enabled
+                    && !node.inputs.is_empty()
+                    && gpu_operations.contains(&node.operation)
+                {
+                    NodeExecution::Gpu
+                } else {
+                    NodeExecution::Cpu
+                };
+                execution_by_node.insert(*id, execution);
+                physical_resource_by_node.insert(*id, *id);
+            }
         }
 
         let mut passes = Vec::with_capacity(required_order.len());
@@ -95,24 +115,27 @@ impl GpuGraphPlan {
         for id in &required_order {
             let node = graph.node(*id).ok_or(GraphError::UnknownNode(*id))?;
             let execution = execution_by_node[id];
-            for input in &node.inputs {
-                let input_execution =
-                    execution_by_node
+            if execution != NodeExecution::Passthrough {
+                for input in &node.inputs {
+                    let resource = physical_resource_by_node
                         .get(input)
                         .copied()
                         .ok_or(GraphError::MissingInput {
                             node: *id,
                             input: *input,
                         })?;
-                if input_execution != execution {
-                    transfers.insert(GpuTransfer {
-                        resource: *input,
-                        at_node: *id,
-                        kind: match execution {
-                            NodeExecution::Gpu => TransferKind::Upload,
-                            NodeExecution::Cpu => TransferKind::Readback,
-                        },
-                    });
+                    let input_execution = execution_by_node[&resource];
+                    if input_execution != execution {
+                        transfers.insert(GpuTransfer {
+                            resource,
+                            at_node: *id,
+                            kind: match execution {
+                                NodeExecution::Gpu => TransferKind::Upload,
+                                NodeExecution::Cpu => TransferKind::Readback,
+                                NodeExecution::Passthrough => unreachable!(),
+                            },
+                        });
+                    }
                 }
             }
             passes.push(GpuGraphPass {
@@ -124,15 +147,25 @@ impl GpuGraphPlan {
             });
         }
 
-        let mut last_use: BTreeMap<NodeId, usize> =
-            positions.iter().map(|(id, index)| (*id, *index)).collect();
+        let mut last_use: BTreeMap<NodeId, usize> = required_order
+            .iter()
+            .filter(|id| physical_resource_by_node[id] == **id)
+            .map(|id| (*id, positions[id]))
+            .collect();
         for consumer in &required_order {
             let consumer_index = positions[consumer];
             let node = graph
                 .node(*consumer)
                 .ok_or(GraphError::UnknownNode(*consumer))?;
             for input in &node.inputs {
-                if let Some(last) = last_use.get_mut(input) {
+                let resource = physical_resource_by_node
+                    .get(input)
+                    .copied()
+                    .ok_or(GraphError::MissingInput {
+                        node: *consumer,
+                        input: *input,
+                    })?;
+                if let Some(last) = last_use.get_mut(&resource) {
                     *last = (*last).max(consumer_index);
                 }
             }
@@ -140,6 +173,7 @@ impl GpuGraphPlan {
 
         let resources = required_order
             .iter()
+            .filter(|id| physical_resource_by_node[id] == **id)
             .map(|id| GpuResourceLifetime {
                 resource: *id,
                 first_use: positions[id],
@@ -152,6 +186,7 @@ impl GpuGraphPlan {
             output,
             passes,
             transfers: transfers.into_iter().collect(),
+            aliases,
             resources,
         })
     }
@@ -248,25 +283,50 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_and_disabled_nodes_stay_on_cpu() {
+    fn disabled_nodes_are_aliases_and_do_not_create_cpu_gpu_boundaries() {
         let mut graph = ProcessingGraph::default();
         insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
         insert(&mut graph, 2, &[1], "exposure", false, RoiHalo::default());
-        insert(
-            &mut graph,
-            3,
-            &[2],
-            "unregistered",
-            true,
-            RoiHalo::default(),
-        );
+        insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 4, &[3], "exposure", true, RoiHalo::default());
         let supported = BTreeSet::from(["exposure".to_string()]);
-        let plan = GpuGraphPlan::compile(&graph, NodeId(3), roi(), &supported).unwrap();
-        assert!(plan
-            .passes
-            .iter()
-            .all(|pass| pass.execution == NodeExecution::Cpu));
-        assert!(plan.transfers.is_empty());
+        let plan = GpuGraphPlan::compile(&graph, NodeId(4), roi(), &supported).unwrap();
+
+        assert_eq!(plan.passes[1].execution, NodeExecution::Passthrough);
+        assert_eq!(plan.aliases.get(&NodeId(2)), Some(&NodeId(1)));
+        assert_eq!(plan.passes[2].execution, NodeExecution::Gpu);
+        assert_eq!(
+            plan.transfers,
+            vec![GpuTransfer {
+                resource: NodeId(1),
+                at_node: NodeId(3),
+                kind: TransferKind::Upload,
+            }]
+        );
+        let source = plan.resources.iter().find(|r| r.resource == NodeId(1)).unwrap();
+        assert_eq!(source.last_use, 1);
+        assert!(!plan.resources.iter().any(|r| r.resource == NodeId(2)));
+    }
+
+    #[test]
+    fn passthrough_after_gpu_keeps_the_same_resident_resource() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "exposure", false, RoiHalo::default());
+        insert(&mut graph, 4, &[3], "exposure", true, RoiHalo::default());
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(4), roi(), &supported).unwrap();
+
+        assert_eq!(plan.aliases.get(&NodeId(3)), Some(&NodeId(2)));
+        assert_eq!(plan.passes[3].execution, NodeExecution::Gpu);
+        assert_eq!(plan.transfers.len(), 1);
+        assert_eq!(plan.transfers[0].kind, TransferKind::Upload);
+        assert_eq!(plan.transfers[0].resource, NodeId(1));
+        assert_eq!(plan.transfers[0].at_node, NodeId(2));
+        let resident = plan.resources.iter().find(|r| r.resource == NodeId(2)).unwrap();
+        assert_eq!(resident.last_use, 3);
+        assert!(resident.gpu_resident);
     }
 
     #[test]
