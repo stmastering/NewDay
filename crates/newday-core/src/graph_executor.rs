@@ -1866,14 +1866,7 @@ mod gpu_resident_tests {
         let executor = GpuLinearChainExecutor::new(device);
 
         assert!(matches!(
-            executor.execute(
-                &graph,
-                NodeId(5),
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-            ),
+            executor.execute(&graph, NodeId(5), roi(), &source, &registry, &parameters,),
             Err(GpuLinearChainError::Preflight(
                 crate::gpu_graph::GpuPreflightError::NotLinearChain(_)
             ))
