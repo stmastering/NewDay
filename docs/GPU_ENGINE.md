@@ -1,6 +1,6 @@
 # GPU engine design
 
-Updated: 2026-12-29
+Updated: 2026-12-29 (PR #22 merged)
 
 ## Current implementation
 
@@ -11,6 +11,7 @@ Updated: 2026-12-29
 - `GpuGraphPlan` compiles a required graph subpath into CPU/GPU passes, transfer boundaries, aliases and logical resource lifetimes. It is a CPU-side planner, not an executor.
 - `GpuLinearChainExecutor` executes a deliberately narrow single-source, unary, zero-halo RGBA32F chain. It preflights graph shape, registered operations and parameter fingerprints before GPU work; uploads once, dispatches into distinct resident outputs and reads back only the terminal result.
 - Every resident allocation carries the creating owner's process-unique generation and shared activity gate. Resident upload, dispatch, output allocation and readback are admitted only while that gate is active. Invalidation waits for already-admitted host-side operations and prevents later work; owner drop invalidates surviving handles. Retirement remains available for draining old allocations.
+- `GpuLinearChainExecutor::execute_cancellable` accepts the scheduler's cooperative `CancellationToken`; the compatibility `execute` method delegates with a default, non-cancelled token. Cancellation is checked before GPU work, before allocations/dispatches, after accepted dispatches and before readback. A submitted native GPU command is not interrupted; resident RAII ownership and retirement synchronization protect accepted work during unwind.
 - The general `GraphTileExecutor` still performs graph-node tile evaluation on the CPU scheduler and CPU tile cache. Do not describe the general graph tile executor as GPU accelerated or GPU resident.
 
 ## Target execution model
@@ -93,3 +94,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Retirement does not require the gate to remain active, so old resources can still be drained.
 - Windows PR CI #907 and post-merge main CI #908 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Scope limitation: this does not observe native device-loss events, recreate the native device/backend, restore GPU allocations or reroute failed work to CPU. GPU fan-out remains disabled.
+
+
+## PR #22 — cooperative GPU-chain cancellation (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/22; merge commit: `bb2592371275313ee8f99d57646534f0e7eeaf7d`; final PR head: `ab450596dcee8d896670c874ce7a00ad0ae355a0`.
+- Added `execute_cancellable` using the existing scheduler `CancellationToken`; retained `execute` as a compatibility wrapper.
+- Cancellation is cooperative and checked around GPU submissions. It does not interrupt a native command already submitted. RAII-held resident resources are retired through the existing synchronization path.
+- Windows CI #924 (push) and #925 (pull request) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head.
+- Scope remains strict unary, zero-halo RGBA32F execution. General graph execution, fan-out, multi-branch parity, GPU cache budgeting and device-loss recovery are not implemented.
