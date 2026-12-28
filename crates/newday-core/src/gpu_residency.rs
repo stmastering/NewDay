@@ -436,9 +436,8 @@ impl GpuResidency {
 
     /// Record one accepted queue submission against a physical resource.
     ///
-    /// A submission sequence is unique per backend queue, so duplicate
-    /// registration is rejected instead of silently turning into a use count
-    /// that cannot be discharged by the backend's one completion receipt.
+    /// Submission sequences are unique for one backend queue. Duplicates are
+    /// rejected so every sequence has one unambiguous completion receipt.
     pub fn record_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         let mut state = self
             .state
@@ -452,9 +451,8 @@ impl GpuResidency {
         Ok(())
     }
 
-    /// Retain the allocation after an accepted submission could not be fully
-    /// registered on all of its resources. Quarantined uses block retirement
-    /// until the backend proves completion.
+    /// Retain an accepted command when registration was only partially applied.
+    /// This marker blocks retirement until the backend proves completion.
     fn quarantine_submission(&self, submission: GpuSubmission) -> Result<(), ResidencyError> {
         let mut state = self
             .state
@@ -467,7 +465,19 @@ impl GpuResidency {
         Ok(())
     }
 
-    /// Complete a quarantined use only after the backend synchronization succeeds.
+    fn quarantined_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .quarantined_submissions
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
+    }
+
+    /// Clear a quarantine marker only after backend synchronization succeeds.
     fn complete_quarantined_submission(
         &self,
         submission: GpuSubmission,
