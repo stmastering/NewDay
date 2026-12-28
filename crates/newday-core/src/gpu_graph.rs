@@ -145,30 +145,28 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
-        // Enforce a single physical consumer for each live resource. Disabled
-        // passthrough aliases do not become independent GPU allocations.
-        for id in &ordered {
-            let node = graph
-                .node(*id)
-                .ok_or(GpuPreflightError::Graph(GraphError::UnknownNode(*id)))?;
-            if !node.enabled {
+        // Enforce a single physical consumer for each live resource. Count
+        // physical consumers across all aliases so a disabled passthrough does not
+        // hide a branch that still reads the same underlying allocation.
+        let mut consumer_counts = BTreeMap::<NodeId, usize>::new();
+        for consumer_id in &ordered {
+            let consumer = graph
+                .node(*consumer_id)
+                .ok_or(GpuPreflightError::Graph(GraphError::UnknownNode(*consumer_id)))?;
+            if !consumer.enabled {
                 continue;
             }
-            let physical = *physical_by_node
-                .get(id)
-                .ok_or(GpuPreflightError::NotLinearChain(*id))?;
-            let consumers = ordered
-                .iter()
-                .filter_map(|consumer_id| graph.node(*consumer_id))
-                .filter(|consumer| {
-                    consumer.inputs.iter().any(|input| {
-                        physical_by_node.get(input) == Some(&physical)
-                    })
-                })
-                .count();
-            let output_resource = physical_by_node[&output];
-            if physical != output_resource && consumers > 1 {
-                return Err(GpuPreflightError::NotLinearChain(*id));
+            for input in &consumer.inputs {
+                let resource = *physical_by_node
+                    .get(input)
+                    .ok_or(GpuPreflightError::NotLinearChain(*consumer_id))?;
+                *consumer_counts.entry(resource).or_default() += 1;
+            }
+        }
+        let output_resource = physical_by_node[&output];
+        for resource in consumer_counts.keys() {
+            if *resource != output_resource && consumer_counts[resource] > 1 {
+                return Err(GpuPreflightError::NotLinearChain(*resource));
             }
         }
 
