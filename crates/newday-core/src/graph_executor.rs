@@ -793,6 +793,9 @@ impl GpuResidentOutput {
 impl Drop for GpuResidentOutput {
     fn drop(&mut self) {
         if !self.released {
+            if let Some(submission) = self.last_submission {
+                let _ = self.backend.synchronize(submission);
+            }
             let _ = self.backend.release(self.descriptor.id);
         }
     }
@@ -801,6 +804,9 @@ impl Drop for GpuResidentOutput {
 impl Drop for GpuResidentTile {
     fn drop(&mut self) {
         if !self.released {
+            if let Some(submission) = self.last_submission {
+                let _ = self.backend.synchronize(submission);
+            }
             let _ = self.backend.release(self.descriptor.id);
         }
     }
