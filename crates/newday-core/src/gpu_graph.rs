@@ -454,7 +454,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod registry_tests {
     use super::*;
@@ -463,16 +462,18 @@ mod registry_tests {
     struct ExposureGpu {
         stops: f32,
     }
+
     impl GpuGraphOperation for ExposureGpu {
         fn operation_id(&self) -> &'static str {
             "exposure"
         }
+
         fn parameters_for(&self, _: &Node) -> Result<GpuKernelParameters, GpuError> {
             Ok(GpuKernelParameters::Exposure { stops: self.stops })
         }
     }
 
-fn test_node(id: &str) -> Node {
+    fn test_node(id: &str) -> Node {
         Node {
             id: NodeId(2),
             inputs: vec![NodeId(1)],
@@ -484,31 +485,52 @@ fn test_node(id: &str) -> Node {
         }
     }
 
-#[test]
-fn registry_resolves_typed_parameters_by_stable_operation_id() {
-    let mut registry = GpuOperationRegistry::new();
-    registry.register(Arc::new(ExposureGpu { stops: 1.25 })).unwrap();
-    assert_eq!(registry.supported_operation_ids(), BTreeSet::from(["exposure".into()]));
-    assert_eq!(registry.parameters_for(&test_node("exposure")).unwrap(),
-    GpuKernelParameters::Exposure { stops: 1.25 });
-}
+    #[test]
+    fn registry_resolves_typed_parameters_by_stable_operation_id() {
+        let mut registry = GpuOperationRegistry::new();
+        registry
+            .register(Arc::new(ExposureGpu { stops: 1.25 }))
+            .unwrap();
 
-#[test]
-fn registry_rejects_duplicate_and_unknown_ids() {
-    let mut registry = GpuOperationRegistry::new();
-    registry.register(Arc::new(ExposureGpu { stops: 1.0 })).unwrap();
-    assert_eq!(registry.register(Arc::new(ExposureGpu { stops: 2.0 })).unwrap_err(),
-    GpuRegistryError::DuplicateOperation("exposure".into()));
-    assert_eq!(registry.parameters_for(&test_node("other")).unwrap_err(),
-    GpuRegistryError::UnsupportedOperation("other".into()));
-}
+        assert_eq!(
+            registry.supported_operation_ids(),
+            BTreeSet::from(["exposure".into()])
+        );
+        assert_eq!(
+            registry.parameters_for(&test_node("exposure")).unwrap(),
+            GpuKernelParameters::Exposure { stops: 1.25 }
+        );
+    }
 
-#[test]
-fn registry_validates_parameters_before_dispatch() {
-    let mut registry = GpuOperationRegistry::new();
-    registry.register(Arc::new(ExposureGpu { stops: f32::NAN })).unwrap();
-    assert!(matches!(registry.parameters_for(&test_node("exposure")),
-    Err(GpuRegistryError::InvalidParameters(_))));
-}
-}
+    #[test]
+    fn registry_rejects_duplicate_and_unknown_ids() {
+        let mut registry = GpuOperationRegistry::new();
+        registry
+            .register(Arc::new(ExposureGpu { stops: 1.0 }))
+            .unwrap();
 
+        assert_eq!(
+            registry
+                .register(Arc::new(ExposureGpu { stops: 2.0 }))
+                .unwrap_err(),
+            GpuRegistryError::DuplicateOperation("exposure".into())
+        );
+        assert_eq!(
+            registry.parameters_for(&test_node("other")).unwrap_err(),
+            GpuRegistryError::UnsupportedOperation("other".into())
+        );
+    }
+
+    #[test]
+    fn registry_validates_parameters_before_dispatch() {
+        let mut registry = GpuOperationRegistry::new();
+        registry
+            .register(Arc::new(ExposureGpu { stops: f32::NAN }))
+            .unwrap();
+
+        assert!(matches!(
+            registry.parameters_for(&test_node("exposure")),
+            Err(GpuRegistryError::InvalidParameters(_))
+        ));
+    }
+}
