@@ -1252,9 +1252,9 @@ mod gpu_resident_tests {
         let tile =
             TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3], [0.1, 0.2, 0.3, 0.7]]).unwrap();
         let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let input_id = input.descriptor.id;
+        let input_id = input.allocation.descriptor().id;
         let mut output = input.allocate_output().unwrap();
-        let output_id = output.descriptor.id;
+        let output_id = output.allocation.descriptor().id;
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
@@ -1295,9 +1295,9 @@ mod gpu_resident_tests {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
         let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let input_id = input.descriptor.id;
+        let input_id = input.allocation.descriptor().id;
         let mut output = input.allocate_output().unwrap();
-        let output_id = output.descriptor.id;
+        let output_id = output.allocation.descriptor().id;
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
@@ -1339,12 +1339,12 @@ mod gpu_resident_tests {
         let backend = MockGpu::new();
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
-        let input_id = input.descriptor.id;
+        let input_id = input.allocation.descriptor().id;
         let mut output = input.allocate_output().unwrap();
-        let output_id = output.descriptor.id;
+        let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 10 };
-        input.last_submission = Some(submission);
-        output.last_submission = Some(submission);
+        input.allocation.record_submission(submission).unwrap();
+        output.allocation.record_submission(submission).unwrap();
 
         drop(input);
 
@@ -1360,10 +1360,10 @@ mod gpu_resident_tests {
         let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
         let input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
         let output = input.allocate_output().unwrap();
-        let output_id = output.descriptor.id;
+        let output_id = output.allocation.descriptor().id;
         let submission = GpuSubmission { sequence: 9 };
         let mut output = output;
-        output.last_submission = Some(submission);
+        output.allocation.record_submission(submission).unwrap();
         drop(output);
 
         assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
