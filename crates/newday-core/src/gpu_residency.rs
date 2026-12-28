@@ -55,14 +55,20 @@ impl GpuResidency {
     /// Create one owned graph-reader reference.
     pub fn acquire_read_lease(&mut self) -> Result<ReadLease<'_>, ResidencyError> {
         self.ensure_live()?;
-        self.read_leases = self.read_leases.checked_add(1).expect("read lease count overflow");
+        self.read_leases = self
+            .read_leases
+            .checked_add(1)
+            .expect("read lease count overflow");
         Ok(ReadLease { residency: self })
     }
 
     /// Create one cache reference, independent from graph consumers.
     pub fn acquire_cache_pin(&mut self) -> Result<CachePin<'_>, ResidencyError> {
         self.ensure_live()?;
-        self.cache_pins = self.cache_pins.checked_add(1).expect("cache pin count overflow");
+        self.cache_pins = self
+            .cache_pins
+            .checked_add(1)
+            .expect("cache pin count overflow");
         Ok(CachePin { residency: self })
     }
 
@@ -200,7 +206,10 @@ mod tests {
     fn retired_residency_rejects_new_ownership_or_completion() {
         let mut residency = GpuResidency::new(ResidencyId(10));
         residency.mark_retired().unwrap();
-        assert_eq!(residency.record_submission(submission(1)), Err(ResidencyError::Retired));
+        assert_eq!(
+            residency.record_submission(submission(1)),
+            Err(ResidencyError::Retired)
+        );
         assert_eq!(
             residency.acquire_cache_pin().err(),
             Some(ResidencyError::Retired)
