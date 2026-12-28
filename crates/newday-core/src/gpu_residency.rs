@@ -445,11 +445,11 @@ impl RetirementOwner {
                 "GPU retirement attempted native release with pending submissions".into(),
             )));
         }
-        let lifecycle = *self
-            .inner
-            .lifecycle
-            .lock()
-            .map_err(|_| ReleaseAttemptError::BeforeRelease(GpuError::Backend("GPU allocation lifecycle lock poisoned".into())))?;
+        let lifecycle = *self.inner.lifecycle.lock().map_err(|_| {
+            ReleaseAttemptError::BeforeRelease(GpuError::Backend(
+                "GPU allocation lifecycle lock poisoned".into(),
+            ))
+        })?;
         match lifecycle {
             AllocationLifecycle::Released => return Ok(()),
             AllocationLifecycle::ReleaseFailed => {
@@ -470,7 +470,9 @@ impl RetirementOwner {
         if let Err(error) = self.inner.backend.release(self.inner.descriptor.id) {
             let bookkeeping = self.inner.set_lifecycle(AllocationLifecycle::ReleaseFailed);
             let error = bookkeeping.err().unwrap_or(error);
-            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::NativeRelease(error)));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::NativeRelease(
+                error,
+            )));
         }
 
         // Record the native release before final bookkeeping so a poisoned state
