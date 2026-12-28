@@ -1,11 +1,11 @@
 # GPU resident resource ownership — implementation contract
 
-Status: partial implementation checkpoint for `work/gpu-resource-lifetimes-v1`
+Status: implementation checkpoint for `work/gpu-resource-lifetimes-v1`
 Base: `cf273b8da2890b660354d8480564ee90b9bd9f77`
 
 ## Current boundary
 
-`GpuLinearChainExecutor` safely executes a strict single-source unary zero-halo RGBA32F chain. `GpuResidentTile` and `GpuResidentOutput` currently own their backend allocation directly and release it from `Drop`, synchronizing their last recorded submission first.
+`GpuLinearChainExecutor` safely executes a strict single-source unary zero-halo RGBA32F chain. `GpuResidentTile` and `GpuResidentOutput` now share a `GpuResidentAllocation` owner. The owner ties the opaque backend descriptor to a shared residency record; graph read leases and cache pins retain the physical allocation. Dispatch registers each submission use against its input and output allocations.
 
 That ownership model must not be extended to fan-out by merely removing the preflight single-consumer rejection. One resource can be read by several downstream submissions, and a single `last_submission` field is insufficient to express all outstanding uses or cache retention.
 
@@ -13,10 +13,10 @@ That ownership model must not be extended to fan-out by merely removing the pref
 
 Separate logical graph values from physical backend allocations.
 
-- A physical allocation is owned by a shared residency record, not by each graph edge.
-- Each consumer receives a read lease. The thread-safe residency record counts each logical lease independently; submitted GPU uses are recorded separately and must be acknowledged after backend completion.
+- A physical allocation is owned by one shared `GpuResidentAllocation` handle; cloned handles and leases share one retirement state.
+- Each consumer receives a read lease. Submitted GPU uses are recorded separately by submission sequence and may be completed out of order.
 - A cache pin is an independent lease class. Cache eviction may release its pin only after the entry is no longer externally visible.
-- A physical allocation is eligible for retirement only when graph consumers, in-flight GPU uses and cache pins have all retired.
+- Retirement first seals the allocation against new consumers, then synchronizes every outstanding submission, and releases native memory only after all graph leases and cache pins are gone.
 - Resource retirement is completion-driven. Do not equate command submission with command completion.
 - Backend/device generation is part of the allocation identity. A lost device invalidates all allocations from that generation.
 - Never recycle a resource while a command buffer, readback or cache pin can still access it.
@@ -60,10 +60,10 @@ Real adapter:
 
 ## Delivery sequence
 
-1. Implemented the backend-neutral, thread-safe `GpuResidency` accounting handle with scoped read leases, cache pins and per-submission use counts.
-2. Added unit tests for concurrent readers, cancellation, out-of-order completion, repeated buffer uses on one submission, cache retention and retirement rejection.
-3. Still required: bind the residency record to physical backend allocations and a device-owned retirement queue; ensure failures release each native resource exactly once.
-4. Only after backend ownership is integrated, add fan-out execution and validate CPU/GPU parity.
+1. Implemented thread-safe residency state with scoped read leases, cache pins and counted submission uses.
+2. Integrated physical allocation ownership into `GpuResidentTile` / `GpuResidentOutput`; dispatch records submissions for both input and output resources.
+3. Readback seals the allocation before waiting; final-owner cleanup synchronizes every outstanding sequence and releases the native ID once. Tests cover sync retry, ambiguous release failure, shared handles and lease/pin retention.
+4. Still required before fan-out: an asynchronous device-owned retirement queue, per-device generation identity, cancellation/alias/output-retention tests, and multi-branch CPU/GPU parity.
 5. Then add transient allocation reuse, VRAM budget/eviction and device-loss recovery.
 
 ## Non-goals of this increment
