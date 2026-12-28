@@ -258,11 +258,7 @@ impl GpuRetirementQueue {
         if let Some(error) = state.failed.remove(&ticket.sequence()) {
             return Ok(Some(Err(error)));
         }
-        if state
-            .pending
-            .iter()
-            .any(|pending| pending.ticket == ticket)
-        {
+        if state.pending.iter().any(|pending| pending.ticket == ticket) {
             return Ok(None);
         }
         Err(RetirementQueueError::UnknownTicket(ticket))
