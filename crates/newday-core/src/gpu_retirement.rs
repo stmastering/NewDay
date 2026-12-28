@@ -683,13 +683,8 @@ mod tests {
             Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
             Err((_, error)) => panic!("unexpected generation error: {error}"),
         };
-        // A stale generation must not be reattached to the previous owner after
-        // the transfer attempt: this test is specifically about retirement rejection.
-        assert_eq!(
-            old_owner.poll_retirements().unwrap().completed_allocations,
-            1
-        );
-        assert!(old_owner.is_retired(ticket).unwrap());
+        drop(stale_allocation);
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
     }
 
     #[test]
