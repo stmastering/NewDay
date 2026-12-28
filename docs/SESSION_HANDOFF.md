@@ -150,3 +150,15 @@ Always refresh live branch, PR and CI state before merging.
 - PR #17: https://github.com/stmastering/NewDay/pull/17, head `db86c681daf99a7245bd6e0fd3fc4840e2de7064`.
 - CI run #838 / ID `52379783997` passed formatting and was still running workspace tests at the last observation; Clippy and GPU gates had not started. Do not merge until the complete CI passes on exact head.
 - The port contains no new dependency and no DCP camera-characterization implementation.
+
+
+## Verified continuation snapshot — 2026-12-28 (supersedes stale PR status above)
+
+- Current `main` after PR #17: `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+- PR #17 is merged: https://github.com/stmastering/NewDay/pull/17. Merge commit is `5c1d24d0890518d49d33910d8d9e3a8e31995775`. The merged scope is explicit sRGB transfer helpers and a thin Little CMS RGB-float adapter behind `icc-lcms2`; it does not implement DCP or end-to-end RAW color management.
+- PR #16 remains open: https://github.com/stmastering/NewDay/pull/16.
+- PR #16 current observed head: `8c36d8d6ccf97f6d64f8177e302bd7601a03704c`. A test helper was moved into the correct test-module scope to fix the compile/test issue observed on the previous head.
+- Latest observed Windows CI run #52382342927: formatting passed; workspace tests were in progress. Clippy, GPU feature check and GPU feature tests had not yet completed. This is not a passing CI result.
+- PR #16 is one commit behind/diverged from current `main` and needs a careful synchronization/audit before merge. Do not merge while CI is incomplete.
+- GPU fan-out remains disabled. No claim of full device-loss recovery or general GPU-accelerated graph execution is permitted.
+- Immediate next steps: finish PR #16 CI; inspect/fix any further failures; synchronize its branch with current `main` without losing scoped changes; verify complete CI on final head; only then consider merge.
