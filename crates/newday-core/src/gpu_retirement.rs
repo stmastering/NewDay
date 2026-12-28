@@ -404,11 +404,6 @@ impl GpuDeviceOwner {
         self.generation
     }
 
-    /// Unique lifetime identity for this owner. Recreated devices get a new token.
-    pub fn generation(&self) -> GpuDeviceGeneration {
-        self.generation
-    }
-
     pub fn adapter_id(&self) -> crate::gpu::AdapterId {
         self.backend.adapter_id()
     }
