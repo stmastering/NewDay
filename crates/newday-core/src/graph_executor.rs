@@ -827,16 +827,25 @@ fn dispatch_resident_kernel(
         kernel_parameters,
     )?;
 
-    // Register the accepted command on both allocations before releasing either
-    // lease. The leases keep them alive and prevent retirement from racing the
-    // accounting operation.
-    input
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.message()))?;
-    output
-        .allocation
-        .record_submission(submission)
-        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    // Register the accepted command on both allocations before releasing
+    // either lease. If either accounting operation fails, quarantine both
+    // allocations so final-owner cleanup must prove completion before release.
+    if let Err(input_error) = input.record_submission(submission) {
+        let input_quarantine = input.quarantine_submission(submission);
+        let output_quarantine = output.allocation.quarantine_submission(submission);
+        return Err(TileExecutionError::Operation(format!(
+            "accepted GPU submission {} input tracking failed ({input_error}); quarantine input={input_quarantine:?}, output={output_quarantine:?}",
+            submission.sequence
+        )));
+    }
+    if let Err(output_error) = output.allocation.record_submission(submission) {
+        let input_quarantine = input.quarantine_submission(submission);
+        let output_quarantine = output.allocation.quarantine_submission(submission);
+        return Err(TileExecutionError::Operation(format!(
+            "accepted GPU submission {} output tracking failed ({output_error}); quarantine input={input_quarantine:?}, output={output_quarantine:?}",
+            submission.sequence
+        )));
+    }
     Ok(())
 }
 
