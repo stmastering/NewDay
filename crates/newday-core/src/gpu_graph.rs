@@ -58,6 +58,7 @@ pub struct GpuGraphPlan {
 }
 
 /// Validated registry mapping graph operation IDs to concrete GPU implementations.
+///
 /// The CPU operation registry and parameter serialization remain independent.
 #[derive(Default)]
 pub struct GpuOperationRegistry {
@@ -65,32 +66,48 @@ pub struct GpuOperationRegistry {
 }
 
 impl GpuOperationRegistry {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-    pub fn register(&mut self, operation: Arc<dyn GpuGraphOperation>) -> Result<(), GpuRegistryError> {
+    pub fn register(
+        &mut self,
+        operation: Arc<dyn GpuGraphOperation>,
+    ) -> Result<(), GpuRegistryError> {
         let id = operation.operation_id();
-        if id.trim().is_empty() { return Err(GpuRegistryError::EmptyOperationId); }
+        if id.trim().is_empty() {
+            return Err(GpuRegistryError::EmptyOperationId);
+        }
         if self.operations.contains_key(id) {
             return Err(GpuRegistryError::DuplicateOperation(id.to_owned()));
         }
-    self.operations.insert(id.to_owned(), operation);
-    Ok(())
-}
+        self.operations.insert(id.to_owned(), operation);
+        Ok(())
+    }
 
-pub fn get(&self, id: &str) -> Option<&Arc<dyn GpuGraphOperation>> { self.operations.get(id) }
+    pub fn get(&self, id: &str) -> Option<&Arc<dyn GpuGraphOperation>> {
+        self.operations.get(id)
+    }
 
-pub fn supported_operation_ids(&self) -> BTreeSet<String> {
-    self.operations.keys().cloned().collect()
-}
+    pub fn supported_operation_ids(&self) -> BTreeSet<String> {
+        self.operations.keys().cloned().collect()
+    }
 
-pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
-    let implementation = self.get(&node.operation)
-    .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
-    let parameters = implementation.parameters_for(node)
-    .map_err(GpuRegistryError::InvalidParameters)?;
-    parameters.validate().map_err(GpuRegistryError::InvalidParameters)?;
-    Ok(parameters)
-}
+    pub fn parameters_for(
+        &self,
+        node: &Node,
+    ) -> Result<GpuKernelParameters, GpuRegistryError> {
+        let implementation = self
+            .get(&node.operation)
+            .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
+        let parameters = implementation
+            .parameters_for(node)
+            .map_err(GpuRegistryError::InvalidParameters)?;
+        parameters
+            .validate()
+            .map_err(GpuRegistryError::InvalidParameters)?;
+        Ok(parameters)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,10 +119,12 @@ pub enum GpuRegistryError {
 }
 
 impl std::fmt::Display for GpuRegistryError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
-impl std::error::Error for GpuRegistryError {}
 
+impl std::error::Error for GpuRegistryError {}
 
 
 impl GpuGraphPlan {
