@@ -22,6 +22,7 @@ struct ResidencyState {
     read_leases: usize,
     cache_pins: usize,
     in_flight: BTreeMap<u64, usize>,
+    retiring: bool,
     retired: bool,
 }
 
@@ -323,7 +324,9 @@ impl GpuResidency {
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
-        Self::ensure_active(&state)?;
+        if state.retired {
+            return Err(ResidencyError::Retired);
+        }
         if state.in_flight.remove(&submission.sequence).is_none() {
             return Err(ResidencyError::UnknownSubmission(submission));
         }
@@ -335,7 +338,8 @@ impl GpuResidency {
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
-        Ok(!state.retired
+        Ok(!state.retiring
+            && !state.retired
             && state.read_leases == 0
             && state.cache_pins == 0
             && state.in_flight.is_empty())
@@ -347,26 +351,29 @@ impl GpuResidency {
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
-        Self::ensure_active(&state)?;
-        if state.read_leases != 0 || state.cache_pins != 0 {
+        if state.retired {
             return Err(ResidencyError::Retired);
         }
-        state.retired = true;
+        if !state.retiring {
+            if state.read_leases != 0 || state.cache_pins != 0 {
+                return Err(ResidencyError::Retired);
+            }
+            state.retiring = true;
+        }
         Ok(())
     }
 
     /// Mark retirement complete after native release has succeeded.
     fn finish_retirement(&self) -> Result<(), ResidencyError> {
-        let state = self
+        let mut state = self
             .state
             .lock()
             .map_err(|_| ResidencyError::LockPoisoned)?;
-        if !state.retired {
+        if !state.retiring || !state.in_flight.is_empty() {
             return Err(ResidencyError::Retired);
         }
-        if !state.in_flight.is_empty() {
-            return Err(ResidencyError::Retired);
-        }
+        state.retiring = false;
+        state.retired = true;
         Ok(())
     }
 
@@ -385,7 +392,7 @@ impl GpuResidency {
     }
 
     fn ensure_active(state: &ResidencyState) -> Result<(), ResidencyError> {
-        if state.retired {
+        if state.retired || state.retiring {
             Err(ResidencyError::Retired)
         } else {
             Ok(())
