@@ -811,40 +811,32 @@ fn dispatch_resident_kernel(
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
 
-    let _read_lease = input
+    // Acquire the source lease first, followed by an output lease. A retiring
+    // allocation is rejected before the queue accepts any work.
+    let _input_lease = input
         .acquire_read_lease()
         .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    let _output_lease = output
+        .allocation
+        .acquire_read_lease()
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+
     let submission = input.backend().dispatch_into(
         input.descriptor().id,
         output.allocation.descriptor().id,
         kernel_parameters,
     )?;
 
-    // Register the accepted submission against both resources before dropping
-    // the read lease. If the second registration fails, both owners still keep
-    // their allocations alive and their final cleanup synchronizes the input.
-    let input_tracking = input.record_submission(submission);
-    let output_tracking = output.allocation.record_submission(submission);
-    if let Err(error) = input_tracking {
-        let sync = input.backend().synchronize(submission);
-        let message = match sync {
-            Ok(()) => format!("input submission tracking failed: {error:?}"),
-            Err(sync_error) => format!(
-                "input submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
-            ),
-        };
-        return Err(TileExecutionError::Operation(message));
-    }
-    if let Err(error) = output_tracking {
-        let sync = input.backend().synchronize(submission);
-        let message = match sync {
-            Ok(()) => format!("output submission tracking failed: {error:?}"),
-            Err(sync_error) => format!(
-                "output submission tracking failed: {error:?}; immediate synchronization failed: {sync_error}"
-            ),
-        };
-        return Err(TileExecutionError::Operation(message));
-    }
+    // Register the accepted command on both allocations before releasing either
+    // lease. The leases keep them alive and prevent retirement from racing the
+    // accounting operation.
+    input
+        .record_submission(submission)
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    output
+        .allocation
+        .record_submission(submission)
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
     Ok(())
 }
 
@@ -1364,6 +1356,36 @@ mod gpu_resident_tests {
 
         assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
         assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
+    }
+
+    #[test]
+    fn retiring_input_rejects_gpu_dispatch_before_queue_submission() {
+        let backend = MockGpu::new();
+        let tile = TileRgba32f::new(roi(), vec![[1.0, 2.0, 3.0, 1.0]; 2]).unwrap();
+        let mut input = GpuResidentTile::upload(backend.clone(), &tile).unwrap();
+        let mut output = input.allocate_output().unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let node = exposure_node();
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                node.id,
+                GpuNodeParameters::new(
+                    node.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        input.allocation.prepare_readback().unwrap();
+        assert!(input
+            .dispatch_into(&mut output, &node, &registry, &parameters)
+            .is_err());
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        drop(output);
+        drop(input);
     }
 
     fn two_pass_graph() -> (ProcessingGraph, Node, Node) {
