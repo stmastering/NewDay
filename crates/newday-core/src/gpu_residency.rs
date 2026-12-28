@@ -415,6 +415,18 @@ impl GpuResidency {
             .collect())
     }
 
+    fn quarantined_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?
+            .quarantined_submissions
+            .keys()
+            .copied()
+            .map(|sequence| GpuSubmission { sequence })
+            .collect())
+    }
+
     pub fn acquire_read_lease(&self) -> Result<ReadLease, ResidencyError> {
         let mut state = self
             .state
