@@ -66,3 +66,8 @@ The backend dispatch API should accept a list of input handles, one or more outp
 - Numerical parity tests for finite values, alpha preservation, unclamped scene-linear values and documented tolerances.
 - GPU integration tests on available adapters; report adapter/backend and skipped hardware coverage.
 - Performance tests must measure end-to-end render latency, transfer bytes, peak VRAM, cache hit rate and CPU/GPU utilization. Do not infer speed from kernel timings alone.
+
+
+## PR #10 — shared physical allocation ownership
+
+The strict linear-chain runtime now uses a shared `GpuResidentAllocation` owner for resident input and output buffers. Its residency state counts read leases, cache pins and per-submission uses. Retirement seals new ownership, synchronizes outstanding work, then releases the native allocation at most once. The general graph executor remains CPU-backed and fan-out remains rejected: this is not yet a full DAG residency manager. An asynchronous device-owned retirement queue, device-generation token, alias-aware fan-out lifetime planning, VRAM budget/eviction and device-loss recovery remain follow-on work.
