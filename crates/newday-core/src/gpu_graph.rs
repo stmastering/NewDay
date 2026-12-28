@@ -73,24 +73,24 @@ impl GpuOperationRegistry {
         if self.operations.contains_key(id) {
             return Err(GpuRegistryError::DuplicateOperation(id.to_owned()));
         }
-        self.operations.insert(id.to_owned(), operation);
-        Ok(())
-    }
+    self.operations.insert(id.to_owned(), operation);
+    Ok(())
+}
 
-    pub fn get(&self, id: &str) -> Option<&Arc<dyn GpuGraphOperation>> { self.operations.get(id) }
+pub fn get(&self, id: &str) -> Option<&Arc<dyn GpuGraphOperation>> { self.operations.get(id) }
 
-    pub fn supported_operation_ids(&self) -> BTreeSet<String> {
-        self.operations.keys().cloned().collect()
-    }
+pub fn supported_operation_ids(&self) -> BTreeSet<String> {
+    self.operations.keys().cloned().collect()
+}
 
-    pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
-        let implementation = self.get(&node.operation)
-            .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
-        let parameters = implementation.parameters_for(node)
-            .map_err(GpuRegistryError::InvalidParameters)?;
-        parameters.validate().map_err(GpuRegistryError::InvalidParameters)?;
-        Ok(parameters)
-    }
+pub fn parameters_for(&self, node: &Node) -> Result<GpuKernelParameters, GpuRegistryError> {
+    let implementation = self.get(&node.operation)
+    .ok_or_else(|| GpuRegistryError::UnsupportedOperation(node.operation.clone()))?;
+    let parameters = implementation.parameters_for(node)
+    .map_err(GpuRegistryError::InvalidParameters)?;
+    parameters.validate().map_err(GpuRegistryError::InvalidParameters)?;
+    Ok(parameters)
+}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +105,8 @@ impl std::fmt::Display for GpuRegistryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
 }
 impl std::error::Error for GpuRegistryError {}
+
+
 
 impl GpuGraphPlan {
     /// Compile only nodes required to produce the requested output at the ROI.
@@ -449,40 +451,41 @@ mod registry_tests {
         fn parameters_for(&self, _: &Node) -> Result<GpuKernelParameters, GpuError> {
             Ok(GpuKernelParameters::Exposure { stops: self.stops })
         }
-    }
+}
 
-    fn test_node(id: &str) -> Node {
-        Node {
-            id: NodeId(2), inputs: vec![NodeId(1)], operation: id.into(),
-            parameter_fingerprint: [0xAA; 32], algorithm_version: 1, enabled: true,
-            input_halo: RoiHalo::default(),
-        }
-    }
-
-    #[test]
-    fn registry_resolves_typed_parameters_by_stable_operation_id() {
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(ExposureGpu { stops: 1.25 })).unwrap();
-        assert_eq!(registry.supported_operation_ids(), BTreeSet::from(["exposure".into()]));
-        assert_eq!(registry.parameters_for(&test_node("exposure")).unwrap(),
-            GpuKernelParameters::Exposure { stops: 1.25 });
-    }
-
-    #[test]
-    fn registry_rejects_duplicate_and_unknown_ids() {
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(ExposureGpu { stops: 1.0 })).unwrap();
-        assert_eq!(registry.register(Arc::new(ExposureGpu { stops: 2.0 })).unwrap_err(),
-            GpuRegistryError::DuplicateOperation("exposure".into()));
-        assert_eq!(registry.parameters_for(&test_node("other")).unwrap_err(),
-            GpuRegistryError::UnsupportedOperation("other".into()));
-    }
-
-    #[test]
-    fn registry_validates_parameters_before_dispatch() {
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(ExposureGpu { stops: f32::NAN })).unwrap();
-        assert!(matches!(registry.parameters_for(&test_node("exposure")),
-            Err(GpuRegistryError::InvalidParameters(_))));
+fn test_node(id: &str) -> Node {
+    Node {
+        id: NodeId(2), inputs: vec![NodeId(1)], operation: id.into(),
+        parameter_fingerprint: [0xAA; 32], algorithm_version: 1, enabled: true,
+        input_halo: RoiHalo::default(),
     }
 }
+
+#[test]
+fn registry_resolves_typed_parameters_by_stable_operation_id() {
+    let mut registry = GpuOperationRegistry::new();
+    registry.register(Arc::new(ExposureGpu { stops: 1.25 })).unwrap();
+    assert_eq!(registry.supported_operation_ids(), BTreeSet::from(["exposure".into()]));
+    assert_eq!(registry.parameters_for(&test_node("exposure")).unwrap(),
+    GpuKernelParameters::Exposure { stops: 1.25 });
+}
+
+#[test]
+fn registry_rejects_duplicate_and_unknown_ids() {
+    let mut registry = GpuOperationRegistry::new();
+    registry.register(Arc::new(ExposureGpu { stops: 1.0 })).unwrap();
+    assert_eq!(registry.register(Arc::new(ExposureGpu { stops: 2.0 })).unwrap_err(),
+    GpuRegistryError::DuplicateOperation("exposure".into()));
+    assert_eq!(registry.parameters_for(&test_node("other")).unwrap_err(),
+    GpuRegistryError::UnsupportedOperation("other".into()));
+}
+
+#[test]
+fn registry_validates_parameters_before_dispatch() {
+    let mut registry = GpuOperationRegistry::new();
+    registry.register(Arc::new(ExposureGpu { stops: f32::NAN })).unwrap();
+    assert!(matches!(registry.parameters_for(&test_node("exposure")),
+    Err(GpuRegistryError::InvalidParameters(_))));
+}
+}
+
