@@ -6,7 +6,7 @@
 //! native allocation is not silently abandoned while the backend is healthy.
 
 use crate::{
-    gpu::{GpuBackend, GpuError, GpuSubmission},
+    gpu::{GpuBackend, GpuError},
     gpu_residency::{GpuResidentAllocation, ResidencyError, RetirementOwner},
 };
 use std::{
@@ -322,7 +322,7 @@ mod tests {
     use super::*;
     use crate::gpu::{
         AdapterId, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
-        GpuKernelParameters, GpuPixelFormat, GpuReadback,
+        GpuKernelParameters, GpuPixelFormat, GpuReadback, GpuSubmission,
     };
     use crate::gpu_residency::GpuResidentAllocation;
     use std::{
