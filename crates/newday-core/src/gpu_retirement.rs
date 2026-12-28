@@ -12,7 +12,7 @@ use crate::{
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
 };
@@ -329,6 +329,7 @@ pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
     generation: GpuDeviceGeneration,
+    active: AtomicBool,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
 }
@@ -337,9 +338,28 @@ impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
         Self {
             generation: GpuDeviceGeneration::next(),
+            active: AtomicBool::new(true),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
         }
+    }
+
+    /// Mark this owner obsolete after native device loss or explicit recreation.
+    /// Existing allocations remain retire-able, but cannot submit additional work.
+    pub fn invalidate(&self) {
+        self.active.store(false, Ordering::Release);
+    }
+
+    /// Whether this owner can accept new GPU work.
+    pub fn is_valid(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
+    /// Check exact backend and generation identity for a resident allocation.
+    pub(crate) fn owns(&self, allocation: &GpuResidentAllocation) -> bool {
+        self.is_valid()
+            && allocation.is_managed_by(&self.backend)
+            && allocation.device_generation() == self.generation
     }
 
     /// Backend handle bound to this exact device lifetime.
