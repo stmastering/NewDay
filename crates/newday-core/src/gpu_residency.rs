@@ -511,7 +511,8 @@ impl RetirementOwner {
             .eq(&AllocationLifecycle::ReleaseFailed)
         {
             return Err(GpuError::Backend(
-                "GPU allocation native release previously failed and will not be retried".into(),
+                "GPU allocation native release previously failed and will not be retried"
+                    .into(),
             ));
         }
         self.inner.synchronize_pending()?;
