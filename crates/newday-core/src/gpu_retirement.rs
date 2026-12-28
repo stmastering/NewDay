@@ -364,6 +364,14 @@ impl GpuDeviceOwner {
         GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
     }
 
+    /// Create a resident allocation stamped with this owner's generation.
+    pub(crate) fn create_allocation(
+        &self,
+        descriptor: crate::gpu::GpuBufferDescriptor,
+    ) -> GpuResidentAllocation {
+        GpuResidentAllocation::new(Arc::clone(&self.backend), descriptor, self.generation)
+    }
+
     /// Transfer a uniquely owned allocation into this device's retirement queue.
     ///
     /// On error the original allocation handle is returned unchanged.
