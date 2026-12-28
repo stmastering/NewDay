@@ -1386,6 +1386,157 @@ mod gpu_resident_tests {
         assert_eq!(*backend.synchronizations.lock().unwrap(), vec![submission]);
         assert_eq!(*backend.releases.lock().unwrap(), vec![output_id]);
     }
+
+    fn two_pass_graph() -> (ProcessingGraph, Node, Node) {
+        let source = Node {
+            id: NodeId(1),
+            inputs: vec![],
+            operation: "source".into(),
+            parameter_fingerprint: [1; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let first = Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [2; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let second = Node {
+            id: NodeId(3),
+            inputs: vec![NodeId(2)],
+            operation: "exposure".into(),
+            parameter_fingerprint: [3; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let mut graph = ProcessingGraph::default();
+        graph.insert(source).unwrap();
+        graph.insert(first.clone()).unwrap();
+        graph.insert(second.clone()).unwrap();
+        (graph, first, second)
+    }
+
+    fn two_pass_parameters(first: &Node, second: &Node) -> GpuGraphParameters {
+        let mut parameters = GpuGraphParameters::default();
+        parameters
+            .insert(
+                first.id,
+                GpuNodeParameters::new(
+                    first.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 0.5 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        parameters
+            .insert(
+                second.id,
+                GpuNodeParameters::new(
+                    second.parameter_fingerprint,
+                    GpuKernelParameters::Exposure { stops: 1.0 },
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        parameters
+    }
+
+    #[test]
+    fn linear_chain_uses_one_upload_no_intermediate_readback_and_one_terminal_readback() {
+        let backend = MockGpu::new();
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let original = source.clone();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+
+        let executor = GpuLinearChainExecutor::new(backend.clone());
+        let result = executor
+            .execute(&graph, NodeId(3), roi(), &source, &registry, &parameters)
+            .unwrap();
+
+        let multiplier = 2.0_f32.powf(0.5) * 2.0;
+        for pixel in result.pixels() {
+            assert!((pixel[0] - 0.1 * multiplier).abs() < 1e-6);
+            assert!((pixel[1] - 0.2 * multiplier).abs() < 1e-6);
+            assert!((pixel[2] - 0.3 * multiplier).abs() < 1e-6);
+            assert_eq!(pixel[3], 0.7);
+        }
+        assert_eq!(source, original);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn rejected_graph_does_not_touch_gpu_backend() {
+        let backend = MockGpu::new();
+        let mut graph = ProcessingGraph::default();
+        graph.insert(Node {
+            id: NodeId(1),
+            inputs: vec![],
+            operation: "source".into(),
+            parameter_fingerprint: [1; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }).unwrap();
+        graph.insert(Node {
+            id: NodeId(2),
+            inputs: vec![NodeId(1)],
+            operation: "unsupported".into(),
+            parameter_fingerprint: [2; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        }).unwrap();
+
+        let source = TileRgba32f::new(roi(), vec![[0.2, 0.3, 0.4, 1.0]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let parameters = GpuGraphParameters::default();
+        let executor = GpuLinearChainExecutor::new(backend.clone());
+
+        assert!(matches!(
+            executor.execute(&graph, NodeId(2), roi(), &source, &registry, &parameters),
+            Err(GpuLinearChainError::Preflight(_))
+        ));
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn failed_chain_dispatch_releases_temporaries_without_readback() {
+        let backend = MockGpu::new();
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.fail_next_dispatch_into();
+
+        let executor = GpuLinearChainExecutor::new(backend.clone());
+        assert!(matches!(
+            executor.execute(&graph, NodeId(3), roi(), &source, &registry, &parameters),
+            Err(GpuLinearChainError::Execution(_))
+        ));
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+    }
 }
 #[cfg(test)]
 mod tests {
