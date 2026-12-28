@@ -6,7 +6,10 @@
 use std::{
     collections::BTreeMap,
     num::NonZeroU64,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use wgpu::util::DeviceExt;
@@ -29,6 +32,7 @@ pub struct WgpuBackend {
     buffers: Mutex<BTreeMap<GpuBufferId, BufferEntry>>,
     next_buffer_id: Mutex<u64>,
     next_submission: Mutex<u64>,
+    completed_submission: Arc<AtomicU64>,
 }
 
 impl WgpuBackend {
@@ -82,6 +86,7 @@ impl WgpuBackend {
             buffers: Mutex::new(BTreeMap::new()),
             next_buffer_id: Mutex::new(1),
             next_submission: Mutex::new(1),
+            completed_submission: Arc::new(AtomicU64::new(0)),
         }))
     }
 
@@ -223,6 +228,12 @@ impl WgpuBackend {
         let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
         self.queue.submit([encoder.finish()]);
         *next = following;
+        let completed = Arc::clone(&self.completed_submission);
+        self.queue.on_submitted_work_done(move || {
+            // Queue callbacks complete all work submitted before registration.
+            // Submission assignment and callback registration share the same lock.
+            completed.fetch_max(sequence, Ordering::Release);
+        });
         Ok(GpuSubmission { sequence })
     }
 
@@ -395,6 +406,12 @@ impl WgpuBackend {
         let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
         self.queue.submit([encoder.finish()]);
         *next = following;
+        let completed = Arc::clone(&self.completed_submission);
+        self.queue.on_submitted_work_done(move || {
+            // Queue callbacks complete all work submitted before registration.
+            // Submission assignment and callback registration share the same lock.
+            completed.fetch_max(sequence, Ordering::Release);
+        });
         Ok(GpuSubmission { sequence })
     }
 }
@@ -664,11 +681,24 @@ impl GpuBackend for WgpuBackend {
         GpuReadback::new(layout, Arc::from(packed))
     }
 
-    fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> {
+    fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+        if self.completed_submission()?.is_some_and(|completed| {
+            completed.sequence >= submission.sequence
+        }) {
+            return Ok(());
+        }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| GpuError::Backend(error.to_string()))?;
         Ok(())
+    }
+
+    fn completed_submission(&self) -> Result<Option<GpuSubmission>, GpuError> {
+        self.device
+            .poll(wgpu::PollType::Poll)
+            .map_err(|error| GpuError::Backend(error.to_string()))?;
+        let sequence = self.completed_submission.load(Ordering::Acquire);
+        Ok((sequence > 0).then_some(GpuSubmission { sequence }))
     }
 }
 
