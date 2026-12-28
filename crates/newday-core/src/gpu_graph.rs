@@ -606,8 +606,13 @@ mod registry_tests {
     struct ExposureGpu;
 
     impl GpuGraphOperation for ExposureGpu {
-        fn operation_id(&self) -> &'static str { "exposure" }
-        fn kernel(&self) -> GpuKernel { GpuKernel::ExposureRgba32Float }
+        fn operation_id(&self) -> &'static str {
+            "exposure"
+        }
+
+        fn kernel(&self) -> GpuKernel {
+            GpuKernel::ExposureRgba32Float
+        }
     }
 
     fn node(id: u64, fingerprint: [u8; 32]) -> Node {
@@ -632,15 +637,18 @@ mod registry_tests {
             GpuNodeParameters::new(
                 first.parameter_fingerprint,
                 GpuKernelParameters::Exposure { stops: 0.5 },
-            ).unwrap()
-        ).unwrap();
+            )
+            .unwrap(),
+        )
+        .unwrap();
         values.insert(
             second.id,
             GpuNodeParameters::new(
                 second.parameter_fingerprint,
                 GpuKernelParameters::Exposure { stops: 2.0 },
             ).unwrap()
-        ).unwrap();
+        )
+        .unwrap();
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(ExposureGpu)).unwrap();
@@ -680,7 +688,8 @@ mod registry_tests {
         assert!(GpuNodeParameters::new(
             node.parameter_fingerprint,
             GpuKernelParameters::Exposure { stops: f32::NAN },
-        ).is_err());
+        )
+        .is_err());
     }
 
     #[test]
@@ -691,7 +700,10 @@ mod registry_tests {
             registry.register(Arc::new(ExposureGpu)).unwrap_err(),
             GpuRegistryError::DuplicateOperation("exposure".into())
         );
-        let unknown = Node { operation: "other".into(), ..node(2, [2; 32]) };
+        let unknown = Node {
+            operation: "other".into(),
+            ..node(2, [2; 32])
+        };
         assert_eq!(
             registry.parameters_for(&unknown, &GpuGraphParameters::default()),
             Err(GpuRegistryError::UnsupportedOperation("other".into()))
