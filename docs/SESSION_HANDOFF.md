@@ -143,3 +143,10 @@ Always refresh live branch, PR and CI state before merging.
 - Head: `007e3b5fcfb52806f9a4d7564a41e8eaef9df2dc`.
 - Windows run #831 / workflow ID `52379176031`: formatting passed; workspace tests were still in progress at the last observation; Clippy and GPU feature gates had not started. Do not merge until the exact head has a complete successful run.
 - Device-generation identity is present, but stale-handle submission rejection and active device-loss recovery are not implemented. Fan-out remains disabled.
+
+## PR #17 follow-up
+
+- Ported the minimal `color_pipeline.rs` helper to current-main-based branch `work/color-pipeline-port-v1`; exposed under `icc-lcms2` and documented scope/provenance.
+- PR #17: https://github.com/stmastering/NewDay/pull/17, head `db86c681daf99a7245bd6e0fd3fc4840e2de7064`.
+- CI run #838 / ID `52379783997` passed formatting and was still running workspace tests at the last observation; Clippy and GPU gates had not started. Do not merge until the complete CI passes on exact head.
+- The port contains no new dependency and no DCP camera-characterization implementation.
