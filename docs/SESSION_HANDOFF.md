@@ -180,7 +180,7 @@ Always refresh live branch, PR and CI state before merging.
 - Windows CI run #858 (`52385988405`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on that exact head.
 - The PR adds process-unique owner-generation identity, stamps resident allocations, and rejects cross-generation retirement/dispatch even when a backend `Arc` is reused.
 - This is not full stale-handle invalidation or active device-loss recovery. GPU fan-out remains disabled.
-- At this update the PR is behind `main` by the PR #17 and #18 commits; synchronize and rerun full CI on the final synchronized head before merge.
+- PR #16 was subsequently superseded by PR #20 and closed without merging. Do not reopen or merge its stale divergent branch.
 
 
 ## Verified continuation snapshot — 2026-12-29 (PR #20 merged)
