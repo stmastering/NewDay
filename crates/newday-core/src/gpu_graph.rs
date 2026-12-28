@@ -145,9 +145,7 @@ impl GpuOperationRegistry {
             return Err(GpuPreflightError::NotLinearChain(output));
         }
 
-        // Enforce a single physical consumer for each live resource. Count
-        // physical consumers across all aliases so a disabled passthrough does not
-        // hide a branch that still reads the same underlying allocation.
+        // Enforce a single consumer for each live physical resource.
         let mut consumer_counts = BTreeMap::<NodeId, usize>::new();
         for consumer_id in &ordered {
             let consumer = graph
@@ -164,10 +162,11 @@ impl GpuOperationRegistry {
             }
         }
         let output_resource = physical_by_node[&output];
-        for resource in consumer_counts.keys() {
-            if *resource != output_resource && consumer_counts[resource] > 1 {
-                return Err(GpuPreflightError::NotLinearChain(*resource));
-            }
+        if consumer_counts
+            .iter()
+            .any(|(resource, count)| *resource != output_resource && *count > 1)
+        {
+            return Err(GpuPreflightError::NotLinearChain(output));
         }
 
         Ok(ordered)
