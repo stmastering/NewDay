@@ -1,4 +1,4 @@
-## 2026-12-28 — GPU device-owned retirement queue (current PR)
+## 2026-12-28 — PR #14 merged: GPU device-owned retirement queue
 
 - Added `GpuDeviceOwner` with an explicit retirement queue, tickets and application-driven `poll_retirements`.
 - Added safe ownership transfer from `GpuResidentTile` and `GpuResidentOutput`; transfer fails without consuming the original handle while aliases, leases or cache pins remain.
