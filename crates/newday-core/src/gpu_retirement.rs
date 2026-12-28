@@ -531,10 +531,7 @@ mod tests {
         drop(lease);
 
         let ticket = owner.retire(allocation).unwrap();
-        assert_eq!(
-            owner.poll_retirements().unwrap().completed_allocations,
-            1
-        );
+        assert_eq!(owner.poll_retirements().unwrap().completed_allocations, 1);
         assert!(owner.is_retired(ticket).unwrap());
     }
 
