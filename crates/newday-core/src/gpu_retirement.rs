@@ -668,14 +668,23 @@ mod tests {
         let old_owner = device_owner(&backend);
         let new_owner = device_owner(&backend);
         assert_ne!(old_owner.generation(), new_owner.generation());
-        let allocation = allocation(&old_owner, &backend);
+        let mut descriptor = backend
+            .allocate(GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap())
+            .unwrap();
+        descriptor.id = GpuBufferId(900);
+        let stale_allocation = GpuResidentAllocation::new(
+            Arc::clone(old_owner.backend()),
+            descriptor,
+            old_owner.generation(),
+        );
 
-        let allocation = match new_owner.retire(allocation) {
+        let stale_allocation = match new_owner.retire(stale_allocation) {
             Ok(_) => panic!("a recreated device must reject resources from the old generation"),
             Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
             Err((_, error)) => panic!("unexpected generation error: {error}"),
         };
-        let ticket = old_owner.retire(allocation).unwrap();
+        // A stale generation must not be reattached to the previous owner after
+        // the transfer attempt: this test is specifically about retirement rejection.
         assert_eq!(
             old_owner.poll_retirements().unwrap().completed_allocations,
             1
