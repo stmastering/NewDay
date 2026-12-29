@@ -199,9 +199,8 @@ impl ResidentAllocationInner {
         // Native release succeeded. Even if bookkeeping is poisoned, never call
         // backend.release again for this ID.
         self.set_lifecycle(AllocationLifecycle::Released)?;
-        if let Ok(mut charge) = self.charge.lock() {
-            if let Some(charge) = charge.take() { charge.release(); }
-        }
+        let mut charge = self.charge.lock().map_err(|_| GpuError::Backend("GPU allocation charge lock poisoned".into()))?;
+        if let Some(charge) = charge.take() { charge.release(); }
         self.residency
             .finish_retirement()
             .map_err(residency_error_to_gpu)
@@ -245,16 +244,6 @@ impl std::fmt::Debug for GpuResidentAllocation {
 }
 
 impl GpuResidentAllocation {
-    pub(crate) fn new(
-        backend: Arc<dyn GpuBackend>,
-        descriptor: GpuBufferDescriptor,
-        device_generation: GpuDeviceGeneration,
-        device_activity: Arc<GpuDeviceActivity>,
-    ) -> Self {
-        Self::new_with_charge(backend, descriptor, device_generation, device_activity,
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None)
-    }
-
     pub(crate) fn new_with_charge(
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
@@ -535,9 +524,10 @@ impl RetirementOwner {
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(error)));
         }
-        if let Ok(mut charge) = self.inner.charge.lock() {
-            if let Some(charge) = charge.take() { charge.release(); }
-        }
+        let mut charge = self.inner.charge.lock().map_err(|_| ReleaseAttemptError::Terminal(
+            ReleaseFailure::Lifecycle(GpuError::Backend("GPU allocation charge lock poisoned".into()))
+        ))?;
+        if let Some(charge) = charge.take() { charge.release(); }
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
                 residency_error_to_gpu(error),
@@ -1204,11 +1194,10 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
-            backend.clone(),
-            descriptor,
-            GpuDeviceGeneration(1),
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(), descriptor, GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
         );
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
