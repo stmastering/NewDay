@@ -466,3 +466,15 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - A fresh exact-head pull_request run for this correction had not yet appeared at handoff update time. PR #44 remains Draft and must not be merged until exact-head formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass.
 
 - Follow-up CI #1271 exposed a second test issue: toggling the mock backend loss flag alone did not invalidate the shared `GpuDeviceActivity` gate consulted by cache lookup. The regression now calls `device.refresh_device_state()` after injecting backend loss before asserting the cache miss. Fix commit: `b6bdcedd002f909751053fdfb8dc860116f20b0a`. Await exact-head PR CI; do not merge yet.
+
+
+## Current continuation — one-shot CPU fallback after GPU device loss (2026-12-29)
+
+- PR #44 merged as `b51a9b83c9b4228d11ed2ac5d7d0bcb50cb7ded5`. Post-merge main CI run #52600843804 completed successfully: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- Working branch: `work/gpu-device-loss-cpu-fallback-v1`, based on that main commit.
+- Added typed terminal loss reporting at resident work admission boundaries and `GpuLinearChainError::is_device_lost`, which recognises only `TileExecutionError::Gpu(GpuError::DeviceLost(_))`.
+- Added `execute_with_cpu_fallback`: exactly one GPU attempt, and exactly one CPU `GraphTileExecutor` execution only when the GPU result is typed device loss. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity, then runs the CPU request as one tile over the same ROI.
+- CPU algorithms and source remain caller-provided through the CPU executor. GPU kernel parameters are not automatically converted to CPU operations; equivalent CPU `TileOperation` registrations must be supplied for the same graph.
+- Regression tests cover typed device-loss fallback, one CPU source invocation, no fallback on generic backend errors, and no fallback when the request is cancelled.
+- Exact-head full CI for this branch has not yet been created/completed. PR remains uncreated; do not merge until formatting, tests, Clippy, GPU feature check and GPU feature tests all pass.
+- Remaining after this stage: device recreation and old-generation lifecycle tests. GPU fan-out remains disabled.
