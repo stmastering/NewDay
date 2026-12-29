@@ -65,7 +65,10 @@ pub struct ImageExecutor {
 
 impl ImageExecutor {
     pub fn cpu_only() -> Self {
-        Self { gpu: None, allocation_budget: None }
+        Self {
+            gpu: None,
+            allocation_budget: None,
+        }
     }
 
     pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self {
@@ -177,7 +180,9 @@ impl ImageExecutor {
             || descriptor.adapter != gpu.adapter_id()
             || descriptor.allocation_bytes < layout.byte_len()?
         {
-            if gpu.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
+            if gpu.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
             return Err(ExecutionError::Gpu(GpuError::Backend(
                 "GPU upload descriptor mismatch".into(),
             )));
@@ -323,7 +328,9 @@ impl<'a> GpuBufferGuard<'a> {
     fn release(mut self) -> Result<(), GpuError> {
         self.backend.release(self.id)?;
         self.released = true;
-        if let Some(charge) = self.charge.take() { charge.release(); }
+        if let Some(charge) = self.charge.take() {
+            charge.release();
+        }
         Ok(())
     }
 }
