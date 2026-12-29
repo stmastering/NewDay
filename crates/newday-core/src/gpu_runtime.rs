@@ -254,7 +254,19 @@ impl GpuRenderRuntime {
             Ok(backend) => backend,
             Err(error) => {
                 let lifecycle_error = GpuDeviceLifecycleError::Backend(error);
-                self.fail_recreation(ticket, lifecycle_error.clone())?;
+                let recorded = self.fail_recreation(ticket, lifecycle_error.clone())?;
+                if !recorded {
+                    let latest_request_id = self
+                        .lifecycle
+                        .latest_request_id()
+                        .map_err(GpuRenderRuntimeError::Lifecycle)?;
+                    return Err(GpuRenderRuntimeError::Lifecycle(
+                        GpuDeviceLifecycleError::SupersededRequest {
+                            request_id: ticket.request_id(),
+                            latest_request_id,
+                        },
+                    ));
+                }
                 return Err(GpuRenderRuntimeError::Lifecycle(lifecycle_error));
             }
         };
