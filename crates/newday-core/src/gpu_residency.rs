@@ -4,7 +4,9 @@
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
-use crate::gpu_allocation_budget::{GpuAllocationBudget, GpuAllocationKind, GpuAllocationReservation, GpuResourceCharge};
+use crate::gpu_allocation_budget::{
+    GpuAllocationBudget, GpuAllocationKind, GpuAllocationReservation, GpuResourceCharge,
+};
 use crate::gpu_retirement::{GpuDeviceActivity, GpuDeviceGeneration, GpuDeviceWorkGuard};
 use std::collections::BTreeMap;
 use std::sync::{
