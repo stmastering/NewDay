@@ -8,7 +8,10 @@ use crate::gpu_budget::{GpuMemoryBudget, GpuMemoryBudgetError, GpuMemoryReservat
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GpuAllocationKind { Buffer, Upload }
+pub enum GpuAllocationKind {
+    Buffer,
+    Upload,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuAllocationAdmissionError {
@@ -18,26 +21,46 @@ pub enum GpuAllocationAdmissionError {
     DescriptorHasNoPhysicalSize,
 }
 impl std::fmt::Display for GpuAllocationAdmissionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
 impl std::error::Error for GpuAllocationAdmissionError {}
 impl From<GpuMemoryBudgetError> for GpuAllocationAdmissionError {
-    fn from(value: GpuMemoryBudgetError) -> Self { Self::Budget(value) }
+    fn from(value: GpuMemoryBudgetError) -> Self {
+        Self::Budget(value)
+    }
 }
 impl From<GpuError> for GpuAllocationAdmissionError {
-    fn from(value: GpuError) -> Self { Self::Layout(value) }
+    fn from(value: GpuError) -> Self {
+        Self::Layout(value)
+    }
 }
 
 /// Shared budget for one device lifetime. Clone it into all allocation owners
 /// for that device; create a new instance after device recreation.
 #[derive(Debug, Clone)]
-pub struct GpuAllocationBudget { budget: GpuMemoryBudget }
+pub struct GpuAllocationBudget {
+    budget: GpuMemoryBudget,
+}
 impl GpuAllocationBudget {
-    pub fn new(limit_bytes: u64) -> Self { Self { budget: GpuMemoryBudget::new(limit_bytes) } }
-    pub fn limit_bytes(&self) -> u64 { self.budget.limit_bytes() }
-    pub fn used_bytes(&self) -> Result<u64, GpuMemoryBudgetError> { self.budget.used_bytes() }
-    pub fn available_bytes(&self) -> Result<u64, GpuMemoryBudgetError> { self.budget.available_bytes() }
-    pub fn reserve_layout(&self, layout: GpuBufferLayout, kind: GpuAllocationKind) -> Result<GpuAllocationReservation, GpuAllocationAdmissionError> {
+    pub fn new(limit_bytes: u64) -> Self {
+        Self { budget: GpuMemoryBudget::new(limit_bytes) }
+    }
+    pub fn limit_bytes(&self) -> u64 {
+        self.budget.limit_bytes()
+    }
+    pub fn used_bytes(&self) -> Result<u64, GpuMemoryBudgetError> {
+        self.budget.used_bytes()
+    }
+    pub fn available_bytes(&self) -> Result<u64, GpuMemoryBudgetError> {
+        self.budget.available_bytes()
+    }
+    pub fn reserve_layout(
+        &self,
+        layout: GpuBufferLayout,
+        kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, GpuAllocationAdmissionError> {
         let requested = layout.byte_len()?;
         let reservation = self.budget.reserve(requested)?;
         Ok(GpuAllocationReservation { reservation, expected_layout: layout, kind })
@@ -46,39 +69,74 @@ impl GpuAllocationBudget {
 
 /// Reservation acquired before calling backend allocate/upload.
 #[derive(Debug)]
-pub struct GpuAllocationReservation { reservation: GpuMemoryReservation, expected_layout: GpuBufferLayout, kind: GpuAllocationKind }
+pub struct GpuAllocationReservation {
+    reservation: GpuMemoryReservation,
+    expected_layout: GpuBufferLayout,
+    kind: GpuAllocationKind,
+}
 impl GpuAllocationReservation {
-    pub fn kind(&self) -> GpuAllocationKind { self.kind }
-    pub fn reserved_bytes(&self) -> u64 { self.reservation.bytes() }
+    pub fn kind(&self) -> GpuAllocationKind {
+        self.kind
+    }
+    pub fn reserved_bytes(&self) -> u64 {
+        self.reservation.bytes()
+    }
     /// Reconcile estimate against physical bytes from the backend descriptor.
     /// Failed growth is atomic and keeps the original charge.
-    pub fn reconcile_descriptor(&mut self, descriptor: &GpuBufferDescriptor) -> Result<(), GpuAllocationAdmissionError> {
-        if descriptor.layout != self.expected_layout { return Err(GpuAllocationAdmissionError::DescriptorLayoutMismatch); }
-        if descriptor.allocation_bytes == 0 { return Err(GpuAllocationAdmissionError::DescriptorHasNoPhysicalSize); }
+    pub fn reconcile_descriptor(
+        &mut self,
+        descriptor: &GpuBufferDescriptor,
+    ) -> Result<(), GpuAllocationAdmissionError> {
+        if descriptor.layout != self.expected_layout {
+            return Err(GpuAllocationAdmissionError::DescriptorLayoutMismatch);
+        }
+        if descriptor.allocation_bytes == 0 {
+            return Err(GpuAllocationAdmissionError::DescriptorHasNoPhysicalSize);
+        }
         self.reservation.resize(descriptor.allocation_bytes)?;
         Ok(())
     }
     /// Move the charge into the backend resource's final-release owner.
-    pub fn into_resource_charge(self) -> GpuResourceCharge { GpuResourceCharge { reservation: self.reservation, kind: self.kind } }
+    pub fn into_resource_charge(self) -> GpuResourceCharge {
+        GpuResourceCharge { reservation: self.reservation, kind: self.kind }
+    }
 }
 
 /// Must be stored alongside the native handle and retained on ambiguous release failure.
 #[derive(Debug)]
-pub struct GpuResourceCharge { reservation: GpuMemoryReservation, kind: GpuAllocationKind }
+pub struct GpuResourceCharge {
+    reservation: GpuMemoryReservation,
+    kind: GpuAllocationKind,
+}
 impl GpuResourceCharge {
-    pub fn bytes(&self) -> u64 { self.reservation.bytes() }
-    pub fn kind(&self) -> GpuAllocationKind { self.kind }
+    pub fn bytes(&self) -> u64 {
+        self.reservation.bytes()
+    }
+    pub fn kind(&self) -> GpuAllocationKind {
+        self.kind
+    }
 }
 
-pub fn shared_allocation_budget(limit_bytes: u64) -> Arc<GpuAllocationBudget> { Arc::new(GpuAllocationBudget::new(limit_bytes)) }
+pub fn shared_allocation_budget(limit_bytes: u64) -> Arc<GpuAllocationBudget> {
+    Arc::new(GpuAllocationBudget::new(limit_bytes))
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gpu::{AdapterId, GpuBufferId, GpuPixelFormat};
     use std::{sync::Arc, thread};
-    fn layout() -> GpuBufferLayout { GpuBufferLayout::tight(4, 4, GpuPixelFormat::Rgba32Float).unwrap() }
-    fn descriptor(layout: GpuBufferLayout, bytes: u64) -> GpuBufferDescriptor { GpuBufferDescriptor { id: GpuBufferId(1), adapter: AdapterId(1), layout, allocation_bytes: bytes } }
+    fn layout() -> GpuBufferLayout {
+        GpuBufferLayout::tight(4, 4, GpuPixelFormat::Rgba32Float).unwrap()
+    }
+    fn descriptor(layout: GpuBufferLayout, bytes: u64) -> GpuBufferDescriptor {
+        GpuBufferDescriptor {
+            id: GpuBufferId(1),
+            adapter: AdapterId(1),
+            layout,
+            allocation_bytes: bytes,
+        }
+    }
     #[test]
     fn reserve_precedes_native_allocation_and_rejects_overcommit() {
         let budget=GpuAllocationBudget::new(1024); let held=budget.reserve_layout(layout(),GpuAllocationKind::Upload).unwrap();
