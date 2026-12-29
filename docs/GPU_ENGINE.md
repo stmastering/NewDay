@@ -220,3 +220,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - All workflow steps passed: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This confirms the configured mock/test feature suite on Windows; it is not a real-hardware GPU validation or a full application/installer build.
 - PR #39 is still open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Device-loss detection foundation — working branch work/gpu-device-loss-state-v1
+
+- Registered wgpu's device-lost callback and persist a terminal per-backend loss state with the reported reason.
+- Added typed `GpuError::DeviceLost` and the backend-neutral `GpuBackend::device_lost_error()` query; backends without asynchronous loss reporting retain the default `None`.
+- Wgpu allocation, upload, dispatch, readback, polling and synchronization paths reject work after loss. Release remains available to drop host-side resource handles and clear retirement bookkeeping.
+- Added a unit test for the terminal loss-state transition.
+- This is detection and operation rejection only. It does not yet invalidate `GpuDeviceOwner` generations, recreate a device, migrate cached data, or orchestrate deterministic CPU fallback. Those are the next integration gates; GPU fan-out remains disabled.
