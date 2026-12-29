@@ -538,3 +538,16 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Current repo remains an engine workspace (`newday-core` plus the RCD adapter); it does not yet contain a desktop application shell. README still defers the Windows desktop shell until the image-engine contracts are established.
 - Next: add an application/runtime coordinator around `GpuDeviceLifecycle` and the async wgpu factory; prevent out-of-order concurrent recreation requests from installing stale devices; rebuild graph executor/cache state for each new generation; expose recovering/unavailable UI state and resume GPU rendering only after successful installation.
 - Remaining validation: test a genuine device-loss/re-request cycle on integrated and discrete hardware. The current CI uses a fallback-adapter path; it is not real-hardware loss/recovery validation. GPU fan-out remains disabled.
+
+
+## Current continuation — generation-aware GPU render runtime (2026-12-29)
+
+- Main baseline: `8a4a981b671a7ad74e8046b3a87d2fb7eb8a3c81`. PR #48 and docs sync PR #49 are merged; their post-merge runs #52612413048 and #52613174682 passed.
+- Working branch: `work/gpu-runtime-generation-coordinator-v1`.
+- `GpuDeviceLifecycle` now exposes `begin_recreation` and `install_backend(ticket, backend)`. Tickets have monotonic request IDs. Only the latest reserved ticket can install; late completions return `SupersededRequest` without changing active or retired owner state.
+- The wgpu async lifecycle factory reserves before awaiting adapter/device creation, so a slower earlier request cannot overwrite a later successful request.
+- `GpuLinearChainExecutor` can now share an Arc-owned lifecycle device. Its cache and retirement queue remain private and generation-bound.
+- Added `GpuRenderRuntime`: publishes Arc snapshots pairing one owner with one matching executor/cache, tracks Unavailable/Ready/Recovering/RecoveryFailed states, and retains old snapshots so in-flight work can safely finish or cancel.
+- Added mock tests for newer request winning over a late older completion, executor recreation across device generations, failed recreation preserving the prior owner, and stale failures not overwriting newer success.
+- Exact-head full CI has not yet run on this branch. Require format, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
+- Remaining outside this PR: real integrated/discrete GPU loss/re-request testing and wiring the runtime into the future desktop application/event loop and visible UI state. GPU fan-out remains disabled.
