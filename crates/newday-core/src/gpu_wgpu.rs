@@ -7,7 +7,7 @@ use std::{
     collections::BTreeMap,
     num::NonZeroU64,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
 };
@@ -24,6 +24,34 @@ struct BufferEntry {
     layout: GpuBufferLayout,
 }
 
+#[derive(Default)]
+struct DeviceLossState {
+    lost: AtomicBool,
+    reason: Mutex<Option<String>>,
+}
+
+impl DeviceLossState {
+    fn mark_lost(&self, reason: String) {
+        if let Ok(mut stored) = self.reason.lock() {
+            *stored = Some(reason);
+        }
+        self.lost.store(true, Ordering::Release);
+    }
+
+    fn error(&self) -> Option<GpuError> {
+        if !self.lost.load(Ordering::Acquire) {
+            return None;
+        }
+        let reason = self
+            .reason
+            .lock()
+            .ok()
+            .and_then(|stored| stored.clone())
+            .unwrap_or_else(|| "reason unavailable".into());
+        Some(GpuError::DeviceLost(reason))
+    }
+}
+
 pub struct WgpuBackend {
     adapter_id: AdapterId,
     device: wgpu::Device,
@@ -33,9 +61,22 @@ pub struct WgpuBackend {
     next_buffer_id: Mutex<u64>,
     next_submission: Mutex<u64>,
     completed_submission: Arc<AtomicU64>,
+    device_loss: Arc<DeviceLossState>,
 }
 
 impl WgpuBackend {
+    fn ensure_device_alive(&self) -> Result<(), GpuError> {
+        match self.device_loss.error() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether this backend's device has been reported lost by wgpu.
+    pub fn is_device_lost(&self) -> bool {
+        self.device_loss.lost.load(Ordering::Acquire)
+    }
+
     /// Request a headless adapter and device. Missing adapters are recoverable.
     pub fn request(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         pollster::block_on(Self::request_async(force_fallback_adapter))
@@ -69,6 +110,12 @@ impl WgpuBackend {
             .await
             .map_err(|error| GpuError::DeviceRequestFailed(error.to_string()))?;
 
+        let device_loss = Arc::new(DeviceLossState::default());
+        let callback_state = Arc::clone(&device_loss);
+        device.set_device_lost_callback(move |reason, message| {
+            callback_state.mark_lost(format!("{reason:?}: {message}"));
+        });
+
         let info = adapter.get_info();
         let capabilities = GpuCapabilities {
             max_buffer_size: limits.max_buffer_size,
@@ -87,6 +134,7 @@ impl WgpuBackend {
             next_buffer_id: Mutex::new(1),
             next_submission: Mutex::new(1),
             completed_submission: Arc::new(AtomicU64::new(0)),
+            device_loss,
         }))
     }
 
@@ -97,6 +145,7 @@ impl WgpuBackend {
     /// accepted submission and cannot accidentally certify an earlier sequence
     /// using a callback registered before its command was submitted.
     fn submit_encoder(&self, encoder: wgpu::CommandEncoder) -> Result<GpuSubmission, GpuError> {
+        self.ensure_device_alive()?;
         let mut next = self.next_submission.lock().map_err(lock_error)?;
         let sequence = *next;
         let following = next.checked_add(1).ok_or(GpuError::SizeOverflow)?;
@@ -503,6 +552,7 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError> {
+        self.ensure_device_alive()?;
         layout.validate()?;
         if !layout
             .bytes_per_row
@@ -586,6 +636,7 @@ impl GpuBackend for WgpuBackend {
         let entry = buffers
             .get(&descriptor.id)
             .ok_or_else(|| GpuError::Backend("allocated GPU buffer disappeared".into()))?;
+        self.ensure_device_alive()?;
         self.queue.write_buffer(entry.buffer.as_ref(), 0, &padded);
         Ok(descriptor)
     }
@@ -595,6 +646,7 @@ impl GpuBackend for WgpuBackend {
         id: GpuBufferId,
         parameters: GpuKernelParameters,
     ) -> Result<GpuSubmission, GpuError> {
+        self.ensure_device_alive()?;
         parameters.validate()?;
         match parameters.kernel() {
             GpuKernel::ExposureRgba32Float => match parameters {
@@ -609,6 +661,7 @@ impl GpuBackend for WgpuBackend {
         output: GpuBufferId,
         parameters: GpuKernelParameters,
     ) -> Result<GpuSubmission, GpuError> {
+        self.ensure_device_alive()?;
         parameters.validate()?;
         match parameters {
             GpuKernelParameters::Exposure { stops } => {
@@ -618,6 +671,7 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn readback(&self, id: GpuBufferId) -> Result<GpuReadback, GpuError> {
+        self.ensure_device_alive()?;
         let (source, layout) = {
             let buffers = self.buffers.lock().map_err(lock_error)?;
             let entry = buffers
@@ -653,7 +707,8 @@ impl GpuBackend for WgpuBackend {
         });
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| GpuError::Backend(error.to_string()))?;
+            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+        self.ensure_device_alive()?;
 
         receiver
             .recv()
@@ -679,13 +734,15 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn synchronize(&self, submission: GpuSubmission) -> Result<(), GpuError> {
+        self.ensure_device_alive()?;
         self.poll_device()?;
         if self.is_submission_complete(submission)? {
             return Ok(());
         }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| GpuError::Backend(error.to_string()))?;
+            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+        self.ensure_device_alive()?;
         if !self.is_submission_complete(submission)? {
             return Err(GpuError::Backend(format!(
                 "GPU submission {} did not reach its completion callback after device wait",
@@ -696,13 +753,16 @@ impl GpuBackend for WgpuBackend {
     }
 
     fn poll_device(&self) -> Result<(), GpuError> {
+        self.ensure_device_alive()?;
         self.device
             .poll(wgpu::PollType::Poll)
-            .map_err(|error| GpuError::Backend(error.to_string()))?;
+            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+        self.ensure_device_alive()?;
         Ok(())
     }
 
     fn is_submission_complete(&self, submission: GpuSubmission) -> Result<bool, GpuError> {
+        self.ensure_device_alive()?;
         Ok(self.completed_submission.load(Ordering::Acquire) >= submission.sequence)
     }
 }
