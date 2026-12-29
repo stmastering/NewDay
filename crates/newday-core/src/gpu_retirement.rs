@@ -632,9 +632,7 @@ impl GpuDeviceLifecycle {
     ///
     /// Owners with outstanding external allocations remain retained in the
     /// controller so their backend and retirement queue cannot be dropped early.
-    pub fn poll_retired_generations(
-        &self,
-    ) -> Result<usize, GpuDeviceLifecycleError> {
+    pub fn poll_retired_generations(&self) -> Result<usize, GpuDeviceLifecycleError> {
         let mut state = self
             .state
             .lock()
@@ -890,7 +888,10 @@ mod tests {
         drop(first_owner);
 
         assert_eq!(lifecycle.poll_retired_generations().unwrap(), 1);
-        assert_eq!(lifecycle.active_owner().unwrap().unwrap().generation(), second_owner.generation());
+        assert_eq!(
+            lifecycle.active_owner().unwrap().unwrap().generation(),
+            second_owner.generation()
+        );
 
         drop(old_allocation);
         assert_eq!(lifecycle.poll_retired_generations().unwrap(), 0);
