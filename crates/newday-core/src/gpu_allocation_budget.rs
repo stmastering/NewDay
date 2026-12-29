@@ -97,7 +97,7 @@ impl GpuAllocationReservation {
     }
 
     pub fn reserved_bytes(&self) -> u64 {
-        self.reservation.bytes()
+        self.reservation.as_ref().map_or(0, GpuMemoryReservation::bytes)
     }
 
     /// Reconcile estimate against physical bytes from the backend descriptor.
@@ -119,7 +119,7 @@ impl GpuAllocationReservation {
     /// Move the charge into the backend resource's final-release owner.
     pub fn into_resource_charge(self) -> GpuResourceCharge {
         GpuResourceCharge {
-            reservation: self.reservation,
+            reservation: Some(self.reservation),
             kind: self.kind,
         }
     }
@@ -128,7 +128,7 @@ impl GpuAllocationReservation {
 /// Must be stored alongside the native handle and retained on ambiguous release failure.
 #[derive(Debug)]
 pub struct GpuResourceCharge {
-    reservation: GpuMemoryReservation,
+    reservation: Option<GpuMemoryReservation>,
     kind: GpuAllocationKind,
 }
 
@@ -139,6 +139,13 @@ impl GpuResourceCharge {
 
     pub fn kind(&self) -> GpuAllocationKind {
         self.kind
+    }
+
+    /// Drop the charge only after backend release has returned success.
+    pub fn release(mut self) {
+        if let Some(reservation) = self.reservation.take() {
+            reservation.release();
+        }
     }
 }
 
