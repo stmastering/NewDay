@@ -18,6 +18,7 @@ use crate::gpu::{
     AdapterId, GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
     GpuError, GpuKernel, GpuKernelParameters, GpuPixelFormat, GpuReadback, GpuSubmission,
 };
+use crate::gpu_retirement::{GpuDeviceLifecycle, GpuDeviceLifecycleError, GpuDeviceOwner};
 
 struct BufferEntry {
     buffer: Arc<wgpu::Buffer>,
@@ -80,6 +81,50 @@ impl WgpuBackend {
     /// Request a headless adapter and device. Missing adapters are recoverable.
     pub fn request(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         pollster::block_on(Self::request_async(force_fallback_adapter))
+    }
+
+    /// Request a fresh adapter/device asynchronously and install it as a new
+    /// generation in the supplied lifecycle controller.
+    ///
+    /// The current owner is swapped only after adapter and device creation succeeds.
+    /// This method is intended for use from the application's async runtime.
+    pub async fn request_into_lifecycle_async(
+        lifecycle: &GpuDeviceLifecycle,
+        force_fallback_adapter: bool,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError> {
+        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter)
+            .await
+            .map_err(GpuDeviceLifecycleError::Backend)?;
+        lifecycle.create_or_recreate(|| Ok(backend))
+    }
+
+    /// Asynchronously create a fresh backend and wrap it in a new device owner.
+    ///
+    /// Use `request_into_lifecycle_async` when an active device must be replaced,
+    /// so the previous owner remains retained for its own retirement queue.
+    pub async fn request_device_owner_async(
+        force_fallback_adapter: bool,
+        allocation_budget_bytes: u64,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuError> {
+        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter).await?;
+        Ok(Arc::new(GpuDeviceOwner::with_allocation_budget(
+            backend,
+            allocation_budget_bytes,
+        )))
+    }
+
+    /// Synchronously create a new backend and owner.
+    ///
+    /// Avoid this helper on UI/event-loop threads; prefer
+    /// `request_device_owner_async` from the application's async runtime.
+    pub fn request_device_owner(
+        force_fallback_adapter: bool,
+        allocation_budget_bytes: u64,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuError> {
+        pollster::block_on(Self::request_device_owner_async(
+            force_fallback_adapter,
+            allocation_budget_bytes,
+        ))
     }
 
     pub async fn request_async(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
@@ -793,6 +838,59 @@ impl GpuBackend for WgpuBackend {
 mod tests {
     use super::*;
     use crate::engine::LinearRgbImage;
+
+    #[test]
+    fn async_wgpu_factory_replaces_lifecycle_generation_without_migrating_buffers() {
+        let first_backend = match pollster::block_on(WgpuBackend::request_async(true)) {
+            Ok(backend) => backend,
+            Err(GpuError::AdapterUnavailable) => return,
+            Err(error) => panic!("initial GPU initialization failed: {error}"),
+        };
+        let lifecycle = GpuDeviceLifecycle::new(1024 * 1024);
+        let first_trait: Arc<dyn GpuBackend> = first_backend.clone();
+        let first_owner = lifecycle.create_or_recreate(|| Ok(first_trait)).unwrap();
+        let first_generation = first_owner.generation();
+
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let mut reservation = first_owner
+            .reserve_allocation(
+                layout,
+                crate::gpu_allocation_budget::GpuAllocationKind::Buffer,
+            )
+            .unwrap();
+        let descriptor = first_backend.allocate(layout).unwrap();
+        reservation.reconcile_descriptor(&descriptor).unwrap();
+        let old_allocation =
+            first_owner.create_allocation(descriptor, reservation.into_resource_charge());
+
+        let second_owner =
+            match pollster::block_on(WgpuBackend::request_into_lifecycle_async(&lifecycle, true)) {
+                Ok(owner) => owner,
+                Err(GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)) => return,
+                Err(error) => panic!("replacement GPU initialization failed: {error}"),
+            };
+
+        assert_ne!(first_generation, second_owner.generation());
+        assert!(!first_owner.is_valid());
+        assert!(second_owner.is_valid());
+        assert_eq!(lifecycle.recreation_count().unwrap(), 1);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 1);
+
+        let old_allocation = match second_owner.retire(old_allocation) {
+            Ok(_) => panic!("new device generation must reject old native buffers"),
+            Err((allocation, crate::gpu_retirement::RetirementQueueError::DeviceMismatch)) => {
+                allocation
+            }
+            Err((_, error)) => panic!("unexpected cross-generation retirement error: {error}"),
+        };
+        let ticket = first_owner.retire(old_allocation).unwrap();
+        first_owner.poll_retirements().unwrap();
+        assert!(first_owner.is_retired(ticket).unwrap());
+
+        drop(first_owner);
+        assert_eq!(lifecycle.poll_retired_generations().unwrap(), 0);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 0);
+    }
 
     #[test]
     fn device_loss_state_becomes_terminal_and_reports_reason() {

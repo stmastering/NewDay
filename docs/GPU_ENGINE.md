@@ -271,3 +271,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - A factory error leaves the current owner/generation active and unchanged. Old allocation handles are never migrated to the new device; the new owner continues to reject old-generation resources.
 - Mock tests cover factory failure preservation, generation change and stale allocation rejection, old-owner retirement, and retention until external handles are dropped.
 - This is core lifecycle orchestration, not a concrete wgpu re-request/recovery factory. Device/adapter creation remains backend-specific and old native resources are never reused. GPU fan-out remains disabled.
+
+
+## wgpu async device recreation factory — backend integration (2026-12-29)
+
+- Added `WgpuBackend::request_into_lifecycle_async`: request a fresh wgpu Instance/adapter/device asynchronously, install the new backend through `GpuDeviceLifecycle`, and only swap active owner after the complete request succeeds.
+- The previous generation is invalidated/retained by the core lifecycle controller; new owner receives a distinct generation, independent allocation budget and retirement queue. Old native buffer handles are rejected by the new owner and retired only through the old owner.
+- Existing `request_async` remains the lower-level backend factory. The sync owner helper remains available but is explicitly not intended for UI/event-loop threads; use the async helper from the application's runtime.
+- Added a wgpu integration regression that requests two fallback devices, checks generation replacement, rejects an old native buffer in the new generation, retires it through the old owner and verifies old-generation collection.
+- CI uses the configured fallback-adapter path; this is not a substitute for testing device loss and recovery on real discrete/integrated hardware. GPU fan-out remains disabled.

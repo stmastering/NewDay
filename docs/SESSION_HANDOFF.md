@@ -516,3 +516,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head PR #46 run #1302 (ID `52607439046`) passed formatting but failed workspace test compilation: `unwrap_err()` required the success type `Arc<GpuDeviceOwner>` to implement `Debug`. The test now uses an explicit `match` to assert the factory error without adding a spurious Debug implementation to the owner API. Clippy/GPU stages did not run on the failed SHA; a new exact-head PR run is required.
 
 - Exact-head PR #46 run #1305 (ID `52608045040`) passed formatting but failed one lifecycle test: the assertion expected the old owner to remain queued after dropping the external owner handle, but the controller can then collect it immediately once allocations are released. The test now deliberately retains an external owner reference while asserting old-generation retention, drops the old allocation and verifies native release, then drops the owner handle and verifies eventual collection. Remaining 183 tests passed. Re-run the full exact-head PR suite.
+
+
+## Current continuation — async wgpu device recreation factory (2026-12-29)
+
+- PR #46 merged as `6dc82c3622683412e41137cc14f0d7e1730e077c`. Exact-head PR CI #1310 (ID `52608884166`) passed all checks; post-merge main CI #52609742189 also passed formatting, tests, Clippy and both GPU feature stages.
+- Working branch: `work/wgpu-device-recreation-factory-v1`, based on PR #46 merge.
+- Added `WgpuBackend::request_into_lifecycle_async`: obtains a fresh wgpu backend asynchronously, then calls `GpuDeviceLifecycle::create_or_recreate`; active owner is only replaced after backend creation succeeds.
+- Added fallback-adapter integration test: new generation is distinct, old generation is invalidated, new owner refuses an old native allocation, and old owner retires/releases it before controller collection.
+- Exact-head CI for this branch has not yet been run. No merge is claimed. Real hardware device-loss/re-request testing and application runtime/UI wiring remain outstanding; GPU fan-out remains disabled.
+
+- Initial exact-head PR #48 run #1321 (ID `52610983030`) reached `cargo fmt --check` and failed only on three rustfmt differences in the new wgpu recreation integration test in `gpu_wgpu.rs`. Workspace tests, Clippy and GPU feature stages were skipped. Applied the exact rustfmt layout in the latest source commit; a fresh exact-head PR run is required.
