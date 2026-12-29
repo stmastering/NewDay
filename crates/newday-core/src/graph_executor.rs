@@ -1622,6 +1622,9 @@ impl GpuExecutorGenerationManager {
     /// through that executor's generation-bound retirement queue. Existing
     /// external executor handles remain bound to the invalidated old owner and
     /// cannot submit work to the replacement device.
+    ///
+    /// The owner is validated while holding the manager lock so an owner that
+    /// was invalidated before replacement cannot become the visible executor.
     pub fn install(
         &self,
         owner: Arc<GpuDeviceOwner>,
