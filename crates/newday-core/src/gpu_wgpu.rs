@@ -92,10 +92,11 @@ impl WgpuBackend {
         lifecycle: &GpuDeviceLifecycle,
         force_fallback_adapter: bool,
     ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError> {
+        let ticket = lifecycle.begin_recreation()?;
         let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter)
             .await
             .map_err(GpuDeviceLifecycleError::Backend)?;
-        lifecycle.create_or_recreate(|| Ok(backend))
+        lifecycle.install_backend(ticket, backend)
     }
 
     /// Asynchronously create a fresh backend and wrap it in a new device owner.
