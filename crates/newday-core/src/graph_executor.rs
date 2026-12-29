@@ -2685,6 +2685,241 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn terminal_device_loss_runs_cpu_graph_fallback_exactly_once() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(
+            roi(),
+            vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]],
+        )
+        .unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [19; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [17; 32]),
+                (first.id, [18; 32]),
+                (second.id, [20; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [21; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: 1,
+            tile_height: 1,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.lose_device_on_next_dispatch_into();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let result = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                crate::scheduler::CancellationToken::default(),
+            )
+            .unwrap();
+
+        assert_eq!(result.source, GpuFallbackSource::CpuAfterDeviceLoss);
+        assert_eq!(result.tile.roi, roi());
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        let expected_multiplier = 2.0_f32.powf(0.5) * 2.0;
+        for (actual, input) in result.tile.pixels().iter().zip(source.pixels()) {
+            for channel in 0..3 {
+                assert!((actual[channel] - input[channel] * expected_multiplier).abs() < 1e-6);
+            }
+            assert_eq!(actual[3], input[3]);
+        }
+    }
+
+    #[test]
+    fn generic_gpu_failure_does_not_run_cpu_fallback() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [29; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [27; 32]),
+                (first.id, [28; 32]),
+                (second.id, [30; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [31; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: roi().width,
+            tile_height: roi().height,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.fail_next_dispatch_into();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let error = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                crate::scheduler::CancellationToken::default(),
+            )
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            GpuFallbackError::Gpu(GpuLinearChainError::Execution(
+                TileExecutionError::Gpu(GpuError::Backend(_))
+            ))
+        ));
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn cancelled_fallback_request_does_not_run_cpu_executor() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [39; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [37; 32]),
+                (first.id, [38; 32]),
+                (second.id, [40; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [41; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: roi().width,
+            tile_height: roi().height,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let cancellation = crate::scheduler::CancellationToken::default();
+        cancellation.cancel();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let error = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                cancellation,
+            )
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            GpuFallbackError::Gpu(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
+        ));
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
     fn cached_execution_evicts_lru_entries_before_budgeted_output_allocation() {
         let backend = MockGpu::new();
         // Keep only one tile of physical budget. The first operator output is
