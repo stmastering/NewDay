@@ -135,7 +135,9 @@ pub struct GpuResourceCharge {
 
 impl GpuResourceCharge {
     pub fn bytes(&self) -> u64 {
-        self.reservation.as_ref().map_or(0, GpuMemoryReservation::bytes)
+        self.reservation
+            .as_ref()
+            .map_or(0, GpuMemoryReservation::bytes)
     }
 
     pub fn kind(&self) -> GpuAllocationKind {
@@ -221,7 +223,9 @@ mod tests {
     #[test]
     fn dropping_charge_without_confirmed_release_keeps_budget_reserved() {
         let budget = GpuAllocationBudget::new(1024);
-        let reservation = budget.reserve_layout(layout(), GpuAllocationKind::Buffer).unwrap();
+        let reservation = budget
+            .reserve_layout(layout(), GpuAllocationKind::Buffer)
+            .unwrap();
         let charge = reservation.into_resource_charge();
         drop(charge);
         assert_eq!(budget.used_bytes().unwrap(), 256);
