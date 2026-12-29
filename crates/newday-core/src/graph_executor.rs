@@ -1608,6 +1608,7 @@ mod gpu_resident_tests {
     use crate::gpu_retirement::GpuDeviceOwner;
     use std::collections::BTreeMap;
     use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
 
     fn test_device<B: GpuBackend + 'static>(backend: &Arc<B>) -> GpuDeviceOwner {
         let backend: Arc<dyn GpuBackend> = backend.clone();
