@@ -388,3 +388,10 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - CI #1210 on `eafa12565d2d16aa08e65f2593d738e10d7086eb` passed formatting but was cancelled during test execution when a newer commit was pushed; do not treat it as a pass.
 - Current PR head: `57ffa78a59f0e2516ce852da55a41341f39495bf`. Exact-head CI is #1212 (run ID `52542787552`), currently in progress; the older code-only run #1208 is superseded and not a final docs-inclusive validation.
 - PR #39 remains Draft and unmerged; `main` remains at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## CI retry note — 2026-12-29 (PR #39)
+
+- Exact docs-inclusive head `e6c7bf7a77a61634a2863acb8a53805cd6d6d4cd` triggered CI #1213 and #1214; #1214 was cancelled during rustup/toolchain provisioning. These are infrastructure cancellations, not code failures.
+- Rerun of CI #1212 attempt 2 is now running on code head `57ffa78a59f0e2516ce852da55a41341f39495bf`, which predates the latest docs-only handoff update. Formatting is green; workspace tests are running. The result cannot satisfy the final docs-inclusive PR gate.
+- No new source changes are needed after removal of the unused test import; no Clippy or GPU result is claimed yet.
