@@ -337,3 +337,15 @@ The controller does not migrate native allocations. Cached GPU outputs are gener
 - [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
 
 No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
+
+
+## GPU recreation request ordering — working branch (2026-12-30)
+
+- [x] Add monotonic request tickets issued before asynchronous adapter/device creation.
+- [x] Reject a completed backend candidate when a newer recreation request has already been issued.
+- [x] Preserve the active device generation when backend creation fails.
+- [x] Add deterministic tests for stale completion ordering, factory failure, and exactly-once factory invocation.
+- [ ] Connect the coordinator to the application runtime/event loop and rebuild generation-bound graph/cache state after installation.
+- [ ] Validate loss/recreate cycles on integrated and discrete hardware and expose recovering/unavailable application state.
+
+This is an ordering primitive above the existing `GpuDeviceLifecycle`, not a replacement for it. GPU fan-out remains disabled; old native allocations are never migrated.
