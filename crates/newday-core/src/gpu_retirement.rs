@@ -723,7 +723,13 @@ impl GpuDeviceLifecycle {
         F: FnOnce() -> Result<Arc<dyn GpuBackend>, GpuError>,
     {
         let ticket = self.begin_recreation()?;
-        let backend = factory().map_err(GpuDeviceLifecycleError::Backend)?;
+        let backend = match factory() {
+            Ok(backend) => backend,
+            Err(error) => {
+                self.cancel_recreation(ticket)?;
+                return Err(GpuDeviceLifecycleError::Backend(error));
+            }
+        };
         self.install_backend(ticket, backend)
     }
 
@@ -935,6 +941,29 @@ mod tests {
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn recreation_tickets_are_single_use_after_install_or_cancel() {
+        let lifecycle = GpuDeviceLifecycle::new(1024);
+        let installed_ticket = lifecycle.begin_recreation().unwrap();
+        let backend: Arc<dyn GpuBackend> = Arc::new(MockBackend::new());
+        lifecycle.install_backend(installed_ticket, backend).unwrap();
+        let duplicate_backend: Arc<dyn GpuBackend> = Arc::new(MockBackend::new());
+        assert!(matches!(
+            lifecycle.install_backend(installed_ticket, duplicate_backend),
+            Err(GpuDeviceLifecycleError::RequestAlreadyCompleted { .. })
+        ));
+
+        let cancelled_ticket = lifecycle.begin_recreation().unwrap();
+        assert!(lifecycle.cancel_recreation(cancelled_ticket).unwrap());
+        assert!(!lifecycle.cancel_recreation(cancelled_ticket).unwrap());
+        let late_backend: Arc<dyn GpuBackend> = Arc::new(MockBackend::new());
+        assert!(matches!(
+            lifecycle.install_backend(cancelled_ticket, late_backend),
+            Err(GpuDeviceLifecycleError::RequestAlreadyCompleted { .. })
+        ));
+        assert_eq!(lifecycle.recreation_count().unwrap(), 0);
     }
 
     #[test]
