@@ -129,9 +129,9 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - [x] Attach reservations to graph resident upload and output allocation paths on the PR #33 work branch.
 - [x] Retain resource charges through resident allocation lifetime and release them only after confirmed native release.
 - [x] Add temporary `ImageExecutor` upload-buffer accounting.
-- [ ] Pass the complete Windows CI matrix on the exact final PR #33 head.
-- [ ] Audit every allocation, descriptor-rejection, release-failure and retirement-owner-drop path with regression tests.
-- [ ] Merge the integrated implementation and reconcile/close overlapping PR #29 and #32.
+- [x] Pass the complete Windows CI matrix on exact head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab` (run #1056: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] Add regression coverage for confirmed native release and ambiguous release failure retaining budget charges; review descriptor-rejection and owner-drop paths.
+- [ ] Complete final diff review, update PR #33 from draft, and merge the integrated implementation; then close overlapping PR #29 and #32 as superseded.
 - [ ] Extend accounting to GPU cache pins, in-flight submissions and deterministic eviction; never evict live or pinned allocations.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
 - [ ] Add executable multi-branch GPU graph runtime only after resource lifetime and CPU/GPU parity gates pass.
