@@ -459,3 +459,8 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head CI for this working branch is not yet available; validate formatting, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
 - Next: deterministic, one-shot CPU fallback for typed device-loss failures in graph tile requests, ensuring cached GPU output is never reused. Device recreation remains a separate later gate. GPU fan-out remains disabled.
 
+## CI correction note — PR #44 (2026-12-29)
+
+- Exact PR CI run #52594100555 failed in the workspace Tests step before Clippy/GPU jobs. Root causes: an accidental duplicate regression test and an obsolete call to a non-existent `MockBackend::lose_device()` helper.
+- Removed the duplicate definition. The remaining regression uses the mock backend's explicit `device_lost` atomic flag. Corrected source commit: `beea1c04e3ea32a437bc6ee9f12272459a53235`.
+- A fresh exact-head pull_request run for this correction had not yet appeared at handoff update time. PR #44 remains Draft and must not be merged until exact-head formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass.
