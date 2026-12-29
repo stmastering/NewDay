@@ -379,6 +379,136 @@ impl Drop for GpuRetirementQueue {
 /// Create one owner for each backend/device instance, use that same owner for
 /// resources allocated by that backend, and call `poll_retirements` from the
 /// application/device event loop. There is deliberately no background worker.
+/// Owns the currently active GPU device generation and retains prior generations
+/// until their retirement queues have been drained.
+///
+/// Device recreation installs a completely new owner. GPU allocations, cache entries,
+/// budgets and submission receipts are never transferred between generations.
+pub struct GpuDeviceManager {
+    state: Mutex<GpuDeviceManagerState>,
+}
+
+struct GpuDeviceManagerState {
+    active: Arc<GpuDeviceOwner>,
+    retired: Vec<Arc<GpuDeviceOwner>>,
+}
+
+impl GpuDeviceManager {
+    pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
+        Self::with_allocation_budget(backend, u64::MAX)
+    }
+
+    pub fn with_allocation_budget(backend: Arc<dyn GpuBackend>, limit_bytes: u64) -> Self {
+        Self {
+            state: Mutex::new(GpuDeviceManagerState {
+                active: Arc::new(GpuDeviceOwner::with_allocation_budget(backend, limit_bytes)),
+                retired: Vec::new(),
+            }),
+        }
+    }
+
+    /// Return a strong handle to the current generation. Existing handles remain valid
+    /// snapshots of that generation and are not rewritten when a later generation installs.
+    pub fn active_owner(&self) -> Result<Arc<GpuDeviceOwner>, GpuDeviceManagerError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceManagerError::LockPoisoned)?;
+        Ok(Arc::clone(&state.active))
+    }
+
+    /// Install a new backend generation after the caller has successfully requested
+    /// a replacement native device. The previous owner is invalidated and retained
+    /// so allocations already owned by it can still be safely retired.
+    pub fn install_backend(
+        &self,
+        backend: Arc<dyn GpuBackend>,
+    ) -> Result<GpuDeviceGeneration, GpuDeviceManagerError> {
+        self.install_backend_with_budget(backend, u64::MAX)
+    }
+
+    pub fn install_backend_with_budget(
+        &self,
+        backend: Arc<dyn GpuBackend>,
+        limit_bytes: u64,
+    ) -> Result<GpuDeviceGeneration, GpuDeviceManagerError> {
+        let replacement = Arc::new(GpuDeviceOwner::with_allocation_budget(backend, limit_bytes));
+        let generation = replacement.generation();
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceManagerError::LockPoisoned)?;
+        state.active.invalidate();
+        let previous = std::mem::replace(&mut state.active, replacement);
+        state.retired.push(previous);
+        Ok(generation)
+    }
+
+    /// Poll all retained generations once and discard only owners whose retirement
+    /// queue is empty. Failed or still-pending generations remain strongly owned.
+    pub fn poll_retired(&self) -> Result<GpuDeviceManagerPoll, GpuDeviceManagerError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceManagerError::LockPoisoned)?;
+        let mut result = GpuDeviceManagerPoll::default();
+        let mut retained = Vec::with_capacity(state.retired.len());
+        for owner in state.retired.drain(..) {
+            match owner.poll_retirements() {
+                Ok(poll) => {
+                    result.completed_allocations += poll.completed_allocations;
+                    result.pending_allocations += poll.pending_allocations;
+                    result.failed_allocations += poll.failed_allocations;
+                }
+                Err(error) => {
+                    result.errors.push(error);
+                }
+            }
+            match owner.pending_retirements() {
+                Ok(0) => result.drained_generations += 1,
+                Ok(_) | Err(_) => retained.push(owner),
+            }
+        }
+        state.retired = retained;
+        Ok(result)
+    }
+
+    pub fn retired_generation_count(&self) -> Result<usize, GpuDeviceManagerError> {
+        self.state
+            .lock()
+            .map(|state| state.retired.len())
+            .map_err(|_| GpuDeviceManagerError::LockPoisoned)
+    }
+
+    /// Convenience health check that also observes asynchronous backend loss.
+    pub fn active_device_lost(&self) -> Result<Option<GpuError>, GpuDeviceManagerError> {
+        let owner = self.active_owner()?;
+        Ok(owner.refresh_device_state())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuDeviceManagerError {
+    LockPoisoned,
+}
+
+impl std::fmt::Display for GpuDeviceManagerError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuDeviceManagerError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GpuDeviceManagerPoll {
+    pub drained_generations: usize,
+    pub completed_allocations: usize,
+    pub pending_allocations: usize,
+    pub failed_allocations: usize,
+    pub errors: usize,
+}
+
 pub struct GpuDeviceOwner {
     // Drop the queue before the owner-level backend handle. Each queued allocation
     // also retains its own backend Arc, including during the synchronous fallback.
