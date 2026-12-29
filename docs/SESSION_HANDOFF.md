@@ -313,3 +313,12 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 3. Design executor integration separately: cache key must include the same source, upstream, parameter, algorithm, ROI, quality and color-context identity as the CPU cache; cache-hit pin/read lease and submission records must remain alive through completion.
 4. Add miss/upload/insert and hit/read/dispatch parity tests without altering CPU fallback behavior.
 5. Keep fan-out disabled until the multi-branch runtime and CPU/GPU parity are implemented and independently validated.
+
+## Latest verified continuation — PR #36
+
+- PR #36: https://github.com/stmastering/NewDay/pull/36 (`work/gpu-linear-cache-integration-v1`).
+- Added non-destructive snapshot readback on `GpuResidentTile` and `GpuResidentOutput`. It holds device-work and read-lease guards while synchronizing and reading back; the allocation remains resident and reusable. The consuming `readback` API remains destructive.
+- Regression test covers snapshot, subsequent GPU exposure dispatch, another snapshot, and final destructive readback/release.
+- Windows CI run #1101 passed all checks: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- This PR is a prerequisite only. Cache hit/miss, upload/insert, retaining leases across submissions, and eviction retirement integration are not yet implemented. `GraphTileExecutor` remains CPU-backed; GPU fan-out remains disabled.
+- Next: merge PR #36 after exact-head review and post-merge CI, then implement the bounded cache path in `GpuLinearChainExecutor` without changing CPU reference execution.

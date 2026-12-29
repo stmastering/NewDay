@@ -782,6 +782,12 @@ impl GpuResidentTile {
         }
     }
 
+    /// Copy the current contents to host memory without retiring this allocation.
+    /// The tile remains usable by later GPU passes or cache hits.
+    pub fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
+        readback_resident_snapshot(&self.allocation, self.roi)
+    }
+
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
         readback_resident(&self.allocation, self.roi)
     }
@@ -809,6 +815,29 @@ fn readback_resident(
     let tile = TileRgba32f::from_le_bytes(roi, &readback.bytes)?;
     allocation.release()?;
     Ok(tile)
+}
+
+/// Read a stable host snapshot while preserving the resident allocation for reuse.
+///
+/// The caller may keep the allocation in the GPU cache after this operation. The
+/// read lease prevents retirement while pending submissions are synchronized and
+/// the backend copies the contents to host memory.
+fn readback_resident_snapshot(
+    allocation: &GpuResidentAllocation,
+    roi: Roi,
+) -> Result<TileRgba32f, TileExecutionError> {
+    let _device_work = allocation
+        .acquire_device_work()
+        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+    let _read_lease = allocation
+        .acquire_read_lease()
+        .map_err(|error| TileExecutionError::Operation(error.message()))?;
+    allocation.synchronize_for_snapshot()?;
+    let readback = allocation.backend().readback(allocation.descriptor().id)?;
+    if readback.layout != allocation.layout() {
+        return Err(TileExecutionError::UnsupportedGpuTile);
+    }
+    TileRgba32f::from_le_bytes(roi, &readback.bytes)
 }
 
 fn allocate_resident_output(
@@ -959,6 +988,12 @@ impl GpuResidentOutput {
             Ok(ticket) => Ok(ticket),
             Err((allocation, error)) => Err((Self { allocation, roi }, error)),
         }
+    }
+
+    /// Copy the current contents to host memory without retiring this allocation.
+    /// The output remains usable by later GPU passes or cache hits.
+    pub fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
+        readback_resident_snapshot(&self.allocation, self.roi)
     }
 
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
@@ -1453,6 +1488,28 @@ mod gpu_resident_tests {
         assert!(!backend.releases.lock().unwrap().contains(&input_id));
         drop(input);
         assert!(backend.releases.lock().unwrap().contains(&input_id));
+    }
+
+    #[test]
+    fn resident_snapshot_preserves_allocation_for_later_gpu_work() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &tile).unwrap();
+        let buffer_id = resident.allocation.descriptor().id;
+
+        let first_snapshot = resident.readback_snapshot().unwrap();
+        assert_eq!(first_snapshot, tile);
+        assert!(!backend.releases.lock().unwrap().contains(&buffer_id));
+
+        resident.dispatch_exposure(1.0).unwrap();
+        let second_snapshot = resident.readback_snapshot().unwrap();
+        assert_eq!(second_snapshot.pixels(), &[[0.5, 1.0, 2.0, 0.3]; 2]);
+        assert!(!backend.releases.lock().unwrap().contains(&buffer_id));
+
+        let final_readback = resident.readback().unwrap();
+        assert_eq!(final_readback, second_snapshot);
+        assert!(backend.releases.lock().unwrap().contains(&buffer_id));
     }
 
     #[test]
