@@ -120,3 +120,20 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - Confirms the rejected graph performs zero uploads, allocations, dispatches or readbacks and leaves no backend buffers behind.
 - Windows CI passed on the exact PR head `018eab8ce1ee6a0967282d3b87f1492cfbd5bc98`.
 - General fan-out remains disabled; multi-branch execution and parity are still required.
+
+
+## GPU allocation budget — PR #33 (in progress; do not mark complete yet)
+
+- [x] Add checked reservation/accounting primitives (PR #29; not merged independently).
+- [x] Define generation-scoped budget contract and correct its unit/accounting test expectations (PR #32; Windows CI #985 passed on the corrected head; not merged independently).
+- [x] Attach reservations to graph resident upload and output allocation paths on the PR #33 work branch.
+- [x] Retain resource charges through resident allocation lifetime and release them only after confirmed native release.
+- [x] Add temporary `ImageExecutor` upload-buffer accounting.
+- [ ] Pass the complete Windows CI matrix on the exact final PR #33 head.
+- [ ] Audit every allocation, descriptor-rejection, release-failure and retirement-owner-drop path with regression tests.
+- [ ] Merge the integrated implementation and reconcile/close overlapping PR #29 and #32.
+- [ ] Extend accounting to GPU cache pins, in-flight submissions and deterministic eviction; never evict live or pinned allocations.
+- [ ] Add device-loss recovery and deterministic CPU fallback.
+- [ ] Add executable multi-branch GPU graph runtime only after resource lifetime and CPU/GPU parity gates pass.
+
+PR #33 status at documentation time: draft; latest code head `80b6293f09b8d3ee0e1d0377fcc90c8966e82ffb`; Windows Actions run #1025 (ID `52426224055`) pending. Implementation items checked above describe committed code scope, not CI-verified completion.
