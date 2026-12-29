@@ -464,3 +464,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact PR CI run #52594100555 failed in the workspace Tests step before Clippy/GPU jobs. Root causes: an accidental duplicate regression test and an obsolete call to a non-existent `MockBackend::lose_device()` helper.
 - Removed the duplicate definition. The remaining regression uses the mock backend's explicit `device_lost` atomic flag. Corrected source commit: `beea1c04e3ea32a437bc6ee9f12272459a53235`.
 - A fresh exact-head pull_request run for this correction had not yet appeared at handoff update time. PR #44 remains Draft and must not be merged until exact-head formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass.
+
+- Follow-up CI #1271 exposed a second test issue: toggling the mock backend loss flag alone did not invalidate the shared `GpuDeviceActivity` gate consulted by cache lookup. The regression now calls `device.refresh_device_state()` after injecting backend loss before asserting the cache miss. Fix commit: `b6bdcedd002f909751053fdfb8dc860116f20b0a`. Await exact-head PR CI; do not merge yet.
