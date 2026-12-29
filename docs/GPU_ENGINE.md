@@ -261,7 +261,7 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - `GpuLinearChainError::is_device_lost` only recognises the typed terminal loss case. Preflight errors, source ROI mismatch, cancellation, budget failures and generic backend errors are not classified as device loss.
 - `GpuLinearChainExecutor::execute_with_cpu_fallback` performs one GPU attempt and, only for typed device loss, delegates exactly once to the existing CPU `GraphTileExecutor`. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity; the CPU request is set to one tile covering the original ROI.
 - CPU operations remain caller-provided via the CPU executor's operation registry. GPU kernel parameters are not silently translated into CPU operations; callers must register equivalent CPU implementations and supply a CPU source for the same graph revision.
-- Tests cover device-loss fallback parity, exactly one CPU source fetch, generic backend failure without CPU invocation, and cancellation without CPU invocation. Exact-head full CI is not yet complete; GPU fan-out remains disabled.
+- Tests cover device-loss fallback parity, exactly one CPU source fetch, generic backend failure without CPU invocation, and cancellation without CPU invocation. Exact-head PR CI #1288 and post-merge main CI #52605999324 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; GPU fan-out remains disabled.
 
 
 ## Device recreation lifecycle controller — core stage (2026-12-29)
@@ -270,7 +270,7 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - A successful replacement receives a fresh monotonic generation, independent allocation budget and retirement queue. The previous owner is invalidated and retained by the controller while old allocations or retirement work remain outstanding.
 - A factory error leaves the current owner/generation active and unchanged. Old allocation handles are never migrated to the new device; the new owner continues to reject old-generation resources.
 - Mock tests cover factory failure preservation, generation change and stale allocation rejection, old-owner retirement, and retention until external handles are dropped.
-- This is core lifecycle orchestration, not a concrete wgpu re-request/recovery factory. Device/adapter creation remains backend-specific and old native resources are never reused. GPU fan-out remains disabled.
+- This core lifecycle controller is integrated with the async wgpu factory described below. Old native resources are never reused or migrated; real-hardware recovery validation and application runtime/UI wiring remain open. GPU fan-out remains disabled.
 
 
 ## wgpu async device recreation factory — backend integration (2026-12-29)
@@ -279,4 +279,5 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The previous generation is invalidated/retained by the core lifecycle controller; new owner receives a distinct generation, independent allocation budget and retirement queue. Old native buffer handles are rejected by the new owner and retired only through the old owner.
 - Existing `request_async` remains the lower-level backend factory. The sync owner helper remains available but is explicitly not intended for UI/event-loop threads; use the async helper from the application's runtime.
 - Added a wgpu integration regression that requests two fallback devices, checks generation replacement, rejects an old native buffer in the new generation, retires it through the old owner and verifies old-generation collection.
+- PR #48 merged as `624987612051db2c5128fce500d07b72b399ea8c`. Exact-head pull_request CI #1347 (run ID `52611311521`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Post-merge main CI #52612413048 was still running when this status was recorded; verify its final result before closing the gate.
 - CI uses the configured fallback-adapter path; this is not a substitute for testing device loss and recovery on real discrete/integrated hardware. GPU fan-out remains disabled.
