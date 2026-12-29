@@ -550,3 +550,16 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added deterministic tests for stale completion ordering, factory failure preservation, and exactly-once factory invocation.
 - Exact-head Windows CI has not yet been run on this clean branch. Do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass on the exact head.
 - Next: wire the coordinator into an application runtime/event loop; rebuild graph/cache state per generation; define recovering/unavailable state; add concurrent async wgpu factory tests and real-hardware recovery validation. Keep GPU fan-out disabled and never migrate native allocations.
+
+
+## Current continuation — async wgpu recreation through runtime coordinator (2026-12-30)
+
+- Clean working branch: `work/wgpu-runtime-coordinator-clean-v1`, created directly from main after coordinator PR #51 merged as `9983ecf517b85abd6d9bfa67fe93baa4ac6b96f5`.
+- PR #51 exact-head Windows CI #1396 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
+- Added `WgpuBackend::request_into_runtime_async`: it issues a monotonic coordinator ticket before awaiting wgpu adapter/device creation, then installs the completed backend only if that ticket is still newest.
+- A later-issued request supersedes older pending requests even if the newer request itself fails; active owner remains unchanged on backend creation failure. Adapter/device creation remains outside locks.
+- The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
+- Added a fallback-adapter integration test that performs two coordinated async wgpu creations and checks ticket sequencing, generation replacement and old-owner invalidation.
+- Exact-head CI for this integration has not run yet. Validate formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the final docs-inclusive head.
+- Remaining: rebuild generation-bound `GpuLinearChainExecutor`/cache state after successful installation; coordinate old executor retirement; expose runtime recovering/unavailable state; add real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
+- Keep GPU fan-out disabled and never migrate native allocations between generations. Do not merge until exact-head CI and diff review pass.

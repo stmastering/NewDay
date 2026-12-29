@@ -321,7 +321,7 @@ CPU fallback is delegated to caller-registered CPU `TileOperation` implementatio
 - [x] Verify that the new generation rejects old allocations while the old owner can still retire them.
 - [x] Retain the old generation until external allocation handles are dropped and retirement queues are drained.
 - [x] Add concrete asynchronous wgpu adapter/device re-request factory; install only after successful creation (PR #48).
-- [ ] Add application-level recovery policy and guard against out-of-order concurrent recreation requests.
+- [x] Add application-level recovery policy primitive and guard against out-of-order concurrent recreation requests.
 - [ ] Validate loss/recreate cycle on real GPU hardware and document backend/device-loss reasons surfaced by wgpu.
 
 The controller does not migrate native allocations. Cached GPU outputs are generation-bound and must be discarded; callers should rerender from CPU source using the one-shot CPU fallback until a replacement GPU generation is active. GPU fan-out remains disabled.
@@ -334,7 +334,8 @@ The controller does not migrate native allocations. Cached GPU outputs are gener
 - [x] Keep device creation asynchronous for UI/event-loop safety; retain the sync helper only for non-UI/test callers.
 - [x] Add fallback-adapter integration test for generation change, stale native buffer rejection, old-owner retirement and collection.
 - [ ] Validate loss/recreate lifecycle on actual integrated and discrete GPUs, including device-loss reason handling and startup/fallback behavior.
-- [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
+- [x] Integrate the async wgpu factory with the generation-safe runtime coordinator.
+- [ ] Integrate a desktop application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
 
 No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
 
