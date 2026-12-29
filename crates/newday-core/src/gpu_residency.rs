@@ -345,6 +345,10 @@ impl GpuResidentAllocation {
         &self.inner.device_activity
     }
 
+    pub(crate) fn device_lost_error(&self) -> Option<GpuError> {
+        self.inner.backend.device_lost_error()
+    }
+
     pub(crate) fn acquire_device_work(&self) -> Option<GpuDeviceWorkGuard<'_>> {
         self.inner.device_activity.acquire()
     }
