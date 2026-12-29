@@ -337,8 +337,10 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 
 ### Immediate next steps
 
-1. Review the full branch diff against `main`, including lifecycle/error paths and whether only intended source/docs files changed.
-2. Synchronize `docs/GPU_ENGINE.md`, `docs/ROADMAP.md` and this handoff with the verified implementation and exact CI head.
-3. Commit documentation on this work branch and run the complete Windows CI matrix on the resulting exact docs-inclusive head.
-4. Open a PR only after final diff review and docs-inclusive CI passes. Keep it draft until the exact head is green; then mark ready and squash-merge using the verified expected head SHA.
-5. Verify post-merge `main` CI. Keep GPU fan-out disabled and preserve the CPU reference path.
+- [x] Review the complete branch diff against `main`; only `gpu_residency.rs`, `graph_executor.rs` and the three GPU/roadmap/handoff documentation files are changed.
+- [x] Synchronize documentation with the implementation and exact docs-inclusive CI head.
+- [x] Pass full Windows Rust core CI #1127 on `bf4f6560fb9ed00a3a96ae735aff4bc632c88c62`.
+- [x] Open draft PR #37: https://github.com/stmastering/NewDay/pull/37.
+- [ ] Final review and merge PR #37 only after exact-head checks remain green; then verify post-merge `main` CI.
+
+Next engineering gate after merge: add explicit deterministic CPU-reference parity coverage before widening GPU execution. Keep GPU fan-out disabled and preserve the CPU reference path.
