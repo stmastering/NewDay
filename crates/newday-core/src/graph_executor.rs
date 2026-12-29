@@ -788,12 +788,6 @@ impl GpuResidentTile {
         readback_resident_snapshot(&self.allocation, self.roi)
     }
 
-    /// Copy the current contents to host memory without retiring this allocation.
-    /// The output remains usable by later GPU passes or cache hits.
-    pub fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
-        readback_resident_snapshot(&self.allocation, self.roi)
-    }
-
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
         readback_resident(&self.allocation, self.roi)
     }
@@ -994,6 +988,12 @@ impl GpuResidentOutput {
             Ok(ticket) => Ok(ticket),
             Err((allocation, error)) => Err((Self { allocation, roi }, error)),
         }
+    }
+
+    /// Copy the current contents to host memory without retiring this allocation.
+    /// The output remains usable by later GPU passes or cache hits.
+    pub fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
+        readback_resident_snapshot(&self.allocation, self.roi)
     }
 
     pub fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
