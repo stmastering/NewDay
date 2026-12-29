@@ -491,3 +491,11 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head PR run #1284 (ID `52603872218`) passed formatting but failed the workspace Tests build because the new `MockGpu` test fixture used `AtomicBool` without importing it in `gpu_resident_tests`. No Clippy/GPU stages ran. Added the missing test-module import in the latest code commit; a fresh exact-head PR run is required.
 
 - Exact-head PR run #1286 (ID `52604635778`) passed compilation setup but failed `cargo fmt --check` only because the new `AtomicBool` import must be ordered before `Mutex`. No test/Clippy/GPU stages ran. Corrected import order is on the latest branch commit; require a fresh exact-head PR run.
+
+## Device recreation — core lifecycle controller (2026-12-29)
+
+- Working branch `work/gpu-device-recreation-lifecycle-v1`, based on PR #45 merge commit `08d45e37e0d356392c9e8aa3c25874dbb960697b`.
+- Added backend-neutral `GpuDeviceLifecycle`: caller supplies a backend factory; replacement is created before the active state is swapped, so factory failure preserves the current owner. Successful replacement creates a fresh `GpuDeviceOwner` with a new generation, independent budget and retirement queue; previous owner is invalidated and retained for deferred cleanup.
+- Controller polls retirement queues for old generations and retains an owner while pending retirements or external Arc owners remain. Old allocation handles are never migrated or reused in the new generation.
+- This is lifecycle orchestration only, not a concrete wgpu adapter/device factory. Backend-specific creation, device re-request and real-hardware recovery validation remain separate.
+- Exact-head CI for this branch has not been run yet. PR #45 post-merge main CI run #52605999324 was running at this handoff update; re-check before claiming it passed. GPU fan-out remains disabled.
