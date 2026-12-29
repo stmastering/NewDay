@@ -6,7 +6,7 @@
 //! native allocation is not silently abandoned while the backend is healthy.
 
 use crate::{
-    gpu::{GpuBackend, GpuError, GpuBufferLayout},
+    gpu::{GpuBackend, GpuBufferLayout, GpuError},
     gpu_allocation_budget::{GpuAllocationBudget, GpuAllocationKind, GpuResourceCharge},
     gpu_residency::{GpuResidentAllocation, ReleaseAttemptError, ResidencyError, RetirementOwner},
 };
@@ -436,8 +436,12 @@ impl GpuDeviceOwner {
         charge: GpuResourceCharge,
     ) -> GpuResidentAllocation {
         GpuResidentAllocation::new_with_charge(
-            Arc::clone(&self.backend), descriptor, self.generation,
-            Arc::clone(&self.active), Arc::clone(&self.allocation_budget), Some(charge),
+            Arc::clone(&self.backend),
+            descriptor,
+            self.generation,
+            Arc::clone(&self.active),
+            Arc::clone(&self.allocation_budget),
+            Some(charge),
         )
     }
 
