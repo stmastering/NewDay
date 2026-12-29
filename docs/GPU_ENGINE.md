@@ -131,3 +131,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The cache currently provides ownership and eviction mechanics only. It is not yet wired into every graph tile/cache path, and the caller-side retirement/retry integration remains a separate step.
 - Windows CI #1074 and #1075 passed the complete matrix on `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b`.
 - No change to execution scope: `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains unary and zero-halo; GPU fan-out remains disabled.
+
+
+## Cache-hit leases and deferred retirement — work branch `work/gpu-cache-retirement-v1`
+
+- `GpuResidentCache::get_with_read_lease` returns both a fresh cache pin and a read lease. Consumers must retain both for the complete use interval; the pin preserves the allocation across concurrent eviction, while the lease participates in residency retirement checks.
+- `GpuCacheRetirementQueue` retains evicted allocations when the device owner cannot yet accept them for retirement because other strong handles remain. `retry_pending` retries each retained allocation once per explicit poll and reports submitted tickets and deferred errors.
+- A deferred allocation remains owned and budget-charged. `Ok(None)` from `retire_or_defer` means retained for retry, not released.
+- This is a reusable lifecycle primitive, not yet integrated into `GpuLinearChainExecutor` or the CPU `GraphTileExecutor`. GPU fan-out remains disabled.
