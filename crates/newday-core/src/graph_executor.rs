@@ -1622,7 +1622,9 @@ mod gpu_resident_tests {
         next: Mutex<u64>,
         releases: Mutex<Vec<GpuBufferId>>,
         synchronizations: Mutex<Vec<GpuSubmission>>,
+        device_lost: AtomicBool,
         fail_dispatch_into: Mutex<bool>,
+        lose_on_dispatch_into: Mutex<bool>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
         cancel_after_dispatch: Mutex<Option<crate::scheduler::CancellationToken>>,
@@ -1640,7 +1642,9 @@ mod gpu_resident_tests {
                 next: Mutex::new(1),
                 releases: Mutex::new(Vec::new()),
                 synchronizations: Mutex::new(Vec::new()),
+                device_lost: AtomicBool::new(false),
                 fail_dispatch_into: Mutex::new(false),
+                lose_on_dispatch_into: Mutex::new(false),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
                 cancel_after_dispatch: Mutex::new(None),
@@ -1658,6 +1662,10 @@ mod gpu_resident_tests {
 
         fn fail_next_dispatch_into(&self) {
             *self.fail_dispatch_into.lock().unwrap() = true;
+        }
+
+        fn lose_device_on_next_dispatch_into(&self) {
+            *self.lose_on_dispatch_into.lock().unwrap() = true;
         }
 
         fn fail_next_allocate(&self) {
@@ -1694,6 +1702,12 @@ mod gpu_resident_tests {
     }
 
     impl GpuBackend for MockGpu {
+        fn device_lost_error(&self) -> Option<GpuError> {
+            self.device_lost
+                .load(Ordering::SeqCst)
+                .then(|| GpuError::DeviceLost("injected mock device loss".into()))
+        }
+
         fn adapter_id(&self) -> AdapterId {
             AdapterId(1)
         }
@@ -1784,6 +1798,10 @@ mod gpu_resident_tests {
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
             self.dispatches.fetch_add(1, Ordering::Relaxed);
+            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap()) {
+                self.device_lost.store(true, Ordering::SeqCst);
+                return Err(GpuError::DeviceLost("injected mock device loss".into()));
+            }
             if std::mem::take(&mut *self.fail_dispatch_into.lock().unwrap()) {
                 return Err(GpuError::Backend("injected dispatch_into failure".into()));
             }
