@@ -2585,8 +2585,6 @@ mod gpu_resident_tests {
 
     #[test]
     fn budget_pressure_does_not_release_pinned_cache_entries() {
-        use crate::gpu_retirement::RetirementQueueError;
-
         let backend = MockGpu::new();
         let device = test_device_with_budget(&backend, 4 * 32);
         let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
