@@ -336,3 +336,17 @@ The controller does not migrate native allocations. Cached GPU outputs are gener
 - [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
 
 No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
+
+
+## Desktop application host — next product integration gate
+
+- [ ] Create a dedicated Windows desktop application crate; do not put window/event-loop code in `newday-core` or the RCD demosaic library.
+- [ ] Select and record the native window/UI framework and async runtime only after verifying their Windows lifecycle, event-loop and packaging contracts.
+- [ ] Add an application-owned `AppGpuRuntime` that owns `GpuDeviceLifecycle`, the current executor/cache generation, and a monotonic recovery-request sequence.
+- [ ] Serialize recovery attempts. A stale completion from an earlier async adapter/device request must not overwrite a newer successful generation.
+- [ ] On terminal device loss, immediately mark GPU rendering unavailable, run CPU fallback from source, then request replacement asynchronously; publish the new owner only if its request sequence is still current.
+- [ ] On successful replacement, build a fresh GPU cache/executor context for the new generation; never move old cache entries or native allocations across generations.
+- [ ] Surface recoverable/unavailable/recovering state to the UI without blocking the event loop; retry only under an explicit bounded policy.
+- [ ] Add mocked application-runtime tests for out-of-order concurrent completions, cancellation, repeated loss, device creation failure, and publication of only the latest generation.
+
+Current workspace members are `newday-core` and `newday-rcd` only. No desktop shell, event loop or application host exists yet. The core GPU lifecycle and asynchronous wgpu creation APIs are library foundations; runtime orchestration remains unimplemented.
