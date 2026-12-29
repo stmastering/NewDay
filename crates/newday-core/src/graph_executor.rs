@@ -1612,6 +1612,27 @@ impl std::fmt::Display for GpuLinearChainError {
 
 impl std::error::Error for GpuLinearChainError {}
 
+impl Drop for GpuLinearChainExecutor {
+    fn drop(&mut self) {
+        // The executor is the final owner of its generation-scoped resident cache.
+        // Transfer remaining entries to the device retirement queue before the
+        // executor releases its owner handle; the lifecycle controller can then
+        // continue polling this old generation until native resources are drained.
+        let evicted = match self.cache.get_mut() {
+            Ok(cache) => cache.clear(),
+            Err(_) => Vec::new(),
+        };
+        for allocation in evicted {
+            let _ = self
+                .retirement
+                .retire_or_defer(&self.device, allocation);
+        }
+        let _ = self.device.poll_retirements();
+        let _ = self.retirement.retry_pending(&self.device);
+        let _ = self.device.poll_retirements();
+    }
+}
+
 #[cfg(test)]
 mod gpu_resident_tests {
     use super::*;
