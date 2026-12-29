@@ -262,3 +262,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - `GpuLinearChainExecutor::execute_with_cpu_fallback` performs one GPU attempt and, only for typed device loss, delegates exactly once to the existing CPU `GraphTileExecutor`. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity; the CPU request is set to one tile covering the original ROI.
 - CPU operations remain caller-provided via the CPU executor's operation registry. GPU kernel parameters are not silently translated into CPU operations; callers must register equivalent CPU implementations and supply a CPU source for the same graph revision.
 - Tests cover device-loss fallback parity, exactly one CPU source fetch, generic backend failure without CPU invocation, and cancellation without CPU invocation. Exact-head full CI is not yet complete; GPU fan-out remains disabled.
+
+
+## Device recreation lifecycle controller — core stage (2026-12-29)
+
+- Added backend-neutral `GpuDeviceLifecycle`, which accepts a caller-supplied backend factory and atomically swaps the active `GpuDeviceOwner` only after a replacement backend has been created successfully.
+- A successful replacement receives a fresh monotonic generation, independent allocation budget and retirement queue. The previous owner is invalidated and retained by the controller while old allocations or retirement work remain outstanding.
+- A factory error leaves the current owner/generation active and unchanged. Old allocation handles are never migrated to the new device; the new owner continues to reject old-generation resources.
+- Mock tests cover factory failure preservation, generation change and stale allocation rejection, old-owner retirement, and retention until external handles are dropped.
+- This is core lifecycle orchestration, not a concrete wgpu re-request/recovery factory. Device/adapter creation remains backend-specific and old native resources are never reused. GPU fan-out remains disabled.
