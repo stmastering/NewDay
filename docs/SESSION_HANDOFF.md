@@ -437,3 +437,13 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - PR #41 original exact head `3d1e5d5a294532f7143c3da9622caf2af6c11827` passed both push run #1240 (ID `52547459977`) and pull_request run #1241 (ID `52547473710`). Its base became stale after PR #40 merged, so its work is being carried onto a fresh branch from current main: `work/gpu-device-loss-state-main-sync-v1`.
 - The synchronized branch contains the two GPU source changes and the three corresponding documentation updates. Its exact-head CI and PR mergeability are still pending; no merge is claimed.
 - Implemented scope remains device-loss detection and operation rejection only. Generation invalidation, stale-cache handling, deterministic CPU fallback and device recreation are follow-up gates. GPU fan-out remains disabled.
+
+
+## Current continuation — device-owner loss integration (2026-12-29)
+
+- PR #42 was merged as `9198786ef11d1f3ff690b950e5bb224dbb0bde9b`; exact-head PR runs #1248 and #1249 passed, and post-merge main run #1250 passed on that commit.
+- Working branch: `work/gpu-owner-device-loss-invalidation-v1`.
+- `GpuDeviceOwner::refresh_device_state` observes `GpuBackend::device_lost_error`, invalidates the generation, and is called by validity checks, work-guard admission and retirement polling.
+- Retirement queue now handles terminal device loss separately: it skips further device polling, abandons completion receipts only for already-sealed allocations with no readers/cache pins, then runs the existing one-attempt release/bookkeeping path. Healthy-device completion semantics are unchanged.
+- Added mock tests for owner invalidation/work rejection and retirement cleanup with a pending submission at device loss. This branch's exact-head full CI is still pending; no pass is claimed yet.
+- Remaining: stale GPU cache invalidation, deterministic CPU fallback, then device recreation. GPU fan-out remains disabled.

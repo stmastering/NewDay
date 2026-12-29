@@ -273,3 +273,16 @@ Detection is not full recovery. Until the integration gates above pass, callers 
 - [ ] Add device recreation and old-generation resource tests.
 
 PR #40's CI optimization was merged as `f5baaa52e951eed80d76014798cb768744b10c96`. The synchronized device-loss branch must pass a new exact-head CI gate before merge. Detection is not recovery; GPU fan-out remains disabled.
+
+
+## Device-loss recovery — owner integration stage (2026-12-29)
+
+- [x] Observe backend terminal loss in `GpuDeviceOwner` and invalidate the active generation.
+- [x] Reject new work guards once loss is reported.
+- [x] Drain sealed retirement allocations after device loss without waiting for completion receipts that can no longer arrive; preserve normal completion polling on healthy devices.
+- [x] Add mock-backend tests for generation invalidation and loss-safe retirement cleanup.
+- [ ] Invalidate or purge stale GPU cache entries and prevent cache reuse across device generations.
+- [ ] Add deterministic one-shot CPU fallback for affected graph tile requests.
+- [ ] Add explicit device recreation and old-generation lifecycle tests.
+
+The loss cleanup path is limited to allocations already sealed for retirement and verifies that no readers/cache pins remain before abandoning completion receipts. It is not a general force-release path. Exact-head CI is pending; GPU fan-out remains disabled.
