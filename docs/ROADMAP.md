@@ -247,3 +247,16 @@ This is budget-aware admission for the strict unary zero-halo executor, not a co
 - [x] Exact docs-inclusive PR head passed the full configured Windows Rust core CI gate.
 - This is not a full desktop application/installer build or real-hardware GPU certification. The completed scope remains budget-aware admission in the strict unary zero-halo executor, not a backend-wide VRAM manager. GPU fan-out remains disabled.
 - PR #39 is open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## Device-loss recovery — current implementation stage
+
+- [x] Register wgpu device-lost callback and store a terminal loss reason per backend.
+- [x] Expose typed device-loss state through the backend-neutral GPU trait and reject new work after loss.
+- [x] Keep resource release available after loss so host-side handles can be retired safely.
+- [x] Add a unit test for terminal device-loss state.
+- [ ] Integrate backend loss with `GpuDeviceOwner` generation invalidation and retirement policy.
+- [ ] Add deterministic CPU fallback for affected graph requests, without reusing stale GPU cache entries.
+- [ ] Add recovery/recreation policy and tests for old-generation resources.
+
+Detection is not full recovery. Until the integration gates above pass, callers must treat the lost backend as unavailable and route work through the existing CPU executor explicitly. Do not enable GPU fan-out.
