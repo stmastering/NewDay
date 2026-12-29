@@ -126,6 +126,14 @@ impl GpuRuntimeCoordinator {
             .map_err(GpuRuntimeCoordinatorError::Lifecycle)
     }
 
+    /// Return the newest issued request, including one still being created.
+    pub fn latest_issued_sequence(&self) -> Result<u64, GpuRuntimeCoordinatorError> {
+        self.state
+            .lock()
+            .map(|state| state.latest_issued)
+            .map_err(|_| GpuRuntimeCoordinatorError::LockPoisoned)
+    }
+
     pub fn latest_installed_sequence(&self) -> Result<u64, GpuRuntimeCoordinatorError> {
         self.state
             .lock()
@@ -241,6 +249,7 @@ mod tests {
 
         let older = runtime.begin_recreation().unwrap();
         let newer = runtime.begin_recreation().unwrap();
+        assert_eq!(runtime.latest_issued_sequence().unwrap(), newer.sequence());
         let installed = runtime.install_backend(newer, backend(3)).unwrap();
         let current_generation = installed.generation();
 
@@ -275,6 +284,7 @@ mod tests {
             ))
         ));
         assert_eq!(runtime.active_owner().unwrap().unwrap().generation(), generation);
+        assert_eq!(runtime.latest_issued_sequence().unwrap(), second.sequence());
         assert_eq!(runtime.latest_installed_sequence().unwrap(), first.sequence());
 
         assert!(matches!(
