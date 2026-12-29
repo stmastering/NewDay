@@ -47,4 +47,4 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell. It downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The eight-sample validation has passed on Windows CI.
 
-The Windows desktop shell and installer remain deferred until the image-engine contracts are established and tested.
+The Windows desktop shell and installer remain deferred. The workspace currently contains only the image-engine core and the RCD demosaic adapter; a dedicated Windows application crate, event-loop host, document/history, and export workflow are not yet present. The GPU lifecycle and async wgpu recreation APIs are ready for integration by that future host.
