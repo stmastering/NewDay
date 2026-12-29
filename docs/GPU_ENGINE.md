@@ -111,3 +111,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - PR #27 verifies that a graph with an alias, a sibling GPU branch and a two-input join is rejected by the strict unary executor before upload, allocation, dispatch or readback.
 - Both PRs passed the full Windows CI matrix on their exact heads. These are planner and preflight guardrails, not a graph-wide runtime implementation.
 - Current boundary: GPU graph execution remains strict single-source, unary, zero-halo. `GraphTileExecutor` remains CPU-backed. Fan-out remains disabled pending executable multi-branch parity, cache retention and safe VRAM budgeting.
+
+
+## Allocation budget and native resource lifetime — PR #33 (in progress)
+
+- The allocation budget is scoped to a `GpuDeviceOwner` generation. A finite limit can be supplied explicitly; the default is non-restrictive tracking rather than an assumed hardware-wide VRAM limit.
+- Graph resident uploads and output allocations reserve capacity before backend allocation, then reconcile against the returned physical descriptor.
+- A resource charge follows the resident allocation owner. It is released only after the backend confirms native release. If native release is ambiguous or fails terminally, the accounting charge is retained conservatively; the system must not advertise potentially live memory as available.
+- Temporary `ImageExecutor` uploads use the same reserve/reconcile/release principle.
+- This is a bounded integration step, not a complete VRAM manager: cache pinning, deterministic eviction, comprehensive backend-wide accounting and device-loss recovery remain future work.
+- PR #33 is still under validation. Windows Actions run #1025 was pending at the last check; do not treat this implementation as CI-verified until the exact final head passes.
