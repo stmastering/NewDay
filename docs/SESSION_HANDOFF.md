@@ -550,3 +550,15 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added deterministic tests for stale completion ordering, factory failure preservation, and exactly-once factory invocation.
 - Exact-head Windows CI has not yet been run on this clean branch. Do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass on the exact head.
 - Next: wire the coordinator into an application runtime/event loop; rebuild graph/cache state per generation; define recovering/unavailable state; add concurrent async wgpu factory tests and real-hardware recovery validation. Keep GPU fan-out disabled and never migrate native allocations.
+
+
+## Current continuation — async wgpu recreation through runtime coordinator (2026-12-30)
+
+- Working branch: `work/gpu-recreation-coordinator-wgpu-v1`, based on PR #51 head `4ccbcd7f259edf44989b8f533450730d6a78312d`.
+- PR #51 exact-head Windows CI #1396 (run ID `52618158512`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on commit `4ccbcd7f259edf44989b8f533450730d6a78312d`. PR #51 remains Draft and unmerged.
+- Added `WgpuBackend::request_into_runtime_async`: it issues a monotonic coordinator ticket before awaiting wgpu adapter/device creation, then installs the completed backend only if that ticket is still newest.
+- A later-issued request supersedes older pending requests even if the newer request itself fails; active owner remains unchanged on backend creation failure. Adapter/device creation remains outside locks.
+- The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
+- Exact-head CI for this integration has not run yet. Next inspect/fix compile and formatting issues, then validate the exact head.
+- Remaining: rebuild generation-bound `GpuLinearChainExecutor`/cache state after successful installation; coordinate old executor retirement; expose runtime recovering/unavailable state; add real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
+- Keep GPU fan-out disabled and never migrate native allocations between generations. Do not merge until exact-head CI and diff review pass.
