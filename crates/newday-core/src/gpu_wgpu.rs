@@ -543,6 +543,10 @@ fn lock_error(_: std::sync::PoisonError<impl Sized>) -> GpuError {
 }
 
 impl GpuBackend for WgpuBackend {
+    fn device_lost_error(&self) -> Option<GpuError> {
+        self.device_loss.error()
+    }
+
     fn adapter_id(&self) -> AdapterId {
         self.adapter_id
     }
