@@ -291,3 +291,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - A failed backend request preserves the current owner. Its ticket remains the newest issued request, so older in-flight candidates cannot install afterward.
 - The coordinator does not yet rebuild graph executor/cache instances, manage an application event loop, or expose UI recovery state. Cache objects remain tied to their original immutable device generation.
 - GPU fan-out remains disabled. No native allocations are migrated across generations.
+
+
+## Async wgpu integration with recreation request ordering — working branch (2026-12-30)
+
+- Added `WgpuBackend::request_into_runtime_async`, which issues a `GpuRuntimeCoordinator` ticket before awaiting adapter/device creation and submits the completed backend with that ticket.
+- Concurrent requests are ordered by issuance, not completion. A late older wgpu candidate is rejected as stale and cannot replace the generation installed by a newer request.
+- Adapter/device creation remains outside coordinator/lifecycle locks. Failed creation leaves the active owner unchanged and invalidates older pending candidates by keeping its request as the newest issued ticket.
+- The existing `request_into_lifecycle_async` remains available for callers that already serialize recreation themselves; concurrent application recovery should use the runtime-coordinated entry point.
+- The coordinator still does not rebuild graph executor/cache instances or provide UI recovery state. Existing `GpuLinearChainExecutor` instances remain bound to their original owner generation and must not be reused after replacement; construct a new executor/cache for the new owner and explicitly drain the old generation.
+- GPU fan-out remains disabled. No native allocations are migrated across generations.
