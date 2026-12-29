@@ -145,7 +145,7 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - `GpuResidentTile::readback_snapshot` and `GpuResidentOutput::readback_snapshot` synchronize outstanding submissions and copy a stable host snapshot while retaining the resident allocation.
 - Snapshot access holds a device-work guard and a read lease through synchronization and backend readback. It does not seal or retire the allocation; later GPU consumers may continue to use it.
 - The existing consuming `readback` remains destructive and retains its prior lifecycle semantics.
-- This is a lifecycle prerequisite for a GPU-resident intermediate cache, not cache integration. Cache hit/miss, insertion, in-flight submission retention and eviction-to-retirement wiring are still pending.
+- This lifecycle work is now consumed by the bounded GPU-resident cache integrated into `GpuLinearChainExecutor` for the strict unary zero-halo path (working branch `work/gpu-linear-cache-integration-v2`; see the section below). GPU fan-out and arbitrary DAG caching remain out of scope.
 
 
 ## GPU linear-chain resident cache integration — working branch `work/gpu-linear-cache-integration-v2` (CI verified)
