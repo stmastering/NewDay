@@ -345,6 +345,7 @@ No old GPU allocations are migrated to a replacement device. Callers must rerend
 - [x] Reject a completed backend candidate when a newer recreation request has already been issued.
 - [x] Preserve the active device generation when backend creation fails.
 - [x] Add deterministic tests for stale completion ordering, factory failure, and exactly-once factory invocation.
+- [x] Connect the coordinator to the async wgpu backend factory; issue tickets before adapter/device awaits and reject stale late completions.
 - [ ] Connect the coordinator to the application runtime/event loop and rebuild generation-bound graph/cache state after installation.
 - [ ] Validate loss/recreate cycles on integrated and discrete hardware and expose recovering/unavailable application state.
 
