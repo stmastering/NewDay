@@ -167,8 +167,8 @@ The new primitives do not change the execution boundary: `GraphTileExecutor` rem
 ## Recent GPU cache prerequisite — PR #36
 
 - [x] Add non-destructive resident snapshot readback for source tiles and intermediate outputs; preserve the allocation for later GPU consumers and verify with a mock-backend regression test (PR #36).
-- [ ] Integrate the existing bounded GPU resident cache into the strict linear-chain executor: complete cache identity, hit/miss/upload/insert, read leases retained across accepted submissions, and eviction through deferred retirement.
-- [ ] Verify deterministic output parity against the CPU reference path before expanding beyond unary zero-halo chains.
+- [x] Integrate the existing bounded GPU resident cache into the strict linear-chain executor: complete cache identity, hit/miss/upload/insert, read leases retained across accepted submissions, and eviction through deferred retirement (working branch `work/gpu-linear-cache-integration-v2`).
+- [ ] Add an explicit deterministic CPU-reference parity fixture before expanding beyond unary zero-halo chains.
 
 
 ## GPU linear-chain cache integration — working branch `work/gpu-linear-cache-integration-v2`
