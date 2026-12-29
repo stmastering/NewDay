@@ -88,3 +88,13 @@
 - Added matching accounting to temporary `ImageExecutor` GPU upload buffers.
 - Windows CI run #1056 (ID `52429723839`) passed on exact head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
 - Final patch review remains required before merge. This is not yet a complete global VRAM cache/eviction system and does not enable GPU fan-out or device-loss recovery.
+
+
+## 2026-12-29 — Unreleased: bounded GPU resident cache ownership (PR #34)
+
+- Added `GpuResidentCache`: a deterministic, device-generation-scoped LRU cache with a byte capacity and explicit cache pins.
+- Cache hits return a fresh pin; replacement, removal and eviction release only the cache's own pin and return allocation ownership to the caller.
+- Evicted allocations must be transferred to the matching `GpuDeviceOwner` retirement queue. Existing leases, pins and in-flight submissions continue to govern safe retirement; eviction is not proof of physical release.
+- Added tests for deterministic LRU/capacity behavior, pin-protected retirement and cross-generation rejection.
+- Windows CI runs #1074 (ID `52483003330`) and #1075 (ID `52483013113`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on exact head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b`.
+- This is cache-ownership groundwork only: it is not yet integrated into all graph tile/cache paths, does not implement automatic retirement retry, and does not enable GPU fan-out.
