@@ -562,6 +562,27 @@ mod tests {
     }
 
     #[test]
+    fn lost_device_cache_hit_misses_and_invalidation_transfers_entries_for_retirement() {
+        let backend = Arc::new(MockBackend::new());
+        let device = GpuDeviceOwner::with_allocation_budget(backend.clone(), 1024);
+        let mut cache = GpuResidentCache::new(device.generation(), 16);
+        cache.insert(key(1), allocation(&device)).unwrap();
+        assert!(cache.get(&key(1)).unwrap().is_some());
+
+        backend.lose_device();
+        assert!(cache.get(&key(1)).unwrap().is_none());
+        assert_eq!(cache.stats().entries, 1);
+
+        let stale = cache.invalidate_stale(&device).unwrap();
+        assert_eq!(stale.len(), 1);
+        assert_eq!(cache.stats().entries, 0);
+        let ticket = device.retire(stale.into_iter().next().unwrap()).unwrap();
+        let poll = device.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert!(device.is_retired(ticket).unwrap());
+    }
+
+    #[test]
     fn rejects_allocation_from_another_device_generation() {
         let first = GpuDeviceOwner::with_allocation_budget(Arc::new(MockBackend::new()), 1024);
         let second = GpuDeviceOwner::with_allocation_budget(Arc::new(MockBackend::new()), 1024);
