@@ -281,3 +281,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Added a wgpu integration regression that requests two fallback devices, checks generation replacement, rejects an old native buffer in the new generation, retires it through the old owner and verifies old-generation collection.
 - PR #48 merged as `624987612051db2c5128fce500d07b72b399ea8c`. Exact-head pull_request CI #1347 (run ID `52611311521`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Post-merge main CI #52612413048 was still running when this status was recorded; verify its final result before closing the gate.
 - CI uses the configured fallback-adapter path; this is not a substitute for testing device loss and recovery on real discrete/integrated hardware. GPU fan-out remains disabled.
+
+
+## Runtime recreation request ordering — working branch (2026-12-30)
+
+- Added `GpuRuntimeCoordinator` above the existing `GpuDeviceLifecycle`. The lifecycle remains the authority for owner generations and retirement; the coordinator decides which completed request may install a backend.
+- Call `begin_recreation` before starting asynchronous adapter/device creation. After the candidate backend is ready, call `install_backend` with that ticket.
+- Ticket issuance and installation share one lock. If request B is issued after request A, a late completion from A is rejected as stale and cannot replace B's installed generation. Backend creation itself stays outside the lock.
+- A failed backend request preserves the current owner. Its ticket remains the newest issued request, so older in-flight candidates cannot install afterward.
+- The coordinator does not yet rebuild graph executor/cache instances, manage an application event loop, or expose UI recovery state. Cache objects remain tied to their original immutable device generation.
+- GPU fan-out remains disabled. No native allocations are migrated across generations.
