@@ -431,6 +431,15 @@ impl GpuResidentAllocation {
         Arc::ptr_eq(&self.inner.backend, backend)
     }
 
+    /// Wait for currently submitted work without sealing or retiring the allocation.
+    ///
+    /// Callers must hold a read lease while using the resulting contents. This is
+    /// intended for cache-backed snapshots: unlike `prepare_readback`, it preserves
+    /// the allocation for later GPU consumers.
+    pub(crate) fn synchronize_for_snapshot(&self) -> Result<(), GpuError> {
+        self.inner.synchronize_pending()
+    }
+
     /// Seal the allocation against new consumers and wait before host readback.
     pub(crate) fn prepare_readback(&self) -> Result<(), GpuError> {
         self.inner
