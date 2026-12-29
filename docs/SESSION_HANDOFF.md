@@ -322,3 +322,23 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - Windows CI run #1101 passed all checks: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This PR is a prerequisite only. Cache hit/miss, upload/insert, retaining leases across submissions, and eviction retirement integration are not yet implemented. `GraphTileExecutor` remains CPU-backed; GPU fan-out remains disabled.
 - Next: merge PR #36 after exact-head review and post-merge CI, then implement the bounded cache path in `GpuLinearChainExecutor` without changing CPU reference execution.
+
+
+## Latest continuation snapshot — 2026-12-29 (GPU linear-chain resident cache integration)
+
+- Working branch: `work/gpu-linear-cache-integration-v2`.
+- Exact current code head: `38bf4ff8f67df435c667533082f7a6358cfe0fdf` (`style: apply rustfmt to GPU cache identity lookup`). `main` has not been modified by this branch.
+- Full Windows CI run #1124 / ID `52511714286` passed on this exact head. All steps succeeded: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- `GpuLinearChainExecutor` now uses `GpuResidentCache` for the supported unary zero-halo chain. Cache keys preserve the canonical CPU cache identity fields: source fingerprint, node ID, upstream fingerprint, parameter fingerprint, algorithm version, ROI, quality and color-context fingerprint.
+- Cache-hit pins/read leases are held through the chain use interval. New resident outputs are protected before insertion. Evictions/rejected inserts go through the deferred device-owned retirement queue; resources are not treated as freed while pins, leases or submissions remain active.
+- Terminal output is obtained with non-destructive `readback_snapshot`, preserving resident resources for cache reuse.
+- Regression `cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch` confirms that repeating the same chain avoids another upload/dispatch.
+- Important limits: `GraphTileExecutor` remains CPU-backed; GPU fan-out and arbitrary DAG execution remain disabled; no native device-loss recovery or comprehensive backend-wide VRAM manager is claimed.
+
+### Immediate next steps
+
+1. Review the full branch diff against `main`, including lifecycle/error paths and whether only intended source/docs files changed.
+2. Synchronize `docs/GPU_ENGINE.md`, `docs/ROADMAP.md` and this handoff with the verified implementation and exact CI head.
+3. Commit documentation on this work branch and run the complete Windows CI matrix on the resulting exact docs-inclusive head.
+4. Open a PR only after final diff review and docs-inclusive CI passes. Keep it draft until the exact head is green; then mark ready and squash-merge using the verified expected head SHA.
+5. Verify post-merge `main` CI. Keep GPU fan-out disabled and preserve the CPU reference path.
