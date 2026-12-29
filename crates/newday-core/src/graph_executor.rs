@@ -1235,12 +1235,11 @@ impl GpuLinearChainExecutor {
             ))?;
 
             let key = if let Some(identity) = identity {
-                let upstream_fingerprint = *identity
-                    .upstream_fingerprints
-                    .get(&node_id)
-                    .ok_or(GpuLinearChainError::Execution(
-                        TileExecutionError::MissingNodeFingerprint(node_id),
-                    ))?;
+                let upstream_fingerprint = *identity.upstream_fingerprints.get(&node_id).ok_or(
+                    GpuLinearChainError::Execution(TileExecutionError::MissingNodeFingerprint(
+                        node_id,
+                    )),
+                )?;
                 Some(CacheKey {
                     source_fingerprint: identity.source_fingerprint,
                     node: node_id,
