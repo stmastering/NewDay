@@ -427,6 +427,11 @@ impl GpuDeviceOwner {
         self.active.invalidate();
     }
 
+    /// Return the backend's terminal device-loss reason without changing owner state.
+    pub fn device_lost_error(&self) -> Option<GpuError> {
+        self.backend.device_lost_error()
+    }
+
     /// Refresh the owner against the backend's asynchronous device-loss state.
     ///
     /// A reported loss permanently invalidates this generation. Existing allocations
