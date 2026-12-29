@@ -139,3 +139,10 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - `GpuCacheRetirementQueue` retains evicted allocations when the device owner cannot yet accept them for retirement because other strong handles remain. `retry_pending` retries each retained allocation once per explicit poll and reports submitted tickets and deferred errors.
 - A deferred allocation remains owned and budget-charged. `Ok(None)` from `retire_or_defer` means retained for retry, not released.
 - This is a reusable lifecycle primitive, not yet integrated into `GpuLinearChainExecutor` or the CPU `GraphTileExecutor`. GPU fan-out remains disabled.
+
+## Non-destructive resident snapshots (PR #36)
+
+- `GpuResidentTile::readback_snapshot` and `GpuResidentOutput::readback_snapshot` synchronize outstanding submissions and copy a stable host snapshot while retaining the resident allocation.
+- Snapshot access holds a device-work guard and a read lease through synchronization and backend readback. It does not seal or retire the allocation; later GPU consumers may continue to use it.
+- The existing consuming `readback` remains destructive and retains its prior lifecycle semantics.
+- This is a lifecycle prerequisite for a GPU-resident intermediate cache, not cache integration. Cache hit/miss, insertion, in-flight submission retention and eviction-to-retirement wiring are still pending.
