@@ -729,13 +729,11 @@ impl GpuBackend for WgpuBackend {
             })?;
 
         self.ensure_device_alive()?;
-        let mapped = slice
-            .get_mapped_range()
-            .map_err(|error| {
-                self.device_loss
-                    .error()
-                    .unwrap_or_else(|| GpuError::Backend(error.to_string()))
-            })?;
+        let mapped = slice.get_mapped_range().map_err(|error| {
+            self.device_loss
+                .error()
+                .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+        })?;
         let tight_row = usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
             .map_err(|_| GpuError::SizeOverflow)?;
         let stride = usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
@@ -759,7 +757,11 @@ impl GpuBackend for WgpuBackend {
         }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+            .map_err(|error| {
+                self.device_loss
+                    .error()
+                    .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+            })?;
         self.ensure_device_alive()?;
         if !self.is_submission_complete(submission)? {
             return Err(GpuError::Backend(format!(
@@ -772,9 +774,11 @@ impl GpuBackend for WgpuBackend {
 
     fn poll_device(&self) -> Result<(), GpuError> {
         self.ensure_device_alive()?;
-        self.device
-            .poll(wgpu::PollType::Poll)
-            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+        self.device.poll(wgpu::PollType::Poll).map_err(|error| {
+            self.device_loss
+                .error()
+                .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+        })?;
         self.ensure_device_alive()?;
         Ok(())
     }
