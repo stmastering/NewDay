@@ -503,4 +503,3 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added mock-backend lifecycle tests for distinct generations and correct old-backend release, plus retention of generations with pending submissions.
 - Exact-head CI has not yet run on the current branch; require format, full workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Scope boundary: manager installs a backend that the caller has already created. No automatic adapter/device request, UI recovery orchestration, graph executor rebinding or cache migration is implemented. A new GPU executor/cache must be constructed for every installed generation. GPU fan-out remains disabled.
-
