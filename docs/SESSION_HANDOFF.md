@@ -327,7 +327,7 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 ## Latest continuation snapshot — 2026-12-29 (GPU linear-chain resident cache integration)
 
 - Working branch: `work/gpu-linear-cache-integration-v2`.
-- Exact current code head: `38bf4ff8f67df435c667533082f7a6358cfe0fdf` (`style: apply rustfmt to GPU cache identity lookup`). `main` has not been modified by this branch.
+- Exact docs-inclusive branch head: `bf4f6560fb9ed00a3a96ae735aff4bc632c88c62` (`docs: record GPU linear-chain cache integration`). `main` has not been modified by this branch.
 - Full Windows CI run #1124 / ID `52511714286` passed on this exact head. All steps succeeded: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - `GpuLinearChainExecutor` now uses `GpuResidentCache` for the supported unary zero-halo chain. Cache keys preserve the canonical CPU cache identity fields: source fingerprint, node ID, upstream fingerprint, parameter fingerprint, algorithm version, ROI, quality and color-context fingerprint.
 - Cache-hit pins/read leases are held through the chain use interval. New resident outputs are protected before insertion. Evictions/rejected inserts go through the deferred device-owned retirement queue; resources are not treated as freed while pins, leases or submissions remain active.
