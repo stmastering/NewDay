@@ -327,8 +327,8 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 ## Latest continuation snapshot — 2026-12-29 (GPU linear-chain resident cache integration)
 
 - Working branch: `work/gpu-linear-cache-integration-v2`.
-- Exact docs-inclusive branch head: `bf4f6560fb9ed00a3a96ae735aff4bc632c88c62` (`docs: record GPU linear-chain cache integration`). `main` has not been modified by this branch.
-- Full Windows CI run #1124 / ID `52511714286` passed on this exact head. All steps succeeded: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Exact docs-inclusive branch head at final review: `b578010f8c3a23a02f851739d3345c0aa3a8eeb1` (`docs: finalize GPU cache handoff status`). `main` has not been modified by this branch.
+- Earlier Windows CI run #1124 / ID `52511714286` passed on code head `38bf4ff8f67df435c667533082f7a6358cfe0fdf`; final docs-inclusive Windows CI #1134 / ID `52516433120` passed on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`. Formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
 - `GpuLinearChainExecutor` now uses `GpuResidentCache` for the supported unary zero-halo chain. Cache keys preserve the canonical CPU cache identity fields: source fingerprint, node ID, upstream fingerprint, parameter fingerprint, algorithm version, ROI, quality and color-context fingerprint.
 - Cache-hit pins/read leases are held through the chain use interval. New resident outputs are protected before insertion. Evictions/rejected inserts go through the deferred device-owned retirement queue; resources are not treated as freed while pins, leases or submissions remain active.
 - Terminal output is obtained with non-destructive `readback_snapshot`, preserving resident resources for cache reuse.
@@ -340,7 +340,9 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - [x] Review the complete branch diff against `main`; only `gpu_residency.rs`, `graph_executor.rs` and the three GPU/roadmap/handoff documentation files are changed.
 - [x] Synchronize documentation with the implementation and exact docs-inclusive CI head.
 - [x] Pass full Windows Rust core CI #1127 on `bf4f6560fb9ed00a3a96ae735aff4bc632c88c62`.
+- [x] Pass final Windows Rust core CI #1134 on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`.
 - [x] Open draft PR #37: https://github.com/stmastering/NewDay/pull/37.
-- [ ] Final review and merge PR #37 only after exact-head checks remain green; then verify post-merge `main` CI.
+- [x] Final diff reviewed: five scoped files only; exact-head CI #1134 is green.
+- [ ] Mark PR #37 ready and squash-merge; then verify post-merge `main` CI.
 
 Next engineering gate after merge: add explicit deterministic CPU-reference parity coverage before widening GPU execution. Keep GPU fan-out disabled and preserve the CPU reference path.
