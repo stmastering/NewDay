@@ -81,3 +81,8 @@ Current top-level licenses for darktable, RawTherapee and ART are GPL-family; Ra
 4. Integrate high-quality noise reduction, sharpening and other photographic operations as graph nodes.
 5. Add a GPU backend by porting validated node kernels; do not make GPU the only execution path.
 6. Build the Windows shell, history and preview/export workflow over the existing graph/scheduler contracts.
+
+
+## Desktop application host boundary
+
+The workspace currently has only `newday-core` and `newday-rcd`; there is no desktop shell, event loop or application runtime. GPU recovery is currently a set of library contracts: typed device-loss reporting, one-shot CPU fallback, generation-safe lifecycle ownership and async wgpu replacement creation. A future Windows application crate must own these contracts and serialize recovery tasks. It must keep the UI thread non-blocking, ignore stale async completions by request generation, use CPU fallback while GPU is unavailable, and construct a fresh generation-bound cache/executor after successful device replacement. Do not move UI/event-loop dependencies into `newday-core`.
