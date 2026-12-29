@@ -1597,6 +1597,7 @@ pub struct GpuExecutorGenerationManager {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GpuExecutorGenerationError {
     LockPoisoned,
+    InvalidOwner,
     PreviousCacheRetirement(String),
 }
 
@@ -1626,20 +1627,19 @@ impl GpuExecutorGenerationManager {
         &self,
         owner: Arc<GpuDeviceOwner>,
     ) -> Result<Arc<GpuLinearChainExecutor>, GpuExecutorGenerationError> {
+        let mut active = self
+            .active
+            .lock()
+            .map_err(|_| GpuExecutorGenerationError::LockPoisoned)?;
         if !owner.is_valid() {
-            return Err(GpuExecutorGenerationError::PreviousCacheRetirement(
-                "cannot install an executor for an invalid GPU generation".into(),
-            ));
+            return Err(GpuExecutorGenerationError::InvalidOwner);
         }
         let replacement = Arc::new(GpuLinearChainExecutor::with_shared_cache_capacity(
             owner,
             self.capacity_bytes,
         ));
-        let previous = self
-            .active
-            .lock()
-            .map_err(|_| GpuExecutorGenerationError::LockPoisoned)?
-            .replace(Arc::clone(&replacement));
+        let previous = active.replace(Arc::clone(&replacement));
+        drop(active);
         if let Some(previous) = previous {
             previous.clear_cache().map_err(|error| {
                 GpuExecutorGenerationError::PreviousCacheRetirement(error.to_string())
