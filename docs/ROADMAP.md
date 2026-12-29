@@ -351,3 +351,5 @@ No old GPU allocations are migrated to a replacement device. Callers must rerend
 - [ ] Validate an actual loss/re-request cycle on integrated and discrete GPUs, including failure reason handling and startup/fallback policy.
 
 The runtime is UI-independent. Each successful device generation gets a new executor/cache; no resident allocation or cache entry migrates across generations. Existing CPU fallback remains the one-shot recovery path while GPU is unavailable. GPU fan-out remains disabled.
+
+- [x] Scope recreation tickets to their issuing lifecycle controller and reject foreign tickets.
