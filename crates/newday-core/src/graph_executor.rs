@@ -1049,7 +1049,10 @@ impl GpuLinearChainExecutor {
     /// expected while a consumer still owns a resident handle, pin or read lease.
     pub fn retry_cache_retirements(
         &self,
-    ) -> Result<crate::gpu_cache::GpuCacheRetirementPoll, crate::gpu_cache::GpuCacheRetirementError> {
+    ) -> Result<
+        crate::gpu_cache::GpuCacheRetirementPoll,
+        crate::gpu_cache::GpuCacheRetirementError,
+    > {
         self.retirement.retry_pending(&self.device)
     }
 
@@ -1064,7 +1067,9 @@ impl GpuLinearChainExecutor {
             self.retirement
                 .retire_or_defer(&self.device, allocation)
                 .map_err(|(_, error)| {
-                    TileExecutionError::Operation(format!("GPU cache retirement failed: {error:?}"))
+                    TileExecutionError::Operation(format!(
+                        "GPU cache retirement failed: {error:?}"
+                    ))
                 })?;
         }
         Ok(())
@@ -1173,7 +1178,9 @@ impl GpuLinearChainExecutor {
             .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
         if !self.device.is_valid() {
             return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
@@ -1185,7 +1192,9 @@ impl GpuLinearChainExecutor {
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(id)),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    id,
+                )),
             ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
@@ -1209,16 +1218,25 @@ impl GpuLinearChainExecutor {
         let mut cache_guards: Vec<(GpuResidentCachePin, GpuResidentReadLease)> = Vec::new();
         for (node_id, expected_parameters) in operations {
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
             }
             let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(node_id)),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
+                    node_id,
+                )),
             ))?;
 
             let key = if let Some(identity) = identity {
-                let upstream_fingerprint = *identity.upstream_fingerprints.get(&node_id).ok_or_else(|| {
-                    GpuLinearChainError::Execution(TileExecutionError::MissingNodeFingerprint(node_id))
-                })?;
+                let upstream_fingerprint = *identity
+                    .upstream_fingerprints
+                    .get(&node_id)
+                    .ok_or_else(|| {
+                        GpuLinearChainError::Execution(
+                            TileExecutionError::MissingNodeFingerprint(node_id),
+                        )
+                    })?;
                 Some(CacheKey {
                     source_fingerprint: identity.source_fingerprint,
                     node: node_id,
@@ -1238,9 +1256,11 @@ impl GpuLinearChainExecutor {
                     .lock()
                     .map_err(|_| GpuLinearChainError::Execution(TileExecutionError::CachePoisoned))?
                     .get_with_read_lease(key)
-                    .map_err(|error| GpuLinearChainError::Execution(TileExecutionError::Operation(
-                        format!("GPU cache lookup failed: {error}")
-                    )))?
+                    .map_err(|error| {
+                        GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
+                            "GPU cache lookup failed: {error}"
+                        )))
+                    })?
             } else {
                 None
             };
@@ -1252,7 +1272,10 @@ impl GpuLinearChainExecutor {
                     )))
                 })?;
                 cache_guards.push((pin, lease));
-                resident = Some(ResidentResource::Output(GpuResidentOutput { allocation, roi }));
+                resident = Some(ResidentResource::Output(GpuResidentOutput {
+                    allocation,
+                    roi,
+                }));
                 continue;
             }
 
@@ -1297,9 +1320,11 @@ impl GpuLinearChainExecutor {
                 for allocation in evicted {
                     self.retirement
                         .retire_or_defer(&self.device, allocation)
-                        .map_err(|(_, error)| GpuLinearChainError::Execution(
-                            TileExecutionError::Operation(format!("GPU cache eviction retirement failed: {error:?}"))
-                        ))?;
+                        .map_err(|(_, error)| {
+                            GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
+                                "GPU cache eviction retirement failed: {error:?}"
+                            )))
+                        })?;
                 }
             }
             resident = Some(ResidentResource::Output(next));
@@ -2857,10 +2882,7 @@ mod wgpu_residency_tests {
         registry.register(Arc::new(Exposure)).unwrap();
         let identity = GpuLinearChainCacheIdentity {
             source_fingerprint: [9; 32],
-            upstream_fingerprints: BTreeMap::from([
-                (first.id, [8; 32]),
-                (second.id, [7; 32]),
-            ]),
+            upstream_fingerprints: BTreeMap::from([(first.id, [8; 32]), (second.id, [7; 32])]),
             quality: crate::graph::Quality::Preview,
             color_context_fingerprint: [6; 32],
         };
@@ -2903,5 +2925,4 @@ mod wgpu_residency_tests {
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 2);
         assert_eq!(backend.buffers.lock().unwrap().len(), 2);
     }
-
 }
