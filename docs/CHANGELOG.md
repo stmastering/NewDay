@@ -114,3 +114,12 @@
 - Preserved the active owner on backend-creation failure.
 - Added deterministic regression tests for request ordering, factory failure, and exactly-once factory invocation.
 - Clean branch: `work/gpu-recreation-coordinator-v2`. Full exact-head Windows CI is pending; this work is not merged.
+
+
+## 2026-12-30 — Async wgpu recreation ordering integration (working branch)
+
+- Added `WgpuBackend::request_into_runtime_async`, issuing a recreation ticket before asynchronous adapter/device creation and installing only through `GpuRuntimeCoordinator`.
+- Concurrent out-of-order completions can no longer allow an older wgpu candidate to replace a newer requested generation.
+- Existing lifecycle-only factory remains available for externally serialized callers. Application/runtime wiring, generation-bound executor/cache reconstruction, UI recovery state and real-hardware loss/recovery validation remain outstanding.
+- GPU fan-out remains disabled; native allocations are never migrated across device generations.
+- Exact-head CI is pending; this change is not merged.
