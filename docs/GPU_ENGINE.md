@@ -165,3 +165,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The fixture compares every RGB sample within an absolute tolerance of 1e-6 and requires exact alpha preservation.
 - The test uses varied input pixels and per-node exposure parameters; it validates numerical output, not merely cache reuse or dispatch counts.
 - This is a mock-backend parity gate for the currently supported unary zero-halo path. It does not establish parity for arbitrary operators, real hardware backends, fan-out or general DAG execution.
+
+
+## CPU-reference parity gate — PR #38
+
+- Added `cached_linear_chain_matches_deterministic_cpu_reference`, running a two-pass exposure graph through the CPU `GraphTileExecutor` and cached GPU linear-chain executor.
+- Compare every RGB sample with an absolute tolerance of 1e-6 and require exact alpha equality; verify source immutability and expected upload/dispatch/readback counts.
+- Windows CI #1154 passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`. The docs-inclusive final PR head still requires full CI.
+- This is mock-backend parity for the strict unary zero-halo path only. It does not validate real hardware, other operators, fan-out or arbitrary DAG execution.
