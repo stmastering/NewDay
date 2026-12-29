@@ -247,3 +247,29 @@ This is budget-aware admission for the strict unary zero-halo executor, not a co
 - [x] Exact docs-inclusive PR head passed the full configured Windows Rust core CI gate.
 - This is not a full desktop application/installer build or real-hardware GPU certification. The completed scope remains budget-aware admission in the strict unary zero-halo executor, not a backend-wide VRAM manager. GPU fan-out remains disabled.
 - PR #39 is open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## Device-loss recovery — current implementation stage
+
+- [x] Register wgpu device-lost callback and store a terminal loss reason per backend.
+- [x] Expose typed device-loss state through the backend-neutral GPU trait and reject new work after loss.
+- [x] Keep resource release available after loss so host-side handles can be retired safely.
+- [x] Add a unit test for terminal device-loss state.
+- [ ] Integrate backend loss with `GpuDeviceOwner` generation invalidation and retirement policy.
+- [ ] Add deterministic CPU fallback for affected graph requests, without reusing stale GPU cache entries.
+- [ ] Add recovery/recreation policy and tests for old-generation resources.
+
+Detection is not full recovery. Until the integration gates above pass, callers must treat the lost backend as unavailable and route work through the existing CPU executor explicitly. Do not enable GPU fan-out.
+
+
+## Device-loss recovery — synchronized status (2026-12-29)
+
+- [x] Register wgpu device-lost callback and retain terminal loss reason.
+- [x] Expose typed device-loss error through the backend-neutral GPU trait and reject new work after loss.
+- [x] Keep release available after loss for retirement cleanup.
+- [x] Add terminal-state unit test; exact original source-head CI passed on `3d1e5d5a294532f7143c3da9622caf2af6c11827` (runs #1240 and #1241).
+- [ ] Integrate loss with `GpuDeviceOwner` generation invalidation and retirement policy.
+- [ ] Add deterministic CPU fallback for affected graph requests without reusing stale GPU cache entries.
+- [ ] Add device recreation and old-generation resource tests.
+
+PR #40's CI optimization was merged as `f5baaa52e951eed80d76014798cb768744b10c96`. The synchronized device-loss branch must pass a new exact-head CI gate before merge. Detection is not recovery; GPU fan-out remains disabled.
