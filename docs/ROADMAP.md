@@ -137,3 +137,16 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - [ ] Add executable multi-branch GPU graph runtime only after resource lifetime and CPU/GPU parity gates pass.
 
 PR #33 status at documentation time: draft; latest code head `80b6293f09b8d3ee0e1d0377fcc90c8966e82ffb`; Windows Actions run #1025 (ID `52426224055`) pending. Implementation items checked above describe committed code scope, not CI-verified completion.
+
+
+## GPU resident cache ownership — PR #34
+
+- [x] Add a generation-scoped bounded LRU cache with explicit cache pins and deterministic eviction order.
+- [x] Return evicted allocations to the caller without bypassing device-owned retirement.
+- [x] Cover LRU/capacity behavior, pin-protected retirement and cross-generation rejection with tests.
+- [ ] Integrate the cache with graph tile/cache lookup, resource pin/lease and in-flight submission lifecycles.
+- [ ] Add robust caller-side retirement retry/reconciliation after external pins and leases are released.
+- [ ] Extend allocation coverage across remaining backend paths and design device-loss recovery.
+- [ ] Only after those safety gates, implement executable GPU multi-branch/fan-out with CPU parity.
+
+PR #34 code head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b` passed Windows CI runs #1074 and #1075 (format, workspace tests, Clippy, GPU feature check and GPU feature tests). The cache is an ownership primitive, not complete VRAM management or graph-executor integration.

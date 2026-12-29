@@ -275,3 +275,23 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - Follow-up commit `f6f624c` corrected the remaining rustfmt differences reported by runs #1050/#1051; commit `2d372ef` removed the final extra blank line. A test helper then required the same reservation/reconciliation contract as production allocations and was corrected in commit `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`.
 - Windows CI run #1056 (ID `52429723839`) passed on that exact head. All steps succeeded: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - PR #33 remains draft pending final patch review and merge preparation. The PR description and older status paragraphs above are historical snapshots; current status is the exact head and run #1056 recorded here.
+
+
+## Current continuation snapshot — 2026-12-29 (PR #34 GPU resident cache ownership)
+
+- Current `main` includes PR #33 merge commit `a7aecacc2f086a84280bea1b2340f784a05f6de1`; post-merge CI #1063 passed the complete Windows matrix.
+- PR #34: https://github.com/stmastering/NewDay/pull/34; branch `work/gpu-resident-cache-v1`; current code head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b`.
+- PR #34 adds `GpuResidentCache`: bounded deterministic LRU ownership scoped to one device generation, explicit cache pins, fresh pins on hits, and eviction/removal that returns allocations to the caller.
+- The cache never calls backend release directly. Returned allocations must be passed to the matching `GpuDeviceOwner` retirement queue. External pins, read leases and in-flight submissions still prevent premature release; eviction alone does not reduce physical allocation accounting.
+- Tests cover deterministic LRU/capacity behavior, retirement blocked by a live cache-hit pin, and rejection of an allocation from another device generation.
+- Windows CI #1074 (ID `52483003330`) and #1075 (ID `52483013113`) both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact code head above.
+- PR #34 is still Draft pending documentation synchronization and a final docs-inclusive full CI. Do not merge until the exact final head passes.
+- Scope boundary: this cache is not yet integrated into all graph tile/cache paths and does not include automatic safe-retirement retry. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains unary/zero-halo; GPU fan-out and device-loss recovery remain unimplemented.
+
+### Next steps
+
+1. Review the final docs-inclusive PR diff and confirm only the four documentation files plus the cache module/export are changed.
+2. Run full Windows CI on the exact final PR head; inspect formatting, workspace tests, Clippy and both GPU checks.
+3. If all checks pass, mark PR #34 ready, squash-merge with an exact expected head SHA, then verify post-merge CI on `main`.
+4. Next implement caller-side cache integration with graph tile cache, leases/pins and in-flight submissions, including safe retirement retry after blockers are released. Preserve physical allocation accounting until native release is confirmed.
+5. Keep fan-out disabled until executable multi-branch behavior and CPU/GPU parity are independently implemented and tested.

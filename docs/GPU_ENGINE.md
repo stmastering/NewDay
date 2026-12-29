@@ -121,3 +121,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Temporary `ImageExecutor` uploads use the same reserve/reconcile/release principle.
 - This is a bounded integration step, not a complete VRAM manager: cache pinning, deterministic eviction, comprehensive backend-wide accounting and device-loss recovery remain future work.
 - Windows CI run #1056 (ID `52429723839`) passed the full matrix on exact PR #33 head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Final review and merge remain separate gates.
+
+
+## Bounded resident-cache ownership — PR #34
+
+- `GpuResidentCache` provides a deterministic LRU ownership primitive scoped to one `GpuDeviceGeneration`, with a configured byte capacity and explicit per-entry cache pins.
+- A cache hit returns a fresh pin. Removal/replacement/eviction returns the allocation to the caller after releasing only the cache-owned pin.
+- The caller must pass returned allocations to the matching `GpuDeviceOwner` retirement queue. Outstanding external pins, read leases and in-flight submissions remain authoritative; an evicted allocation is not considered physically freed until native release is confirmed.
+- The cache currently provides ownership and eviction mechanics only. It is not yet wired into every graph tile/cache path, and the caller-side retirement/retry integration remains a separate step.
+- Windows CI #1074 and #1075 passed the complete matrix on `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b`.
+- No change to execution scope: `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains unary and zero-halo; GPU fan-out remains disabled.
