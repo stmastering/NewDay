@@ -420,3 +420,12 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - This supersedes earlier entries describing #1212/#1216 as pending or requiring a later exact-head run. Those entries are historical only.
 - PR #39 remains open and Draft; no review submissions or review comments were returned by GitHub at the time of this check. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
 - Scope remains strict unary zero-halo budget-aware cache eviction. It is not a backend-wide VRAM manager; device-loss recovery and GPU fan-out are still future work.
+
+
+## Current continuation — device-loss detection foundation
+
+- PR #39 (budget-aware cache eviction) was merged as `132293b7b25abe728cc770c300c1d4a7305745aa`; post-merge Windows Rust core CI #1223 passed on that exact main commit.
+- PR #40 is the separate CI workflow change to skip Rust/GPU tests for Markdown-only changes while preserving the existing required `test` job. Its workflow-change commit must still pass the full suite before merge.
+- Working branch `work/gpu-device-loss-state-v1` adds wgpu device-lost callback registration, terminal state tracking, typed `GpuError::DeviceLost`, and the backend-neutral `GpuBackend::device_lost_error()` query. Work after loss is rejected; release remains available for retirement.
+- The unit test covers the terminal state object. Exact-head Windows CI is still required; no passing result is claimed yet.
+- This is not yet generation invalidation, device recreation, stale-cache migration or automatic CPU fallback. Those remain the next implementation steps. Keep GPU fan-out disabled.
