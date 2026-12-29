@@ -88,3 +88,7 @@
 - Added matching accounting to temporary `ImageExecutor` GPU upload buffers.
 - PR #33 remains a draft. Windows Actions run #1036 exposed remaining rustfmt differences; these were corrected in commits `4b39dea`, `17c0998` and `c33125c`. A new full validation run for the corrected head is still required; no passing CI claim is made.
 - This is not yet a complete global VRAM cache/eviction system and does not enable GPU fan-out or device-loss recovery.
+
+
+- Follow-up CI run #1044 (PR merge-check, merge SHA `e990eb8...`) still failed only at rustfmt: `gpu_residency.rs` contained a remaining multiline lock expression and compact test constructor calls. Corrected those in `acaa063`.
+- Added regression coverage in `65fa68b` proving resident allocation charges are released after confirmed native release and retained after ambiguous release failure. The exact new head still has no Actions run/status; full validation remains pending.
