@@ -1148,7 +1148,8 @@ pub use gpu_graph::{
     GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry, GpuRegistryError,
 };
 pub use gpu_retirement::{
-    GpuDeviceGeneration, GpuDeviceOwner, RetirementPoll, RetirementQueueError, RetirementTicket,
+    GpuDeviceGeneration, GpuDeviceManager, GpuDeviceManagerError, GpuDeviceManagerPoll,
+    GpuDeviceOwner, RetirementPoll, RetirementQueueError, RetirementTicket,
 };
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
