@@ -5,6 +5,7 @@
 //! testable independently of the desktop shell and GPU backend.
 
 pub mod gpu_budget;
+pub mod gpu_allocation_budget;
 
 pub mod color {
     /// Linear-light RGB in the sRGB primaries. Values are not clamped: scene data
