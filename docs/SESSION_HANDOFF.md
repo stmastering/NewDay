@@ -265,3 +265,11 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - Preserve the CPU reference path and current strict GPU preflight boundary.
 - Never describe budget accounting as complete VRAM management, or planner support as executable fan-out.
 - Keep this handoff, roadmap, changelog and GPU engine documentation synchronized after each material milestone.
+
+
+## Follow-up validation — 2026-12-29
+
+- PR merge-check run #1044 used synthetic merge SHA `e990eb8780ef1304ccee15e24cd6e0fb651787a2` and failed at `cargo fmt --all -- --check`. The remaining differences were all in `gpu_residency.rs`: the charge-slot lock expression and several test constructor calls. No tests, Clippy or GPU checks ran.
+- Corrected the reported formatting in commit `acaa063326b5b51fbe6bf86675d7c3de072eff88`.
+- Added two regression tests in `65fa68b00379fa24d5c416743998843d5bb8888c`: confirmed resident native release returns the budget charge; ambiguous native release failure retains the charge and is not retried.
+- The latest branch head at this point has no associated push or pull-request Actions run and no combined status. Do not treat the formatting fix or new tests as CI-verified. A fresh Windows CI run on the latest exact head is still required.
