@@ -1227,7 +1227,8 @@ impl GpuLinearChainExecutor {
         }
 
         let mut resident: Option<ResidentResource> = None;
-        let mut cache_guards: Vec<(GpuResidentCachePin, GpuResidentReadLease)> = Vec::new();
+        let mut cache_pins: Vec<GpuResidentCachePin> = Vec::new();
+        let mut active_leases: Vec<GpuResidentReadLease> = Vec::new();
         for (node_id, expected_parameters) in operations {
             if cancellation.is_cancelled() {
                 return Err(GpuLinearChainError::Execution(
@@ -1283,7 +1284,8 @@ impl GpuLinearChainExecutor {
                         "GPU cache hit handle could not be retained: {error}"
                     )))
                 })?;
-                cache_guards.push((pin, lease));
+                cache_pins.push(pin);
+                active_leases.push(lease);
                 resident = Some(ResidentResource::Output(GpuResidentOutput {
                     allocation,
                     roi,
@@ -1318,6 +1320,14 @@ impl GpuLinearChainExecutor {
                 ));
             }
 
+            if key.is_some() {
+                let lease = next.allocation.acquire_read_lease().map_err(|error| {
+                    GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
+                        "GPU cache result lease could not be acquired: {error}"
+                    )))
+                })?;
+                active_leases.push(lease);
+            }
             if let Some(key) = key {
                 let cache_handle = next.allocation.try_clone_handle().map_err(|error| {
                     GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
@@ -1356,7 +1366,8 @@ impl GpuLinearChainExecutor {
             .expect("validated non-empty operation chain")
             .readback_snapshot()
             .map_err(GpuLinearChainError::Execution)?;
-        drop(cache_guards);
+        drop(active_leases);
+        drop(cache_pins);
         let _ = self.retirement.retry_pending(&self.device);
         Ok(result)
     }
