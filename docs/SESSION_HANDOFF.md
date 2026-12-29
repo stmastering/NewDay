@@ -561,7 +561,7 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
 - Added a fallback-adapter integration test that performs two coordinated async wgpu creations and checks ticket sequencing, generation replacement and old-owner invalidation.
 - Exact-head Windows CI #1420 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; PR #53 was squash-merged as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`.
-- Remaining: rebuild generation-bound `GpuLinearChainExecutor`/cache state after successful installation; coordinate old executor retirement; expose runtime recovering/unavailable state; add real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
+- Remaining after PR #54: connect the coordinator and executor manager in the future desktop runtime/event loop; expose recovering/unavailable state; add in-flight CPU-fallback tests and real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
 - Keep GPU fan-out disabled and never migrate native allocations between generations. Do not merge until exact-head CI and diff review pass.
 
 
