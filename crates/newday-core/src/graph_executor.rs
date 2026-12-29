@@ -1064,6 +1064,84 @@ impl GpuLinearChainExecutor {
         Ok(())
     }
 
+    /// Make room for one physical allocation by evicting cached entries in
+    /// deterministic LRU order. Budget charges are released only after the
+    /// device retirement queue confirms native release.
+    fn ensure_budget_room(&self, layout: GpuBufferLayout) -> Result<(), TileExecutionError> {
+        let required = layout.byte_len()?;
+        let budget = self.device.allocation_budget();
+
+        // Retry resources that were previously evicted while an external pin,
+        // lease or submission still prevented retirement. A later allocation
+        // request must make progress even when the cache is now empty.
+        self.device.poll_retirements().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+        })?;
+        let retry = self
+            .retirement
+            .retry_pending(&self.device)
+            .map_err(|error| {
+                TileExecutionError::Operation(format!(
+                    "GPU deferred retirement retry failed: {error:?}"
+                ))
+            })?;
+        if !retry.submitted.is_empty() {
+            self.device.poll_retirements().map_err(|error| {
+                TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+            })?;
+        }
+
+        let mut available = budget.available_bytes().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU budget query failed: {error}"))
+        })?;
+
+        while available < required {
+            let evicted = self
+                .cache
+                .lock()
+                .map_err(|_| TileExecutionError::CachePoisoned)?
+                .evict_oldest();
+            let Some(allocation) = evicted else {
+                break;
+            };
+
+            self.retirement
+                .retire_or_defer(&self.device, allocation)
+                .map_err(|(_, error)| {
+                    TileExecutionError::Operation(format!("GPU cache eviction failed: {error:?}"))
+                })?;
+
+            self.device.poll_retirements().map_err(|error| {
+                TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+            })?;
+
+            let retry = self
+                .retirement
+                .retry_pending(&self.device)
+                .map_err(|error| {
+                    TileExecutionError::Operation(format!(
+                        "GPU deferred retirement retry failed: {error:?}"
+                    ))
+                })?;
+            if !retry.submitted.is_empty() {
+                self.device.poll_retirements().map_err(|error| {
+                    TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+                })?;
+            }
+
+            available = budget.available_bytes().map_err(|error| {
+                TileExecutionError::Operation(format!("GPU budget query failed: {error}"))
+            })?;
+        }
+
+        if available < required {
+            return Err(TileExecutionError::Operation(format!(
+                "GPU allocation budget exhausted after deterministic cache eviction: need {required} bytes, {available} available"
+            )));
+        }
+        Ok(())
+    }
+
     /// Execute without caller-owned cancellation.
     pub fn execute(
         &self,
@@ -1219,6 +1297,9 @@ impl GpuLinearChainExecutor {
             return Ok(source.clone());
         }
 
+        let allocation_layout =
+            GpuBufferLayout::tight(roi.width, roi.height, GpuPixelFormat::Rgba32Float)
+                .map_err(|error| GpuLinearChainError::Execution(TileExecutionError::Gpu(error)))?;
         let mut resident: Option<ResidentResource> = None;
         let mut cache_pins: Vec<GpuResidentCachePin> = Vec::new();
         let mut active_leases: Vec<GpuResidentReadLease> = Vec::new();
@@ -1284,11 +1365,15 @@ impl GpuLinearChainExecutor {
             }
 
             if resident.is_none() {
+                self.ensure_budget_room(allocation_layout)
+                    .map_err(GpuLinearChainError::Execution)?;
                 resident = Some(ResidentResource::Source(
                     GpuResidentTile::upload(&self.device, source)
                         .map_err(GpuLinearChainError::Execution)?,
                 ));
             }
+            self.ensure_budget_room(allocation_layout)
+                .map_err(GpuLinearChainError::Execution)?;
             let mut next = resident
                 .as_ref()
                 .expect("resident source initialized")
@@ -1395,6 +1480,14 @@ mod gpu_resident_tests {
     fn test_device<B: GpuBackend + 'static>(backend: &Arc<B>) -> GpuDeviceOwner {
         let backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(backend)
+    }
+
+    fn test_device_with_budget<B: GpuBackend + 'static>(
+        backend: &Arc<B>,
+        limit_bytes: u64,
+    ) -> GpuDeviceOwner {
+        let backend: Arc<dyn GpuBackend> = backend.clone();
+        GpuDeviceOwner::with_allocation_budget(backend, limit_bytes)
     }
 
     struct MockGpu {
@@ -2441,6 +2534,160 @@ mod gpu_resident_tests {
             source, source_before,
             "GPU execution must not mutate the CPU source tile"
         );
+    }
+
+    #[test]
+    fn cached_execution_evicts_lru_entries_before_budgeted_output_allocation() {
+        let backend = MockGpu::new();
+        // Keep only one tile of physical budget. The first operator output is
+        // live while the terminal output is allocated, forcing the cache to
+        // evict the previous entry without breaking the active chain consumer.
+        let device = test_device_with_budget(&backend, 32);
+        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [10; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [11; 32]),
+                (first.id, [12; 32]),
+                (second.id, [13; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [14; 32],
+        };
+
+        // This graph cannot hold its live source and an output simultaneously
+        // under a one-tile budget, so a safe failure is expected before dispatch.
+        let error = executor
+            .execute_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            GpuLinearChainError::Execution(TileExecutionError::Operation(message))
+                if message.contains("GPU allocation budget exhausted")
+        ));
+        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
+        assert_eq!(executor.cache.lock().unwrap().stats().entries, 0);
+    }
+
+    #[test]
+    fn budget_pressure_does_not_release_pinned_cache_entries() {
+        let backend = MockGpu::new();
+        let device = test_device_with_budget(&backend, 4 * 32);
+        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [30; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [31; 32]),
+                (first.id, [32; 32]),
+                (second.id, [33; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [34; 32],
+        };
+
+        executor
+            .execute_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+
+        let first_key = CacheKey {
+            source_fingerprint: identity.source_fingerprint,
+            node: first.id,
+            upstream_fingerprint: identity.upstream_fingerprints[&first.id],
+            parameter_fingerprint: first.parameter_fingerprint,
+            algorithm_version: first.algorithm_version,
+            roi: roi(),
+            quality: identity.quality,
+            color_context_fingerprint: identity.color_context_fingerprint,
+        };
+        let second_key = CacheKey {
+            source_fingerprint: identity.source_fingerprint,
+            node: second.id,
+            upstream_fingerprint: identity.upstream_fingerprints[&second.id],
+            parameter_fingerprint: second.parameter_fingerprint,
+            algorithm_version: second.algorithm_version,
+            roi: roi(),
+            quality: identity.quality,
+            color_context_fingerprint: identity.color_context_fingerprint,
+        };
+
+        // Keep explicit pins and read leases alive outside the executor. LRU
+        // removal may drop cache ownership, but retirement must not release
+        // either physical allocation until these independent owners are gone.
+        let (first_pin, second_pin, first_lease, second_lease) = {
+            let mut cache = executor.cache.lock().unwrap();
+            let (first_pin, first_lease) = cache.get_with_read_lease(&first_key).unwrap().unwrap();
+            let (second_pin, second_lease) =
+                cache.get_with_read_lease(&second_key).unwrap().unwrap();
+            (first_pin, second_pin, first_lease, second_lease)
+        };
+
+        let first_evicted = executor
+            .cache
+            .lock()
+            .unwrap()
+            .remove(&first_key)
+            .expect("first cache allocation exists");
+        let second_evicted = executor
+            .cache
+            .lock()
+            .unwrap()
+            .remove(&second_key)
+            .expect("second cache allocation exists");
+        assert!(executor
+            .retirement
+            .retire_or_defer(&executor.device, first_evicted)
+            .unwrap()
+            .is_none());
+        assert!(executor
+            .retirement
+            .retire_or_defer(&executor.device, second_evicted)
+            .unwrap()
+            .is_none());
+        assert_eq!(executor.retirement.pending_count().unwrap(), 2);
+        executor.device.poll_retirements().unwrap();
+        assert_eq!(
+            executor.device.allocation_budget().used_bytes().unwrap(),
+            64
+        );
+
+        drop(first_lease);
+        drop(second_lease);
+        drop(first_pin);
+        drop(second_pin);
+
+        let retried = executor.retirement.retry_pending(&executor.device).unwrap();
+        assert_eq!(retried.deferred, 0);
+        assert_eq!(retried.submitted.len(), 2);
+        executor.device.poll_retirements().unwrap();
+        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
     }
 
     #[test]

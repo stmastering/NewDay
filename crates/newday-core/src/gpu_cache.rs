@@ -228,7 +228,12 @@ impl GpuResidentCache {
         Some(allocation)
     }
 
-    fn evict_oldest(&mut self) -> Option<GpuResidentAllocation> {
+    /// Evict and return the least-recently-used allocation, if any.
+    ///
+    /// The caller must pass the returned allocation to the matching device
+    /// retirement queue. Removing the cache pin does not imply native release:
+    /// external pins, read leases and in-flight submissions remain authoritative.
+    pub fn evict_oldest(&mut self) -> Option<GpuResidentAllocation> {
         while let Some((key, stamp)) = self.lru.pop_front() {
             let is_current = self
                 .entries

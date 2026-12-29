@@ -203,3 +203,47 @@ This parity fixture covers only the mock GPU backend and the strict unary zero-h
 - The parity fixture uses the mock GPU backend and covers only a two-pass exposure chain. It is not hardware parity, broad operator parity or proof of general DAG correctness.
 - Next GPU gates, in order: finish full exact-head validation; integrate allocation-budget accounting with cache pins and in-flight submissions across remaining backend paths; prove deterministic eviction never releases live/pinned/in-flight resources; add device-loss recovery and deterministic CPU fallback; then expand multi-branch runtime and parity.
 - GPU fan-out remains disabled. Do not mark the global VRAM manager or device-loss recovery complete based on the existing budget/cache primitives.
+
+## GPU budget-aware cache eviction — working branch work/gpu-budget-aware-cache-eviction-v1
+
+- [x] Expose deterministic least-recently-used eviction from the resident cache.
+- [x] Before source upload and each output allocation in the strict linear-chain executor, check the device-generation allocation budget.
+- [x] Under budget pressure, evict LRU cache entries and route them through device-owned retirement; retry deferred retirements and poll accepted releases before attempting allocation.
+- [x] Add constrained-budget admission coverage that rejects a live-source allocation before overcommit and verifies no leaked cache entries.
+- [x] Add pinned-entry coverage using explicit cache pins and read leases: cache entries are removed from ownership, retirement remains deferred and charged while external handles live, then both releases complete after all blockers are dropped.
+- [ ] Pass a full Windows Rust core CI run on the exact final docs-inclusive PR head: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Previous attempts were cancelled during rustup/toolchain provisioning or when an overlapping run was superseded; no CI failure on the current code head is currently evidenced.
+- [ ] Review concurrent/pinned/in-flight behavior and retain safe failure when eviction cannot release enough physical memory.
+
+This is budget-aware admission for the strict unary zero-halo executor, not a complete backend-wide VRAM manager. Eviction removes cache ownership only; outstanding pins, leases and submissions continue to hold physical allocation charges. GPU fan-out remains disabled.
+
+
+## Validation update — 2026-12-29 (PR #39)
+
+- Windows CI #1206 on code head `dc62fa6e82970dd46001bd42647455a8f8f1ad68` passed formatting and all 174 tests, then Clippy failed because the new pin/lease regression retained an unused local import. The import was removed in `a3057439b44ff90f45770d20efb02221f109ffb9`.
+- CI #1210 on `eafa12565d2d16aa08e65f2593d738e10d7086eb` passed formatting but was cancelled during test execution when a newer commit was pushed; do not treat it as a pass.
+- Current PR head: `57ffa78a59f0e2516ce852da55a41341f39495bf`. Exact-head CI is #1212 (run ID `52542787552`), currently in progress; the older code-only run #1208 is superseded and not a final docs-inclusive validation.
+- PR #39 remains Draft and unmerged; `main` remains at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## CI retry note — 2026-12-29 (PR #39)
+
+- Exact docs-inclusive head `e6c7bf7a77a61634a2863acb8a53805cd6d6d4cd` triggered CI #1213 and #1214; #1214 was cancelled during rustup/toolchain provisioning. These are infrastructure cancellations, not code failures.
+- Rerun of CI #1212 attempt 2 is now running on code head `57ffa78a59f0e2516ce852da55a41341f39495bf`, which predates the latest docs-only handoff update. Formatting is green; workspace tests are running. The result cannot satisfy the final docs-inclusive PR gate.
+- No new source changes are needed after removal of the unused test import; no Clippy or GPU result is claimed yet.
+
+
+## Latest validation status — 2026-12-29 (PR #39)
+
+- The full Windows run #1212 on previous head `57ffa78a59f0e2516ce852da55a41341f39495bf` was cancelled during cargo dependency downloads after formatting passed; no test, Clippy or GPU result is established by that run.
+- Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
+- Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
+- PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Final exact-head validation — 2026-12-29 (PR #39)
+
+- Supersedes the earlier pending/cancelled-run status above: Windows Rust core CI #1219 (run ID `52543397299`) completed successfully on exact PR HEAD `7ec14ea8c2966b18d11504899eba51ac575fdc62`.
+- Formatting, all workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- [x] Exact docs-inclusive PR head passed the full configured Windows Rust core CI gate.
+- This is not a full desktop application/installer build or real-hardware GPU certification. The completed scope remains budget-aware admission in the strict unary zero-halo executor, not a backend-wide VRAM manager. GPU fan-out remains disabled.
+- PR #39 is open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.

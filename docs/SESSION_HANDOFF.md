@@ -369,3 +369,54 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Scope is mock-backend unary zero-halo parity only. Keep GPU fan-out disabled.
 - Next roadmap task after PR #38: complete budget/cache/submission lifetime integration and deterministic safe eviction; then device-loss detection/recreation and deterministic CPU fallback. Only after these safety gates expand operator coverage and multi-branch execution.
 - RAW/DCP and color management remain the next image-quality track after GPU safety gates; do not treat raster ICC support as DCP support.
+
+## Current continuation — budget-aware GPU cache eviction (2026-12-29)
+
+- PR #38 merged at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`; post-merge Windows CI #1188 passed.
+- PR #39 branch `work/gpu-budget-aware-cache-eviction-v1` was rebased onto `main` commit `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. Windows CI #1191 found remaining rustfmt-only differences; corrected at exact code head `9958064629c1baf3b81b6254a1907875ebe2d757`. A fresh full docs-inclusive CI is required.
+- Added deterministic LRU eviction access and budget-aware admission in `GpuLinearChainExecutor` before source upload and each output allocation.
+- Evicted resources enter the device-owned retirement path; budget charges remain held until native release is confirmed. Pinned, leased or in-flight resources cannot be force-freed; if they block admission, execution returns a safe budget error.
+- Added constrained-budget regressions that force LRU eviction, prove pinned cache entries remain charged and block overcommit, and verify deferred retirement releases charges after pins are dropped.
+- CI #1195/#1196 on head `181d2db58bdaca769f9de32dc51b2821f0ca6846` exposed two incorrect budget-test assumptions; these fixtures were rewritten to directly test live-source admission and cache-pin/read-lease retirement. CI #1206 on `dc62fa6e...` passed format + workspace tests (174/174), then Clippy failed on one unused import. CI #1208 uses code head `a3057439...` with that import removed; it remains in progress and does not include the following handoff-only commit.
+- The latest PR code includes two targeted constrained-budget regressions: one rejects a source/output plan that cannot fit a one-tile budget without leaving entries or charges; the other removes cache entries while external pins/read leases are held, verifies deferred retirement and preserved allocation charges, and verifies both native allocations release after all blockers are dropped.
+- This is a bounded executor integration step, not a global VRAM manager. Remaining roadmap work includes broader allocation-path accounting, device-loss recovery/CPU fallback, then multi-branch runtime and parity. Keep GPU fan-out disabled.
+
+
+## Validation update — 2026-12-29 (PR #39)
+
+- Windows CI #1206 on code head `dc62fa6e82970dd46001bd42647455a8f8f1ad68` passed formatting and all 174 tests, then Clippy failed because the new pin/lease regression retained an unused local import. The import was removed in `a3057439b44ff90f45770d20efb02221f109ffb9`.
+- CI #1210 on `eafa12565d2d16aa08e65f2593d738e10d7086eb` passed formatting but was cancelled during test execution when a newer commit was pushed; do not treat it as a pass.
+- Current PR head: `57ffa78a59f0e2516ce852da55a41341f39495bf`. Exact-head CI is #1212 (run ID `52542787552`), currently in progress; the older code-only run #1208 is superseded and not a final docs-inclusive validation.
+- PR #39 remains Draft and unmerged; `main` remains at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## CI retry note — 2026-12-29 (PR #39)
+
+- Exact docs-inclusive head `e6c7bf7a77a61634a2863acb8a53805cd6d6d4cd` triggered CI #1213 and #1214; #1214 was cancelled during rustup/toolchain provisioning. These are infrastructure cancellations, not code failures.
+- Rerun of CI #1212 attempt 2 is now running on code head `57ffa78a59f0e2516ce852da55a41341f39495bf`, which predates the latest docs-only handoff update. Formatting is green; workspace tests are running. The result cannot satisfy the final docs-inclusive PR gate.
+- No new source changes are needed after removal of the unused test import; no Clippy or GPU result is claimed yet.
+
+ 
+## Validation and retry status — 2026-12-29 (PR #39)
+
+- Source/tests: the final budget admission and pin/read-lease retirement regression code contains no unused RetirementQueueError import. The code-only CI #1206 passed all 174 tests before Clippy exposed that unused import; the import was removed in a3057439...
+- CI #1210 on eafa125... and exact-docs CI #1214 on e6c7bf7... were cancelled while provisioning Rust/toolchain dependencies. Exact-docs CI #1212 on 57ffa78... was manually rerun as attempt 2; formatting passed, but the test step was cancelled while downloading dependencies. CI #1213 is still queued/pending for e6c7bf7...
+- Latest docs-inclusive PR HEAD: 6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed. No completed full Windows run exists for this SHA yet. Do not mark the PR green, ready or merged on the basis of prior commits or cancelled runs.
+- PR #39 is Draft, main remains 59bf6b4a76ceb12985da9422789f7948cea5d9bd, and no review threads/reviews are outstanding.
+
+
+## Latest validation status — 2026-12-29 (PR #39)
+
+- The full Windows run #1212 on previous head `57ffa78a59f0e2516ce852da55a41341f39495bf` was cancelled during cargo dependency downloads after formatting passed; no test, Clippy or GPU result is established by that run.
+- Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
+- Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
+- PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Latest continuation status — 2026-12-29 (PR #39)
+
+- The exact docs-inclusive PR head is `7ec14ea8c2966b18d11504899eba51ac575fdc62`.
+- Windows Rust core CI #1219 (run ID `52543397299`) completed successfully on that exact SHA. Formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- This supersedes earlier entries describing #1212/#1216 as pending or requiring a later exact-head run. Those entries are historical only.
+- PR #39 remains open and Draft; no review submissions or review comments were returned by GitHub at the time of this check. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+- Scope remains strict unary zero-halo budget-aware cache eviction. It is not a backend-wide VRAM manager; device-loss recovery and GPU fan-out are still future work.
