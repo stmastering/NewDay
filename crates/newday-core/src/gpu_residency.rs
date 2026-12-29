@@ -1486,4 +1486,55 @@ mod allocation_tests {
         allocation.release().unwrap();
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
     }
+
+    #[test]
+    fn resident_release_returns_budget_only_after_native_release_succeeds() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(1024));
+        let reservation = budget
+            .reserve_layout(layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            Some(reservation.into_resource_charge()),
+        );
+
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        allocation.release().unwrap();
+        assert_eq!(budget.used_bytes().unwrap(), 0);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn ambiguous_resident_release_failure_retains_budget_charge() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(1024));
+        let reservation = budget
+            .reserve_layout(layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            Some(reservation.into_resource_charge()),
+        );
+
+        backend.fail_next_release();
+        assert!(allocation.release().is_err());
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        assert!(allocation.release().is_err());
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
+    }
+
 }
