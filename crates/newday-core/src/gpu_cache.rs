@@ -6,11 +6,18 @@
 //! by the allocation's residency state and cannot be bypassed by cache eviction.
 
 use crate::{
-    gpu_residency::{GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease, ResidencyError},
-    gpu_retirement::{GpuDeviceGeneration, GpuDeviceOwner, RetirementQueueError, RetirementTicket},
+    gpu_residency::{
+        GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease, ResidencyError,
+    },
+    gpu_retirement::{
+        GpuDeviceGeneration, GpuDeviceOwner, RetirementQueueError, RetirementTicket,
+    },
     graph::CacheKey,
 };
-use std::{collections::{BTreeMap, VecDeque}, sync::Mutex};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Mutex,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuResidentCacheError {
@@ -251,7 +258,10 @@ impl GpuResidentCache {
 
 /// Errors that prevent a cache eviction from entering its retirement backlog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GpuCacheRetirementError { WrongDeviceGeneration, QueuePoisoned }
+pub enum GpuCacheRetirementError {
+    WrongDeviceGeneration,
+    QueuePoisoned,
+}
 
 /// Result of retrying allocations retained after a retirement attempt was blocked.
 #[derive(Debug, Default)]
@@ -270,15 +280,22 @@ pub struct GpuCacheRetirementQueue {
 
 impl GpuCacheRetirementQueue {
     pub fn new(generation: GpuDeviceGeneration) -> Self {
-        Self { generation, pending: Mutex::new(VecDeque::new()) }
+        Self {
+            generation,
+            pending: Mutex::new(VecDeque::new()),
+        }
     }
 
     /// Transfer an evicted allocation, or retain it for a later retry.
     /// Ok(None) means ownership was retained; native release has not occurred.
     pub fn retire_or_defer(
-        &self, device: &GpuDeviceOwner, allocation: GpuResidentAllocation,
+        &self,
+        device: &GpuDeviceOwner,
+        allocation: GpuResidentAllocation,
     ) -> Result<Option<RetirementTicket>, (GpuResidentAllocation, GpuCacheRetirementError)> {
-        if device.generation() != self.generation || allocation.device_generation() != self.generation {
+        if device.generation() != self.generation
+            || allocation.device_generation() != self.generation
+        {
             return Err((allocation, GpuCacheRetirementError::WrongDeviceGeneration));
         }
         match device.retire(allocation) {
@@ -295,15 +312,23 @@ impl GpuCacheRetirementQueue {
     }
 
     /// Retry every allocation currently retained by this queue exactly once.
-    pub fn retry_pending(&self, device: &GpuDeviceOwner) -> Result<GpuCacheRetirementPoll, GpuCacheRetirementError> {
+    pub fn retry_pending(
+        &self,
+        device: &GpuDeviceOwner,
+    ) -> Result<GpuCacheRetirementPoll, GpuCacheRetirementError> {
         if device.generation() != self.generation {
             return Err(GpuCacheRetirementError::WrongDeviceGeneration);
         }
-        let mut pending = self.pending.lock().map_err(|_| GpuCacheRetirementError::QueuePoisoned)?;
+        let mut pending = self
+            .pending
+            .lock()
+            .map_err(|_| GpuCacheRetirementError::QueuePoisoned)?;
         let attempts = pending.len();
         let mut result = GpuCacheRetirementPoll::default();
         for _ in 0..attempts {
-            let Some(allocation) = pending.pop_front() else { break; };
+            let Some(allocation) = pending.pop_front() else {
+                break;
+            };
             match device.retire(allocation) {
                 Ok(ticket) => result.submitted.push(ticket),
                 Err((allocation, error)) => {
@@ -317,9 +342,13 @@ impl GpuCacheRetirementQueue {
     }
 
     pub fn pending_count(&self) -> Result<usize, GpuCacheRetirementError> {
-        self.pending.lock().map(|pending| pending.len()).map_err(|_| GpuCacheRetirementError::QueuePoisoned)
+        self.pending
+            .lock()
+            .map(|pending| pending.len())
+            .map_err(|_| GpuCacheRetirementError::QueuePoisoned)
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,6 +537,7 @@ mod tests {
         assert!(device.is_retired(retried.submitted[0]).unwrap());
         assert_eq!(backlog.pending_count().unwrap(), 0);
     }
+
     #[test]
     fn rejects_allocation_from_another_device_generation() {
         let first = GpuDeviceOwner::with_allocation_budget(Arc::new(MockBackend::new()), 1024);
