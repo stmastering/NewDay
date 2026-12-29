@@ -87,7 +87,8 @@ impl GpuMemoryBudget {
     }
 }
 
-/// Non-cloneable charge; keep it with the native resource until successful release.
+/// Non-cloneable charge. It may be deliberately quarantined when native release
+/// is ambiguous; in that case it must not be dropped while the charge is live.
 #[derive(Debug)]
 pub struct GpuMemoryReservation {
     inner: Arc<Inner>,
@@ -98,6 +99,9 @@ impl GpuMemoryReservation {
     pub fn bytes(&self) -> u64 {
         self.bytes
     }
+
+    /// Release the accounting charge after the native allocation is known to be gone.
+    pub fn release(self) {}
 
     /// Atomically reconcile the estimated reservation with physical allocation bytes.
     pub fn resize(&mut self, new_bytes: u64) -> Result<(), GpuMemoryBudgetError> {
