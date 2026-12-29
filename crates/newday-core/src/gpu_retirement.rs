@@ -557,6 +557,9 @@ pub enum GpuDeviceLifecycleError {
         latest_request_id: u64,
     },
     ForeignRequestTicket,
+    RequestAlreadyCompleted {
+        request_id: u64,
+    },
 }
 
 impl std::fmt::Display for GpuDeviceLifecycleError {
@@ -586,6 +589,7 @@ struct DeviceLifecycleState {
     retired: Vec<Arc<GpuDeviceOwner>>,
     recreation_count: u64,
     latest_request_id: u64,
+    settled_request_id: u64,
 }
 
 /// Serializes replacement of GPU device generations without reusing resources
@@ -614,6 +618,7 @@ impl GpuDeviceLifecycle {
                 retired: Vec::new(),
                 recreation_count: 0,
                 latest_request_id: 0,
+                settled_request_id: 0,
             }),
             allocation_budget_bytes,
         }
@@ -666,12 +671,42 @@ impl GpuDeviceLifecycle {
                 latest_request_id: state.latest_request_id,
             });
         }
+        if ticket.request_id <= state.settled_request_id {
+            return Err(GpuDeviceLifecycleError::RequestAlreadyCompleted {
+                request_id: ticket.request_id,
+            });
+        }
+        state.settled_request_id = ticket.request_id;
         if let Some(previous) = state.active.replace(Arc::clone(&replacement)) {
             previous.invalidate();
             state.retired.push(previous);
             state.recreation_count = state.recreation_count.saturating_add(1);
         }
         Ok(replacement)
+    }
+
+    /// Mark the current request as terminal without replacing the active backend.
+    ///
+    /// This is used when asynchronous backend creation fails or the caller cancels
+    /// recovery. A ticket can be installed or cancelled only once.
+    pub fn cancel_recreation(
+        &self,
+        ticket: GpuDeviceRecreationTicket,
+    ) -> Result<bool, GpuDeviceLifecycleError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        if ticket.lifecycle_id != self.lifecycle_id {
+            return Err(GpuDeviceLifecycleError::ForeignRequestTicket);
+        }
+        if ticket.request_id != state.latest_request_id
+            || ticket.request_id <= state.settled_request_id
+        {
+            return Ok(false);
+        }
+        state.settled_request_id = ticket.request_id;
+        Ok(true)
     }
 
     /// Create a backend and install it as the active generation.
