@@ -184,6 +184,13 @@ impl GpuRenderRuntime {
         if state.latest_ticket != Some(ticket) {
             return Ok(false);
         }
+        if !self
+            .lifecycle
+            .cancel_recreation(ticket)
+            .map_err(GpuRenderRuntimeError::Lifecycle)?
+        {
+            return Ok(false);
+        }
         let previous_generation = state.active.as_ref().map(|active| active.generation());
         state.latest_ticket = None;
         state.phase = GpuRenderRuntimePhase::RecoveryFailed {
@@ -431,6 +438,44 @@ mod tests {
             runtime.status().unwrap().phase,
             GpuRenderRuntimePhase::RecoveryFailed { .. }
         ));
+    }
+
+    #[test]
+    fn completed_runtime_ticket_cannot_be_published_twice() {
+        let runtime = GpuRenderRuntime::new(1024 * 1024, 4096);
+        let ticket = runtime.begin_recreation().unwrap();
+        runtime.install_backend(ticket, trait_backend(40)).unwrap();
+        let duplicate = runtime.install_backend(ticket, trait_backend(41));
+        assert!(matches!(
+            duplicate,
+            Err(GpuRenderRuntimeError::Lifecycle(
+                GpuDeviceLifecycleError::RequestAlreadyCompleted { .. }
+            ))
+        ));
+        assert_eq!(
+            runtime.active_generation().unwrap().unwrap().owner().adapter_id(),
+            AdapterId(40)
+        );
+    }
+
+    #[test]
+    fn failed_runtime_ticket_cannot_be_published_later() {
+        let runtime = GpuRenderRuntime::new(1024 * 1024, 4096);
+        let ticket = runtime.begin_recreation().unwrap();
+        assert!(runtime
+            .fail_recreation(
+                ticket,
+                GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable),
+            )
+            .unwrap());
+        let late = runtime.install_backend(ticket, trait_backend(42));
+        assert!(matches!(
+            late,
+            Err(GpuRenderRuntimeError::Lifecycle(
+                GpuDeviceLifecycleError::RequestAlreadyCompleted { .. }
+            ))
+        ));
+        assert!(runtime.active_generation().unwrap().is_none());
     }
 
     #[test]
