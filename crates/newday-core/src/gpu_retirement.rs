@@ -886,18 +886,21 @@ mod tests {
         let old_allocation = allocation(&first_owner, &first_backend);
 
         let second_owner = lifecycle.create_or_recreate(|| Ok(second_trait)).unwrap();
-        drop(first_owner);
 
+        // The external owner reference and allocation both keep the old backend
+        // generation alive while the controller polls retired generations.
         assert_eq!(lifecycle.poll_retired_generations().unwrap(), 1);
         assert_eq!(
             lifecycle.active_owner().unwrap().unwrap().generation(),
             second_owner.generation()
         );
+        assert!(!first_owner.is_valid());
 
         drop(old_allocation);
+        assert_eq!(first_backend.release_successes.load(Ordering::SeqCst), 1);
+        drop(first_owner);
         assert_eq!(lifecycle.poll_retired_generations().unwrap(), 0);
         assert_eq!(lifecycle.retired_generation_count().unwrap(), 0);
-        assert_eq!(first_backend.release_successes.load(Ordering::SeqCst), 1);
     }
 
     #[test]
