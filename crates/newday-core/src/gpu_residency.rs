@@ -205,7 +205,9 @@ impl ResidentAllocationInner {
             .charge
             .lock()
             .map_err(|_| GpuError::Backend("GPU allocation charge lock poisoned".into()))?;
-        if let Some(charge) = charge_slot.take() { charge.release(); }
+        if let Some(charge) = charge_slot.take() {
+            charge.release();
+        }
         drop(charge_slot);
         self.residency
             .finish_retirement()
@@ -299,17 +301,28 @@ impl GpuResidentAllocation {
     }
 
     pub(crate) fn reserve_sibling_allocation(
-        &self, kind: GpuAllocationKind,
-    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError> {
-        self.inner.allocation_budget.reserve_layout(self.inner.descriptor.layout, kind)
+        &self,
+        kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
+    {
+        self.inner
+            .allocation_budget
+            .reserve_layout(self.inner.descriptor.layout, kind)
     }
 
     pub(crate) fn create_sibling_allocation(
-        &self, descriptor: GpuBufferDescriptor, charge: GpuResourceCharge,
+        &self,
+        descriptor: GpuBufferDescriptor,
+        charge: GpuResourceCharge,
     ) -> GpuResidentAllocation {
-        Self::new_with_charge(Arc::clone(&self.inner.backend), descriptor,
-            self.inner.device_generation, Arc::clone(&self.inner.device_activity),
-            Arc::clone(&self.inner.allocation_budget), Some(charge))
+        Self::new_with_charge(
+            Arc::clone(&self.inner.backend),
+            descriptor,
+            self.inner.device_generation,
+            Arc::clone(&self.inner.device_activity),
+            Arc::clone(&self.inner.allocation_budget),
+            Some(charge),
+        )
     }
 
     pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
@@ -530,11 +543,15 @@ impl RetirementOwner {
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(error)));
         }
-        let mut charge_slot = self.inner.charge.lock().map_err(|_| ReleaseAttemptError::Terminal(
-            ReleaseFailure::Lifecycle(GpuError::Backend(
-                "GPU allocation charge lock poisoned".into(),
-            ))
-        ))?;
+        let mut charge_slot = self
+            .inner
+            .charge
+            .lock()
+            .map_err(|_| {
+                ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(GpuError::Backend(
+                    "GPU allocation charge lock poisoned".into(),
+                )))
+            })?;
         if let Some(charge) = charge_slot.take() { charge.release(); }
         drop(charge_slot);
         if let Err(error) = self.inner.residency.finish_retirement() {
@@ -1204,9 +1221,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
