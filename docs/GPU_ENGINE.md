@@ -196,3 +196,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Exact docs-inclusive head `e6c7bf7a77a61634a2863acb8a53805cd6d6d4cd` triggered CI #1213 and #1214; #1214 was cancelled during rustup/toolchain provisioning. These are infrastructure cancellations, not code failures.
 - Rerun of CI #1212 attempt 2 is now running on code head `57ffa78a59f0e2516ce852da55a41341f39495bf`, which predates the latest docs-only handoff update. Formatting is green; workspace tests are running. The result cannot satisfy the final docs-inclusive PR gate.
 - No new source changes are needed after removal of the unused test import; no Clippy or GPU result is claimed yet.
+
+ 
+## Validation and retry status — 2026-12-29 (PR #39)
+
+- Source/tests: the final budget admission and pin/read-lease retirement regression code contains no unused RetirementQueueError import. The code-only CI #1206 passed all 174 tests before Clippy exposed that unused import; the import was removed in a3057439...
+- CI #1210 on eafa125... and exact-docs CI #1214 on e6c7bf7... were cancelled while provisioning Rust/toolchain dependencies. Exact-docs CI #1212 on 57ffa78... was manually rerun as attempt 2; formatting passed, but the test step was cancelled while downloading dependencies. CI #1213 is still queued/pending for e6c7bf7...
+- Latest docs-inclusive PR HEAD: 6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed. No completed full Windows run exists for this SHA yet. Do not mark the PR green, ready or merged on the basis of prior commits or cancelled runs.
+- PR #39 is Draft, main remains 59bf6b4a76ceb12985da9422789f7948cea5d9bd, and no review threads/reviews are outstanding.

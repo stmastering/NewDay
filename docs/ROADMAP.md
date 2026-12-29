@@ -211,7 +211,7 @@ This parity fixture covers only the mock GPU backend and the strict unary zero-h
 - [x] Under budget pressure, evict LRU cache entries and route them through device-owned retirement; retry deferred retirements and poll accepted releases before attempting allocation.
 - [x] Add constrained-budget admission coverage that rejects a live-source allocation before overcommit and verifies no leaked cache entries.
 - [x] Add pinned-entry coverage using explicit cache pins and read leases: cache entries are removed from ownership, retirement remains deferred and charged while external handles live, then both releases complete after all blockers are dropped.
-- [ ] Pass the full Windows CI matrix on the exact final PR head and inspect every step. Runs #1195/#1196 found two invalid assumptions in the initial fixtures; tests were rewritten to assert actual admission and retirement-lifetime contracts.
+- [ ] Pass a full Windows Rust core CI run on the exact final docs-inclusive PR head: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Previous attempts were cancelled during rustup/toolchain provisioning or when an overlapping run was superseded; no CI failure on the current code head is currently evidenced.
 - [ ] Review concurrent/pinned/in-flight behavior and retain safe failure when eviction cannot release enough physical memory.
 
 This is budget-aware admission for the strict unary zero-halo executor, not a complete backend-wide VRAM manager. Eviction removes cache ownership only; outstanding pins, leases and submissions continue to hold physical allocation charges. GPU fan-out remains disabled.
