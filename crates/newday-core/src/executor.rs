@@ -69,12 +69,18 @@ impl ImageExecutor {
     }
 
     pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self {
-        Self { gpu: Some(gpu), allocation_budget: Some(Arc::new(GpuAllocationBudget::new(u64::MAX))) }
+        Self {
+            gpu: Some(gpu),
+            allocation_budget: Some(Arc::new(GpuAllocationBudget::new(u64::MAX))),
+        }
     }
 
     /// Use an explicit per-backend memory ceiling for temporary GPU buffers.
     pub fn with_gpu_and_budget(gpu: Arc<dyn GpuBackend>, budget: Arc<GpuAllocationBudget>) -> Self {
-        Self { gpu: Some(gpu), allocation_budget: Some(budget) }
+        Self {
+            gpu: Some(gpu),
+            allocation_budget: Some(budget),
+        }
     }
 
     pub fn has_gpu(&self) -> bool {
@@ -156,12 +162,21 @@ impl ImageExecutor {
             }
         }
 
-        let mut reservation = self.allocation_budget.as_ref()
+        let mut reservation = self
+            .allocation_budget
+            .as_ref()
             .ok_or(ExecutionError::GpuUnavailable)?
             .reserve_layout(layout, GpuAllocationKind::Upload)
-            .map_err(|error| ExecutionError::Gpu(GpuError::Backend(format!("GPU allocation admission failed: {error}"))))?;
+            .map_err(|error| {
+                ExecutionError::Gpu(GpuError::Backend(format!(
+                    "GPU allocation admission failed: {error}"
+                )))
+            })?;
         let descriptor = gpu.upload(layout, &input)?;
-        if descriptor.layout != layout || descriptor.adapter != gpu.adapter_id() || descriptor.allocation_bytes < layout.byte_len()? {
+        if descriptor.layout != layout
+            || descriptor.adapter != gpu.adapter_id()
+            || descriptor.allocation_bytes < layout.byte_len()?
+        {
             if gpu.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
             return Err(ExecutionError::Gpu(GpuError::Backend("GPU upload descriptor mismatch".into())));
         }
@@ -288,8 +303,17 @@ struct GpuBufferGuard<'a> {
 }
 
 impl<'a> GpuBufferGuard<'a> {
-    fn new(backend: &'a dyn GpuBackend, id: crate::gpu::GpuBufferId, charge: GpuResourceCharge) -> Self {
-        Self { backend, id, released: false, charge: Some(charge) }
+    fn new(
+        backend: &'a dyn GpuBackend,
+        id: crate::gpu::GpuBufferId,
+        charge: GpuResourceCharge,
+    ) -> Self {
+        Self {
+            backend,
+            id,
+            released: false,
+            charge: Some(charge),
+        }
     }
 
     fn release(mut self) -> Result<(), GpuError> {
