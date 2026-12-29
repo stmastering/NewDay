@@ -373,7 +373,7 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 ## Current continuation — budget-aware GPU cache eviction (2026-12-29)
 
 - PR #38 merged at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`; full Windows CI #1163 passed on its exact head `3988c965e47b7efe2e9f99af6b0a9dfbdf612cca`. Post-merge main CI #1188 is pending.
-- PR #39 branch `work/gpu-budget-aware-cache-eviction-v1` was rebased onto the new `main` commit `59bf6b4a76ceb12985da9422789f7948cea5d9bd`; exact current head is `ad05b8c051bc6ee22dfa0704efe3a3164d81b940`.
+- PR #39 branch `work/gpu-budget-aware-cache-eviction-v1` was rebased onto `main` commit `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. Windows CI #1191 found remaining rustfmt-only differences; corrected at exact code head `9958064629c1baf3b81b6254a1907875ebe2d757`. A fresh full docs-inclusive CI is required.
 - Added deterministic LRU eviction access and budget-aware admission in `GpuLinearChainExecutor` before source upload and each output allocation.
 - Evicted resources enter the device-owned retirement path; budget charges remain held until native release is confirmed. Pinned, leased or in-flight resources cannot be force-freed; if they block admission, execution returns a safe budget error.
 - Added constrained-budget regressions that force LRU eviction, prove pinned cache entries remain charged and block overcommit, and verify deferred retirement releases charges after pins are dropped.
