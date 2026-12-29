@@ -576,6 +576,7 @@ impl GpuBackend for WgpuBackend {
                 | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         }));
+        self.ensure_device_alive()?;
 
         let mut next = self.next_buffer_id.lock().map_err(lock_error)?;
         let id = GpuBufferId(*next);
@@ -717,11 +718,20 @@ impl GpuBackend for WgpuBackend {
         receiver
             .recv()
             .map_err(|error| GpuError::Backend(error.to_string()))?
-            .map_err(|error| GpuError::Backend(error.to_string()))?;
+            .map_err(|error| {
+                self.device_loss
+                    .error()
+                    .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+            })?;
 
+        self.ensure_device_alive()?;
         let mapped = slice
             .get_mapped_range()
-            .map_err(|error| GpuError::Backend(error.to_string()))?;
+            .map_err(|error| {
+                self.device_loss
+                    .error()
+                    .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+            })?;
         let tight_row = usize::try_from(u64::from(layout.width) * layout.format.bytes_per_pixel())
             .map_err(|_| GpuError::SizeOverflow)?;
         let stride = usize::try_from(layout.bytes_per_row).map_err(|_| GpuError::SizeOverflow)?;
