@@ -789,6 +789,14 @@ mod manager_tests {
         assert_eq!(manager.retired_generation_count().unwrap(), 1);
         assert_eq!(backend.released.load(Ordering::SeqCst), 0);
         assert!(!old_owner.is_retired(ticket).unwrap());
+
+        backend.completed.insert(91);
+        let poll = manager.poll_retired().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert_eq!(poll.drained_generations, 1);
+        assert_eq!(manager.retired_generation_count().unwrap(), 0);
+        assert_eq!(backend.released.load(Ordering::SeqCst), 1);
+        assert!(old_owner.is_retired(ticket).unwrap());
     }
 }
 
