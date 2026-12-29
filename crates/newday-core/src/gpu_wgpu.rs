@@ -19,6 +19,7 @@ use crate::gpu::{
     GpuError, GpuKernel, GpuKernelParameters, GpuPixelFormat, GpuReadback, GpuSubmission,
 };
 use crate::gpu_retirement::{GpuDeviceLifecycle, GpuDeviceLifecycleError, GpuDeviceOwner};
+use crate::gpu_runtime::{GpuRuntimeCoordinator, GpuRuntimeCoordinatorError};
 
 struct BufferEntry {
     buffer: Arc<wgpu::Buffer>,
@@ -96,6 +97,27 @@ impl WgpuBackend {
             .await
             .map_err(GpuDeviceLifecycleError::Backend)?;
         lifecycle.create_or_recreate(|| Ok(backend))
+    }
+
+    /// Request a fresh backend asynchronously and install it through the
+    /// generation-safe runtime coordinator.
+    ///
+    /// The recreation ticket is issued before the first await. If another
+    /// request starts while this adapter/device is being created, this
+    /// candidate is rejected when it completes late and cannot replace the
+    /// newer request's device generation. A failed request leaves the active
+    /// owner unchanged while invalidating older in-flight candidates.
+    pub async fn request_into_runtime_async(
+        runtime: &GpuRuntimeCoordinator,
+        force_fallback_adapter: bool,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuRuntimeCoordinatorError> {
+        let request = runtime.begin_recreation()?;
+        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter)
+            .await
+            .map_err(|error| {
+                GpuRuntimeCoordinatorError::Lifecycle(GpuDeviceLifecycleError::Backend(error))
+            })?;
+        runtime.install_backend(request, backend)
     }
 
     /// Asynchronously create a fresh backend and wrap it in a new device owner.
