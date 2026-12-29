@@ -663,15 +663,11 @@ impl GpuResidentTile {
             || descriptor.adapter != backend.adapter_id()
             || descriptor.allocation_bytes < layout.byte_len()?
         {
-            if backend.release(descriptor.id).is_err() {
-                drop(reservation.into_resource_charge());
-            }
+            if backend.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
         if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
-            if backend.release(descriptor.id).is_err() {
-                drop(reservation.into_resource_charge());
-            }
+            if backend.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
             return Err(TileExecutionError::Operation(format!("GPU descriptor rejected: {error}")));
         }
         Ok(Self {
