@@ -280,3 +280,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Existing `request_async` remains the lower-level backend factory. The sync owner helper remains available but is explicitly not intended for UI/event-loop threads; use the async helper from the application's runtime.
 - Added a wgpu integration regression that requests two fallback devices, checks generation replacement, rejects an old native buffer in the new generation, retires it through the old owner and verifies old-generation collection.
 - CI uses the configured fallback-adapter path; this is not a substitute for testing device loss and recovery on real discrete/integrated hardware. GPU fan-out remains disabled.
+
+
+## Runtime integration boundary — desktop application not yet present
+
+- Core now provides typed one-shot CPU fallback, a backend-neutral `GpuDeviceLifecycle`, and `WgpuBackend::request_into_lifecycle_async`.
+- The workspace currently contains only `newday-core` and `newday-rcd`; it does not contain a window/event-loop host. Therefore no runtime/UI automatically initiates recovery or publishes the replacement owner to an editor.
+- The future application host must own the lifecycle controller, serialize async recovery requests, guard against out-of-order completions, rebuild cache/executor state for the new generation, and keep the UI responsive while CPU fallback is available.
+- Old-generation caches and native allocations are never migrated. Construct fresh generation-bound GPU state after successful replacement. GPU fan-out remains disabled.
