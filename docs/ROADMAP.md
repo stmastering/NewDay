@@ -311,3 +311,16 @@ The cache object remains bound to one immutable generation. A replacement device
 - [ ] Add explicit replacement-device creation and old-generation lifecycle tests.
 
 CPU fallback is delegated to caller-registered CPU `TileOperation` implementations and CPU `TileSource`; there is no implicit GPU-parameter translation. The coordinator attempts GPU once and CPU once only for a typed terminal device-loss report. GPU fan-out remains disabled.
+
+
+## Device recreation — core lifecycle management
+
+- [x] Add a backend-neutral lifecycle controller with a caller-provided factory.
+- [x] Create and validate replacement backend before swapping active owner; preserve active generation on factory failure.
+- [x] Invalidate and retain previous owner after successful replacement; each replacement receives a fresh generation, allocation budget and retirement queue.
+- [x] Verify that the new generation rejects old allocations while the old owner can still retire them.
+- [x] Retain the old generation until external allocation handles are dropped and retirement queues are drained.
+- [ ] Add concrete wgpu adapter/device re-request factory and platform-specific recovery policy.
+- [ ] Validate loss/recreate cycle on real GPU hardware and document backend/device-loss reasons surfaced by wgpu.
+
+The controller does not migrate native allocations. Cached GPU outputs are generation-bound and must be discarded; callers should rerender from CPU source using the one-shot CPU fallback until a replacement GPU generation is active. GPU fan-out remains disabled.
