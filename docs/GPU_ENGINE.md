@@ -281,3 +281,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Added a wgpu integration regression that requests two fallback devices, checks generation replacement, rejects an old native buffer in the new generation, retires it through the old owner and verifies old-generation collection.
 - PR #48 merged as `624987612051db2c5128fce500d07b72b399ea8c`. Exact-head pull_request CI #1347 (run ID `52611311521`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Post-merge main CI #52612413048 was still running when this status was recorded; verify its final result before closing the gate.
 - CI uses the configured fallback-adapter path; this is not a substitute for testing device loss and recovery on real discrete/integrated hardware. GPU fan-out remains disabled.
+
+
+## Generation-aware GPU render runtime — working branch (2026-12-29)
+
+- Added lifecycle request tickets: every recreation attempt reserves a monotonic request ID before backend creation. Only the newest ticket can install its backend; a request that finishes late is rejected as superseded and cannot replace a newer device.
+- The wgpu lifecycle factory now reserves its ticket before awaiting adapter/device creation, preserving the existing active owner if creation fails and preventing out-of-order async completion from publishing stale devices.
+- Added `GpuRenderRuntime` as the application-facing coordinator. It publishes immutable generation snapshots containing one `GpuDeviceOwner` and one matching `GpuLinearChainExecutor`, whose resident cache and retirement queue are constructed for that generation.
+- Existing render callers may retain the prior snapshot for in-flight work/cleanup. New callers receive only the current valid generation; an invalidated or lost owner is not returned as render-ready.
+- Runtime state distinguishes Unavailable, Ready, Recovering and RecoveryFailed. A failed manual recovery preserves the previous owner reference and its validity state; a lost old device remains unavailable and the existing CPU fallback path stays authoritative.
+- This remains a core runtime API, not a desktop shell/UI integration. The UI framework remains undecided. Real integrated/discrete GPU loss-and-recovery testing is still required; GPU fan-out remains disabled.
