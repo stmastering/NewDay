@@ -181,7 +181,7 @@ The new primitives do not change the execution boundary: `GraphTileExecutor` rem
 - [x] Review the complete five-file implementation/documentation diff against `main`.
 - [x] Synchronize documentation and open PR #37.
 - [x] Pass final Windows CI #1134 on exact docs-inclusive head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
-- [ ] Merge PR #37 after final exact-head review; verify post-merge `main` CI before starting the next GPU milestone.
+- [x] PR #37 merged as `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows Rust core CI #1135 passed on `main`.
 
 This milestone covers only the strict unary zero-halo GPU linear-chain path. `GraphTileExecutor` remains CPU-backed; GPU fan-out, arbitrary DAG execution, device-loss recovery and comprehensive backend-wide VRAM management remain out of scope.
 
