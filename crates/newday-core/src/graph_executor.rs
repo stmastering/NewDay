@@ -3829,6 +3829,7 @@ mod wgpu_residency_tests {
             assert!((pixel[2] - 2.0 * multiplier).abs() <= 1e-6);
             assert!((pixel[3] - 0.25).abs() <= 1e-6);
         }
+    }
 
     #[test]
     fn generation_manager_replaces_executor_and_never_reuses_old_generation() {
@@ -3857,6 +3858,5 @@ mod wgpu_residency_tests {
 
         manager.clear().unwrap();
         assert!(manager.active().unwrap().is_none());
-    }
     }
 }
