@@ -545,15 +545,11 @@ impl RetirementOwner {
                 error,
             )));
         }
-        let mut charge_slot = self
-            .inner
-            .charge
-            .lock()
-            .map_err(|_| {
-                ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(GpuError::Backend(
-                    "GPU allocation charge lock poisoned".into(),
-                )))
-            })?;
+        let mut charge_slot = self.inner.charge.lock().map_err(|_| {
+            ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(GpuError::Backend(
+                "GPU allocation charge lock poisoned".into(),
+            )))
+        })?;
         if let Some(charge) = charge_slot.take() {
             charge.release();
         }
