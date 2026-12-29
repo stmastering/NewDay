@@ -97,7 +97,7 @@ impl GpuAllocationReservation {
     }
 
     pub fn reserved_bytes(&self) -> u64 {
-        self.reservation.as_ref().map_or(0, GpuMemoryReservation::bytes)
+        self.reservation.bytes()
     }
 
     /// Reconcile estimate against physical bytes from the backend descriptor.
@@ -134,7 +134,7 @@ pub struct GpuResourceCharge {
 
 impl GpuResourceCharge {
     pub fn bytes(&self) -> u64 {
-        self.reservation.bytes()
+        self.reservation.as_ref().map_or(0, GpuMemoryReservation::bytes)
     }
 
     pub fn kind(&self) -> GpuAllocationKind {
@@ -145,6 +145,17 @@ impl GpuResourceCharge {
     pub fn release(mut self) {
         if let Some(reservation) = self.reservation.take() {
             reservation.release();
+        }
+    }
+}
+
+impl Drop for GpuResourceCharge {
+    fn drop(&mut self) {
+        // A charge without confirmed native release is intentionally retained.
+        // Forgetting only the reservation keeps the budget's Arc alive and avoids
+        // falsely advertising memory as available after an ambiguous release.
+        if let Some(reservation) = self.reservation.take() {
+            std::mem::forget(reservation);
         }
     }
 }
@@ -190,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn physical_descriptor_reconciles_exact_charge_until_owner_drop() {
+    fn physical_descriptor_reconciles_exact_charge_until_confirmed_release() {
         let budget = GpuAllocationBudget::new(2048);
         let mut reservation = budget
             .reserve_layout(layout(), GpuAllocationKind::Buffer)
@@ -202,8 +213,18 @@ mod tests {
 
         let owner = reservation.into_resource_charge();
         assert_eq!(owner.bytes(), 1536);
-        drop(owner);
+        owner.release();
         assert_eq!(budget.used_bytes().unwrap(), 0);
+    }
+
+    #[test]
+    fn dropping_charge_without_confirmed_release_keeps_budget_reserved() {
+        let budget = GpuAllocationBudget::new(1024);
+        let reservation = budget.reserve_layout(layout(), GpuAllocationKind::Buffer).unwrap();
+        let charge = reservation.into_resource_charge();
+        drop(charge);
+        assert_eq!(budget.used_bytes().unwrap(), 256);
+        assert_eq!(budget.available_bytes().unwrap(), 768);
     }
 
     #[test]
