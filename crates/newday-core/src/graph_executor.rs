@@ -1585,7 +1585,6 @@ pub enum GpuFallbackSource {
     CpuAfterDeviceLoss,
 }
 
-#[derive(Debug, Clone, PartialEq)]
 /// Owns the currently usable GPU executor and replaces it at device-generation
 /// boundaries. Every executor is constructed with the exact shared owner returned
 /// by the lifecycle coordinator; caches are never reused across generations.
@@ -1677,6 +1676,7 @@ impl GpuExecutorGenerationManager {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct GpuFallbackResult {
     pub tile: TileRgba32f,
     pub source: GpuFallbackSource,
