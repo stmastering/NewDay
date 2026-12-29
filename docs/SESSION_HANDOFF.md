@@ -212,3 +212,66 @@ Always refresh live branch, PR and CI state before merging.
 - Both exact PR heads passed the complete Windows CI job: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - GPU fan-out remains disabled. The general graph executor remains CPU-backed; the narrow GPU executor is still unary and zero-halo.
 - Next priority: define and test a bounded resident GPU cache / VRAM budget with checked accounting, cache pins, in-flight submission protection, deterministic eviction and cancellation-safe retirement. Do not evict pinned, leased, or incomplete resources. Follow with device-loss recovery and deterministic CPU fallback. Only then proceed to executable multi-branch parity and fan-out.
+
+
+## Current continuation snapshot — 2026-12-29 (PR #33 open; GPU allocation-budget integration)
+
+Working branch: `work/gpu-budget-resource-integration-v1`.
+PR: https://github.com/stmastering/NewDay/pull/33
+Latest code head before this documentation update: `80b6293f09b8d3ee0e1d0377fcc90c8966e82ffb`.
+Base: `main`. Do not merge until the exact final PR head passes the full Windows CI matrix and the failure/retirement paths are reviewed.
+
+### What has been done
+
+- PR #29 introduced checked GPU memory-budget reservations and accounting primitives. It was intentionally not merged as a complete solution because the accounting was not yet attached to real resource lifetimes.
+- PR #32 added a generation-scoped allocation-budget contract. Its initial test-value mismatch was corrected in commit `a9ed7f0a1eeea14f54ce73101932594979f57b8a`; Windows CI run #985 passed on that PR head.
+- PR #33 carries the integration work on an isolated branch:
+  - `GpuDeviceOwner` owns a shared allocation budget for its device generation and exposes an explicit budget-configured construction path.
+  - The default owner budget is non-restrictive (`u64::MAX`): this enables accounting without inventing a universal VRAM cap. Callers may provide a finite budget explicitly.
+  - Graph tile uploads reserve capacity before backend upload, then reconcile the reservation against the returned physical buffer descriptor.
+  - Resident output allocations reserve capacity before backend allocation and transfer the resulting charge into the output allocation's lifetime owner.
+  - Resident allocation charge is released only after the backend confirms native buffer release. An ambiguous native release failure retains the charge conservatively rather than falsely reporting the memory as free.
+  - The temporary `ImageExecutor` GPU upload path has matching reservation, descriptor reconciliation and RAII release accounting.
+  - The integration preserves the narrow GPU execution boundary: it does not turn the general `GraphTileExecutor` into a GPU executor and does not enable fan-out.
+
+### What is not yet verified / remaining limitations
+
+- PR #33 is still a draft. At the last status check, Windows Actions run #1025 (ID `52426224055`) was pending; there was no completed test result for the exact PR head `80b6293f...`.
+- Do not claim formatting, workspace tests, Clippy, GPU feature check or GPU feature tests passed for PR #33 until the exact final head has a completed successful run.
+- Budget integration currently covers the resident graph upload/output paths and temporary `ImageExecutor` uploads. It is not yet a complete global accounting/eviction system for every possible backend allocation.
+- Conservative retention on ambiguous native release protects accounting correctness but can leave a charge permanently occupied. A later recovery/reconciliation design must not free it without proof that the native allocation is gone.
+- There is no GPU cache eviction policy, no cache-wide pin/budget integration, no device-loss recovery, and no executable general DAG/fan-out runtime.
+- The PR #29 and #32 work remains unmerged; PR #33 is the integration candidate. Re-evaluate overlap and supersession only after PR #33 is validated.
+
+### Where work stopped
+
+The implementation changes are committed to the isolated PR #33 branch. Windows CI run #1036 on `a2ce802...` failed at `cargo fmt --all -- --check`; tests, Clippy and GPU checks were skipped. The log identified remaining rustfmt differences in `executor.rs`, `gpu_residency.rs` and `graph_executor.rs`. These were corrected in commits `4b39dea`, `17c0998` and `c33125c`; the latest PR head is `c33125c94c40a527808d7fb10b059ac56d3680e4`. A fresh full Windows CI run for this exact head is still required. Do not merge or alter `main` while validation is incomplete.
+
+### Next plan, in order
+
+1. Complete Windows CI for the exact PR #33 head: format, workspace tests, Clippy, GPU feature check and GPU feature tests. Inspect full logs rather than relying only on the overall status.
+2. Audit all allocation and cleanup branches: reservation failure before native work; backend allocation/upload failure; descriptor mismatch; duplicate/aliased IDs; successful release; synchronization retry; terminal native release failure; owner drop and retirement-queue drain. Add regression tests for accounting and native-resource lifetime correspondence.
+3. Review the budget API and document its accounting scope, finite-limit configuration and conservative quarantine behavior. Merge PR #33 only after exact-head CI and final diff review.
+4. Consolidate or close the overlapping PR #29/#32 only after confirming PR #33 fully supersedes the intended behavior; do not merge overlapping primitives independently.
+5. Integrate budget reservations with GPU-resident cache ownership and cache pins. Design deterministic eviction that never evicts leased, pinned, in-flight or incompletely retired resources.
+6. Add device-loss detection/recreation and deterministic CPU fallback with stale-generation rejection.
+7. Only after those safety gates, implement executable multi-branch/fan-out GPU graph execution and CPU/GPU numerical parity. Keep the current strict unary executor as a safe fallback.
+8. Resume measured image-quality and application work: RAW/DCP and color management, transform caching, non-destructive document/history, preview/export and the Windows UI. Measure real end-to-end performance rather than optimizing isolated synthetic tests.
+
+### Continuation rules
+
+- Keep working in `work/gpu-budget-resource-integration-v1` or a new clearly named work branch; never push these unfinished changes directly to `main`.
+- Treat CI results as valid only for the exact commit SHA tested.
+- Preserve the CPU reference path and current strict GPU preflight boundary.
+- Never describe budget accounting as complete VRAM management, or planner support as executable fan-out.
+- Keep this handoff, roadmap, changelog and GPU engine documentation synchronized after each material milestone.
+
+
+## Follow-up validation — 2026-12-29
+
+- PR merge-check run #1044 used synthetic merge SHA `e990eb8780ef1304ccee15e24cd6e0fb651787a2` and failed at `cargo fmt --all -- --check`. The remaining differences were all in `gpu_residency.rs`: the charge-slot lock expression and several test constructor calls. No tests, Clippy or GPU checks ran.
+- Corrected the reported formatting in commit `acaa063326b5b51fbe6bf86675d7c3de072eff88`.
+- Added two regression tests in `65fa68b00379fa24d5c416743998843d5bb8888c`: confirmed resident native release returns the budget charge; ambiguous native release failure retains the charge and is not retried.
+- Follow-up commit `f6f624c` corrected the remaining rustfmt differences reported by runs #1050/#1051; commit `2d372ef` removed the final extra blank line. A test helper then required the same reservation/reconciliation contract as production allocations and was corrected in commit `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`.
+- Windows CI run #1056 (ID `52429723839`) passed on that exact head. All steps succeeded: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- PR #33 remains draft pending final patch review and merge preparation. The PR description and older status paragraphs above are historical snapshots; current status is the exact head and run #1056 recorded here.

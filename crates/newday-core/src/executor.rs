@@ -8,6 +8,7 @@ use crate::{
         AdapterId, GpuBackend, GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat,
         GpuSubmission,
     },
+    gpu_allocation_budget::{GpuAllocationBudget, GpuAllocationKind, GpuResourceCharge},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,15 +60,30 @@ impl From<GpuError> for ExecutionError {
 /// GPU transfers are explicit; host pixels change only after a validated readback.
 pub struct ImageExecutor {
     gpu: Option<Arc<dyn GpuBackend>>,
+    allocation_budget: Option<Arc<GpuAllocationBudget>>,
 }
 
 impl ImageExecutor {
     pub fn cpu_only() -> Self {
-        Self { gpu: None }
+        Self {
+            gpu: None,
+            allocation_budget: None,
+        }
     }
 
     pub fn with_gpu(gpu: Arc<dyn GpuBackend>) -> Self {
-        Self { gpu: Some(gpu) }
+        Self {
+            gpu: Some(gpu),
+            allocation_budget: Some(Arc::new(GpuAllocationBudget::new(u64::MAX))),
+        }
+    }
+
+    /// Use an explicit per-backend memory ceiling for temporary GPU buffers.
+    pub fn with_gpu_and_budget(gpu: Arc<dyn GpuBackend>, budget: Arc<GpuAllocationBudget>) -> Self {
+        Self {
+            gpu: Some(gpu),
+            allocation_budget: Some(budget),
+        }
     }
 
     pub fn has_gpu(&self) -> bool {
@@ -149,8 +165,37 @@ impl ImageExecutor {
             }
         }
 
+        let mut reservation = self
+            .allocation_budget
+            .as_ref()
+            .ok_or(ExecutionError::GpuUnavailable)?
+            .reserve_layout(layout, GpuAllocationKind::Upload)
+            .map_err(|error| {
+                ExecutionError::Gpu(GpuError::Backend(format!(
+                    "GPU allocation admission failed: {error}"
+                )))
+            })?;
         let descriptor = gpu.upload(layout, &input)?;
-        let resource = GpuBufferGuard::new(gpu, descriptor.id);
+        if descriptor.layout != layout
+            || descriptor.adapter != gpu.adapter_id()
+            || descriptor.allocation_bytes < layout.byte_len()?
+        {
+            if gpu.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
+            return Err(ExecutionError::Gpu(GpuError::Backend(
+                "GPU upload descriptor mismatch".into(),
+            )));
+        }
+        if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
+            if gpu.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
+            return Err(ExecutionError::Gpu(GpuError::Backend(format!(
+                "GPU descriptor rejected: {error}"
+            ))));
+        }
+        let resource = GpuBufferGuard::new(gpu, descriptor.id, reservation.into_resource_charge());
         let (submission, output) = {
             let submission = gpu.dispatch(descriptor.id, parameters)?;
             gpu.synchronize(submission)?;
@@ -265,28 +310,40 @@ struct GpuBufferGuard<'a> {
     backend: &'a dyn GpuBackend,
     id: crate::gpu::GpuBufferId,
     released: bool,
+    charge: Option<GpuResourceCharge>,
 }
 
 impl<'a> GpuBufferGuard<'a> {
-    fn new(backend: &'a dyn GpuBackend, id: crate::gpu::GpuBufferId) -> Self {
+    fn new(
+        backend: &'a dyn GpuBackend,
+        id: crate::gpu::GpuBufferId,
+        charge: GpuResourceCharge,
+    ) -> Self {
         Self {
             backend,
             id,
             released: false,
+            charge: Some(charge),
         }
     }
 
     fn release(mut self) -> Result<(), GpuError> {
         self.backend.release(self.id)?;
         self.released = true;
+        if let Some(charge) = self.charge.take() {
+            charge.release();
+        }
         Ok(())
     }
 }
 
 impl Drop for GpuBufferGuard<'_> {
     fn drop(&mut self) {
-        if !self.released {
-            let _ = self.backend.release(self.id);
+        if !self.released && self.backend.release(self.id).is_ok() {
+            self.released = true;
+            if let Some(charge) = self.charge.take() {
+                charge.release();
+            }
         }
     }
 }

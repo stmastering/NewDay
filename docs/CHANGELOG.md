@@ -78,3 +78,13 @@
 - Added deterministic processing-graph ordering, descendant invalidation, 256-bit cache fingerprints and backward ROI propagation.
 - Added a byte-budgeted LRU tile cache and a priority-aware CPU scheduler with cooperative cancellation.
 - Documented architecture, third-party licensing, RAW pipeline, color management, performance and GPU direction.
+
+
+## 2026-12-29 — Unreleased: GPU allocation-budget integration (PR #33, validation pending)
+
+- Added generation-scoped GPU allocation budget ownership to `GpuDeviceOwner`, including an explicit finite-budget construction path and a non-restrictive tracking default.
+- Added pre-allocation reservations and physical descriptor reconciliation for graph resident uploads and output buffers.
+- Attached allocation charges to resident resource lifetimes; charges are released only after confirmed native release. Ambiguous release failures retain accounting conservatively.
+- Added matching accounting to temporary `ImageExecutor` GPU upload buffers.
+- Windows CI run #1056 (ID `52429723839`) passed on exact head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
+- Final patch review remains required before merge. This is not yet a complete global VRAM cache/eviction system and does not enable GPU fan-out or device-loss recovery.

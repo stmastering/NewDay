@@ -12,6 +12,7 @@ use std::{
 use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
     gpu::{GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
+    gpu_allocation_budget::GpuAllocationKind,
     gpu_residency::GpuResidentAllocation,
     gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
@@ -655,16 +656,31 @@ impl GpuResidentTile {
         backend
             .capabilities()
             .validate_storage_bytes(layout.byte_len()?)?;
+        let mut reservation = device
+            .reserve_allocation(layout, GpuAllocationKind::Upload)
+            .map_err(|error| {
+                TileExecutionError::Operation(format!("GPU allocation admission failed: {error}"))
+            })?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
         if descriptor.layout != layout
             || descriptor.adapter != backend.adapter_id()
             || descriptor.allocation_bytes < layout.byte_len()?
         {
-            let _ = backend.release(descriptor.id);
+            if backend.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
+        if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
+            if backend.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
+            return Err(TileExecutionError::Operation(format!(
+                "GPU descriptor rejected: {error}"
+            )));
+        }
         Ok(Self {
-            allocation: device.create_allocation(descriptor),
+            allocation: device.create_allocation(descriptor, reservation.into_resource_charge()),
             roi: tile.roi,
         })
     }
@@ -802,26 +818,36 @@ fn allocate_resident_output(
     let _device_work = input
         .acquire_device_work()
         .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+    let mut reservation = input
+        .reserve_sibling_allocation(GpuAllocationKind::Buffer)
+        .map_err(|error| {
+            TileExecutionError::Operation(format!("GPU allocation admission failed: {error}"))
+        })?;
     let descriptor = input.backend().allocate(input.layout())?;
-    // A broken backend must not return the live input ID for a new allocation;
-    // releasing that ID here would destroy the still-owned input resource.
+    // Never release a duplicate ID: it aliases the still-live input allocation.
     if descriptor.id == input.descriptor().id {
+        drop(reservation);
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
     if descriptor.layout != input.layout()
         || descriptor.adapter != input.adapter_id()
         || descriptor.allocation_bytes < input.layout().byte_len()?
     {
-        let _ = input.backend().release(descriptor.id);
+        if input.backend().release(descriptor.id).is_err() {
+            drop(reservation.into_resource_charge());
+        }
         return Err(TileExecutionError::UnsupportedGpuTile);
     }
+    if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
+        if input.backend().release(descriptor.id).is_err() {
+            drop(reservation.into_resource_charge());
+        }
+        return Err(TileExecutionError::Operation(format!(
+            "GPU descriptor rejected: {error}"
+        )));
+    }
     Ok(GpuResidentOutput {
-        allocation: GpuResidentAllocation::new(
-            Arc::clone(input.backend()),
-            descriptor,
-            input.device_generation(),
-            Arc::clone(input.device_activity()),
-        ),
+        allocation: input.create_sibling_allocation(descriptor, reservation.into_resource_charge()),
         roi,
     })
 }

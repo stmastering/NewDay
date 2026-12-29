@@ -4,6 +4,9 @@
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
+use crate::gpu_allocation_budget::{
+    GpuAllocationBudget, GpuAllocationKind, GpuAllocationReservation, GpuResourceCharge,
+};
 use crate::gpu_retirement::{GpuDeviceActivity, GpuDeviceGeneration, GpuDeviceWorkGuard};
 use std::collections::BTreeMap;
 use std::sync::{
@@ -112,6 +115,8 @@ struct ResidentAllocationInner {
     device_activity: Arc<GpuDeviceActivity>,
     residency: GpuResidency,
     lifecycle: Mutex<AllocationLifecycle>,
+    charge: Mutex<Option<GpuResourceCharge>>,
+    allocation_budget: Arc<GpuAllocationBudget>,
 }
 
 impl ResidentAllocationInner {
@@ -196,6 +201,14 @@ impl ResidentAllocationInner {
         // Native release succeeded. Even if bookkeeping is poisoned, never call
         // backend.release again for this ID.
         self.set_lifecycle(AllocationLifecycle::Released)?;
+        let mut charge_slot = self
+            .charge
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation charge lock poisoned".into()))?;
+        if let Some(charge) = charge_slot.take() {
+            charge.release();
+        }
+        drop(charge_slot);
         self.residency
             .finish_retirement()
             .map_err(residency_error_to_gpu)
@@ -239,11 +252,13 @@ impl std::fmt::Debug for GpuResidentAllocation {
 }
 
 impl GpuResidentAllocation {
-    pub(crate) fn new(
+    pub(crate) fn new_with_charge(
         backend: Arc<dyn GpuBackend>,
         descriptor: GpuBufferDescriptor,
         device_generation: GpuDeviceGeneration,
         device_activity: Arc<GpuDeviceActivity>,
+        allocation_budget: Arc<GpuAllocationBudget>,
+        charge: Option<GpuResourceCharge>,
     ) -> Self {
         let id = loop {
             let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
@@ -265,6 +280,8 @@ impl GpuResidentAllocation {
                 device_activity,
                 residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
+                charge: Mutex::new(charge),
+                allocation_budget,
             }),
         }
     }
@@ -281,6 +298,31 @@ impl GpuResidentAllocation {
         Ok(Self {
             inner: Arc::clone(&self.inner),
         })
+    }
+
+    pub(crate) fn reserve_sibling_allocation(
+        &self,
+        kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
+    {
+        self.inner
+            .allocation_budget
+            .reserve_layout(self.inner.descriptor.layout, kind)
+    }
+
+    pub(crate) fn create_sibling_allocation(
+        &self,
+        descriptor: GpuBufferDescriptor,
+        charge: GpuResourceCharge,
+    ) -> GpuResidentAllocation {
+        Self::new_with_charge(
+            Arc::clone(&self.inner.backend),
+            descriptor,
+            self.inner.device_generation,
+            Arc::clone(&self.inner.device_activity),
+            Arc::clone(&self.inner.allocation_budget),
+            Some(charge),
+        )
     }
 
     pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
@@ -503,6 +545,15 @@ impl RetirementOwner {
                 error,
             )));
         }
+        let mut charge_slot = self.inner.charge.lock().map_err(|_| {
+            ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(GpuError::Backend(
+                "GPU allocation charge lock poisoned".into(),
+            )))
+        })?;
+        if let Some(charge) = charge_slot.take() {
+            charge.release();
+        }
+        drop(charge_slot);
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
                 residency_error_to_gpu(error),
@@ -1169,11 +1220,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let lease = allocation.acquire_read_lease().unwrap();
         drop(allocation);
@@ -1187,11 +1240,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let owner = allocation.enqueue_retirement().unwrap();
 
@@ -1206,11 +1261,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
@@ -1233,11 +1290,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
@@ -1252,11 +1311,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         allocation
             .record_submission(GpuSubmission { sequence: 9 })
@@ -1279,11 +1340,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let submission = GpuSubmission { sequence: 91 };
 
@@ -1303,11 +1366,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
 
         backend.fail_next_release();
@@ -1325,11 +1390,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
 
         allocation.prepare_readback().unwrap();
@@ -1350,11 +1417,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = Arc::new(GpuResidentAllocation::new(
+        let allocation = Arc::new(GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         ));
         let barrier = Arc::new(Barrier::new(2));
 
@@ -1397,11 +1466,13 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        let allocation = GpuResidentAllocation::new(
+        let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let shared = allocation.try_clone_handle().unwrap();
 
@@ -1410,5 +1481,55 @@ mod allocation_tests {
         drop(shared);
         allocation.release().unwrap();
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn resident_release_returns_budget_only_after_native_release_succeeds() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(1024));
+        let reservation = budget
+            .reserve_layout(layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            Some(reservation.into_resource_charge()),
+        );
+
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        allocation.release().unwrap();
+        assert_eq!(budget.used_bytes().unwrap(), 0);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn ambiguous_resident_release_failure_retains_budget_charge() {
+        let backend = MockBackend::new();
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(1024));
+        let reservation = budget
+            .reserve_layout(layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        let descriptor = backend.allocate(layout).unwrap();
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            Some(reservation.into_resource_charge()),
+        );
+
+        backend.fail_next_release();
+        assert!(allocation.release().is_err());
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        assert!(allocation.release().is_err());
+        assert_eq!(budget.used_bytes().unwrap(), 16);
+        assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
     }
 }
