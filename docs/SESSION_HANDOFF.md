@@ -525,3 +525,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added `WgpuBackend::request_into_lifecycle_async`: obtains a fresh wgpu backend asynchronously, then calls `GpuDeviceLifecycle::create_or_recreate`; active owner is only replaced after backend creation succeeds.
 - Added fallback-adapter integration test: new generation is distinct, old generation is invalidated, new owner refuses an old native allocation, and old owner retires/releases it before controller collection.
 - Exact-head CI for this branch has not yet been run. No merge is claimed. Real hardware device-loss/re-request testing and application runtime/UI wiring remain outstanding; GPU fan-out remains disabled.
+
+- Initial exact-head PR #48 run #1321 (ID `52610983030`) reached `cargo fmt --check` and failed only on three rustfmt differences in the new wgpu recreation integration test in `gpu_wgpu.rs`. Workspace tests, Clippy and GPU feature stages were skipped. Applied the exact rustfmt layout in the latest source commit; a fresh exact-head PR run is required.
