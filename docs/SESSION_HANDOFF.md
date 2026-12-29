@@ -483,3 +483,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 
 - Initial exact-head pull_request run #1278 (ID `52602673219`) stopped at `cargo fmt --check`. The output identified rustfmt-only formatting differences in `graph_executor.rs`; Tests, Clippy and GPU checks were skipped by the workflow dependency gate.
 - Formatting corrections are committed on the working branch. A fresh exact-head pull_request run is required; no passing result is claimed until it completes.
+
+- Follow-up exact-head PR run #1279 (ID `52602925138`) also stopped at `cargo fmt --check`; remaining differences are formatting-only in `graph_executor.rs` (helper signature, one tile-count branch/extraction, and test source construction). No tests or downstream checks ran on that SHA. These final rustfmt adjustments are being applied before another exact-head run.
