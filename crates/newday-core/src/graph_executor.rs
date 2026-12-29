@@ -804,9 +804,7 @@ pub struct GpuResidentOutput {
     roi: Roi,
 }
 
-fn unavailable_allocation_error(
-    allocation: &GpuResidentAllocation,
-) -> TileExecutionError {
+fn unavailable_allocation_error(allocation: &GpuResidentAllocation) -> TileExecutionError {
     allocation
         .device_lost_error()
         .map(TileExecutionError::Gpu)
@@ -1286,11 +1284,13 @@ impl GpuLinearChainExecutor {
                     .execute_cancellable(graph, cpu_request, cancellation)
                     .map_err(GpuFallbackError::Cpu)?;
                 if result.tiles.len() != 1 {
-                    return Err(GpuFallbackError::CpuResultTileCount(
-                        result.tiles.len(),
-                    ));
+                    return Err(GpuFallbackError::CpuResultTileCount(result.tiles.len()));
                 }
-                let tile = result.tiles.into_iter().next().expect("checked one CPU tile");
+                let tile = result
+                    .tiles
+                    .into_iter()
+                    .next()
+                    .expect("checked one CPU tile");
                 if tile.roi != roi {
                     return Err(GpuFallbackError::CpuResultRoiMismatch {
                         expected: roi,
