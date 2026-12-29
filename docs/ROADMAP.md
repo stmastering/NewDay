@@ -299,3 +299,15 @@ The loss cleanup path is limited to allocations already sealed for retirement an
 
 The cache object remains bound to one immutable generation. A replacement device requires a new cache; this stage only prevents stale reuse and provides an explicit ownership-preserving purge path. GPU fan-out remains disabled.
 
+
+## Device-loss recovery — one-shot CPU fallback stage (2026-12-29)
+
+- [x] Preserve typed terminal `GpuError::DeviceLost` through resident work admission boundaries.
+- [x] Add an explicit device-loss classifier; do not treat generic backend errors, preflight failures, cancellation, budget errors or manually invalidated owners as recoverable loss.
+- [x] Add a one-shot GPU-to-CPU coordinator using the existing `GraphTileExecutor`.
+- [x] Validate CPU request identity against the GPU cache identity and require a single CPU tile for the original ROI.
+- [x] Test CPU fallback after injected device loss, CPU source invocation count, generic backend non-fallback and cancelled no-fallback.
+- [ ] Run exact-head full CI; address any test/Clippy/GPU regressions before merge.
+- [ ] Add explicit replacement-device creation and old-generation lifecycle tests.
+
+CPU fallback is delegated to caller-registered CPU `TileOperation` implementations and CPU `TileSource`; there is no implicit GPU-parameter translation. The coordinator attempts GPU once and CPU once only for a typed terminal device-loss report. GPU fan-out remains disabled.

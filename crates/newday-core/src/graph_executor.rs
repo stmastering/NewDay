@@ -648,9 +648,12 @@ pub struct GpuResidentTile {
 
 impl GpuResidentTile {
     pub fn upload(device: &GpuDeviceOwner, tile: &TileRgba32f) -> Result<Self, TileExecutionError> {
-        let _device_work = device
-            .acquire_work_guard()
-            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        let _device_work = device.acquire_work_guard().ok_or_else(|| {
+            device
+                .refresh_device_state()
+                .map(TileExecutionError::Gpu)
+                .unwrap_or(TileExecutionError::UnsupportedGpuTile)
+        })?;
         let backend = device.backend();
         let layout =
             GpuBufferLayout::tight(tile.width(), tile.height(), GpuPixelFormat::Rgba32Float)?;
@@ -710,7 +713,7 @@ impl GpuResidentTile {
         let _device_work = self
             .allocation
             .acquire_device_work()
-            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+            .ok_or_else(|| unavailable_allocation_error(&self.allocation))?;
         if !node.enabled || node.inputs.len() != 1 {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
@@ -736,7 +739,7 @@ impl GpuResidentTile {
         let _device_work = self
             .allocation
             .acquire_device_work()
-            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+            .ok_or_else(|| unavailable_allocation_error(&self.allocation))?;
         let _read_lease = self
             .allocation
             .acquire_read_lease()
@@ -801,13 +804,20 @@ pub struct GpuResidentOutput {
     roi: Roi,
 }
 
+fn unavailable_allocation_error(allocation: &GpuResidentAllocation) -> TileExecutionError {
+    allocation
+        .device_lost_error()
+        .map(TileExecutionError::Gpu)
+        .unwrap_or(TileExecutionError::UnsupportedGpuTile)
+}
+
 fn readback_resident(
     allocation: &GpuResidentAllocation,
     roi: Roi,
 ) -> Result<TileRgba32f, TileExecutionError> {
     let _device_work = allocation
         .acquire_device_work()
-        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        .ok_or_else(|| unavailable_allocation_error(allocation))?;
     allocation.prepare_readback()?;
     let readback = allocation.backend().readback(allocation.descriptor().id)?;
     if readback.layout != allocation.layout() {
@@ -829,7 +839,7 @@ fn readback_resident_snapshot(
 ) -> Result<TileRgba32f, TileExecutionError> {
     let _device_work = allocation
         .acquire_device_work()
-        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        .ok_or_else(|| unavailable_allocation_error(allocation))?;
     let _read_lease = allocation
         .acquire_read_lease()
         .map_err(|error| TileExecutionError::Operation(error.message()))?;
@@ -847,7 +857,7 @@ fn allocate_resident_output(
 ) -> Result<GpuResidentOutput, TileExecutionError> {
     let _device_work = input
         .acquire_device_work()
-        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        .ok_or_else(|| unavailable_allocation_error(input))?;
     let mut reservation = input
         .reserve_sibling_allocation(GpuAllocationKind::Buffer)
         .map_err(|error| {
@@ -894,7 +904,7 @@ fn dispatch_resident_kernel(
     }
     let _device_work = input
         .acquire_device_work()
-        .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+        .ok_or_else(|| unavailable_allocation_error(input))?;
     if !node.enabled || node.inputs.len() != 1 {
         return Err(TileExecutionError::Operation(
             "GPU tile operation requires an enabled unary graph node".into(),
@@ -1212,6 +1222,90 @@ impl GpuLinearChainExecutor {
         )
     }
 
+    /// Run the GPU chain first and fall back exactly once to the CPU graph executor
+    /// only when the backend returns a typed terminal device-loss error.
+    ///
+    /// The caller supplies CPU operations separately through `GraphTileExecutor`.
+    /// CPU request identity must match the GPU cache identity so the fallback cannot
+    /// accidentally render a different graph revision, quality or color context.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_with_cpu_fallback(
+        &self,
+        graph: Arc<ProcessingGraph>,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+        identity: &GpuLinearChainCacheIdentity,
+        cpu_executor: &GraphTileExecutor,
+        mut cpu_request: GraphTileRequest,
+        cancellation: crate::scheduler::CancellationToken,
+    ) -> Result<GpuFallbackResult, GpuFallbackError> {
+        if cpu_request.output != output
+            || cpu_request.roi != roi
+            || cpu_request.quality != identity.quality
+            || cpu_request.source_fingerprint != identity.source_fingerprint
+            || cpu_request.color_context_fingerprint != identity.color_context_fingerprint
+            || cpu_request.upstream_fingerprints != identity.upstream_fingerprints
+        {
+            return Err(GpuFallbackError::CpuRequestMismatch);
+        }
+        if source.roi != roi {
+            return Err(GpuFallbackError::Gpu(
+                GpuLinearChainError::SourceRoiMismatch {
+                    expected: roi,
+                    actual: source.roi,
+                },
+            ));
+        }
+        match self.execute_cancellable_cached(
+            &graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            identity,
+            cancellation.clone(),
+        ) {
+            Ok(tile) => Ok(GpuFallbackResult {
+                tile,
+                source: GpuFallbackSource::Gpu,
+            }),
+            Err(error) if cancellation.is_cancelled() => Err(GpuFallbackError::Gpu(error)),
+            Err(error) if error.is_device_lost() => {
+                if cancellation.is_cancelled() {
+                    return Err(GpuFallbackError::Gpu(error));
+                }
+                cpu_request.tile_width = roi.width;
+                cpu_request.tile_height = roi.height;
+                let result = cpu_executor
+                    .execute_cancellable(graph, cpu_request, cancellation)
+                    .map_err(GpuFallbackError::Cpu)?;
+                if result.tiles.len() != 1 {
+                    return Err(GpuFallbackError::CpuResultTileCount(result.tiles.len()));
+                }
+                let tile = result
+                    .tiles
+                    .into_iter()
+                    .next()
+                    .expect("checked one CPU tile");
+                if tile.roi != roi {
+                    return Err(GpuFallbackError::CpuResultRoiMismatch {
+                        expected: roi,
+                        actual: tile.roi,
+                    });
+                }
+                Ok(GpuFallbackResult {
+                    tile,
+                    source: GpuFallbackSource::CpuAfterDeviceLoss,
+                })
+            }
+            Err(error) => Err(GpuFallbackError::Gpu(error)),
+        }
+    }
+
     /// Cached variant with cooperative cancellation. Cache pins and read leases
     /// remain alive through all downstream submissions and the final snapshot.
     #[allow(clippy::too_many_arguments)]
@@ -1257,6 +1351,11 @@ impl GpuLinearChainExecutor {
             return Err(GpuLinearChainError::Execution(
                 TileExecutionError::Cancelled,
             ));
+        }
+        if let Some(error) = self.device.refresh_device_state() {
+            return Err(GpuLinearChainError::Execution(TileExecutionError::Gpu(
+                error,
+            )));
         }
         if !self.device.is_valid() {
             return Err(GpuLinearChainError::Execution(
@@ -1456,6 +1555,39 @@ pub enum GpuLinearChainError {
     Execution(TileExecutionError),
 }
 
+impl GpuLinearChainError {
+    /// True only when the GPU backend reports terminal device loss.
+    pub fn is_device_lost(&self) -> bool {
+        matches!(
+            self,
+            Self::Execution(TileExecutionError::Gpu(GpuError::DeviceLost(_)))
+        )
+    }
+}
+
+/// Identifies which executor produced a fallback result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuFallbackSource {
+    Gpu,
+    CpuAfterDeviceLoss,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GpuFallbackResult {
+    pub tile: TileRgba32f,
+    pub source: GpuFallbackSource,
+}
+
+/// Errors returned by the one-shot GPU-to-CPU fallback coordinator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuFallbackError {
+    Gpu(GpuLinearChainError),
+    Cpu(TileExecutionError),
+    CpuRequestMismatch,
+    CpuResultTileCount(usize),
+    CpuResultRoiMismatch { expected: Roi, actual: Roi },
+}
+
 impl std::fmt::Display for GpuLinearChainError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{self:?}")
@@ -1475,6 +1607,7 @@ mod gpu_resident_tests {
     use crate::gpu_residency::ResidencyError;
     use crate::gpu_retirement::GpuDeviceOwner;
     use std::collections::BTreeMap;
+    use std::sync::atomic::AtomicBool;
     use std::sync::Mutex;
 
     fn test_device<B: GpuBackend + 'static>(backend: &Arc<B>) -> GpuDeviceOwner {
@@ -1495,7 +1628,9 @@ mod gpu_resident_tests {
         next: Mutex<u64>,
         releases: Mutex<Vec<GpuBufferId>>,
         synchronizations: Mutex<Vec<GpuSubmission>>,
+        device_lost: AtomicBool,
         fail_dispatch_into: Mutex<bool>,
+        lose_on_dispatch_into: Mutex<bool>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
         cancel_after_dispatch: Mutex<Option<crate::scheduler::CancellationToken>>,
@@ -1513,7 +1648,9 @@ mod gpu_resident_tests {
                 next: Mutex::new(1),
                 releases: Mutex::new(Vec::new()),
                 synchronizations: Mutex::new(Vec::new()),
+                device_lost: AtomicBool::new(false),
                 fail_dispatch_into: Mutex::new(false),
+                lose_on_dispatch_into: Mutex::new(false),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
                 cancel_after_dispatch: Mutex::new(None),
@@ -1531,6 +1668,10 @@ mod gpu_resident_tests {
 
         fn fail_next_dispatch_into(&self) {
             *self.fail_dispatch_into.lock().unwrap() = true;
+        }
+
+        fn lose_device_on_next_dispatch_into(&self) {
+            *self.lose_on_dispatch_into.lock().unwrap() = true;
         }
 
         fn fail_next_allocate(&self) {
@@ -1567,6 +1708,12 @@ mod gpu_resident_tests {
     }
 
     impl GpuBackend for MockGpu {
+        fn device_lost_error(&self) -> Option<GpuError> {
+            self.device_lost
+                .load(Ordering::SeqCst)
+                .then(|| GpuError::DeviceLost("injected mock device loss".into()))
+        }
+
         fn adapter_id(&self) -> AdapterId {
             AdapterId(1)
         }
@@ -1657,6 +1804,10 @@ mod gpu_resident_tests {
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
             self.dispatches.fetch_add(1, Ordering::Relaxed);
+            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap()) {
+                self.device_lost.store(true, Ordering::SeqCst);
+                return Err(GpuError::DeviceLost("injected mock device loss".into()));
+            }
             if std::mem::take(&mut *self.fail_dispatch_into.lock().unwrap()) {
                 return Err(GpuError::Backend("injected dispatch_into failure".into()));
             }
@@ -2389,6 +2540,7 @@ mod gpu_resident_tests {
 
     struct ParityTileSource {
         tile: TileRgba32f,
+        calls: AtomicUsize,
     }
 
     impl TileSource for ParityTileSource {
@@ -2401,6 +2553,7 @@ mod gpu_resident_tests {
             if cancellation.is_cancelled() {
                 return Err(TileExecutionError::Cancelled);
             }
+            self.calls.fetch_add(1, Ordering::Relaxed);
             self.tile.crop_to(roi)
         }
     }
@@ -2476,6 +2629,7 @@ mod gpu_resident_tests {
             Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
             Arc::new(ParityTileSource {
                 tile: source.clone(),
+                calls: AtomicUsize::new(0),
             }),
             BTreeMap::from([("exposure".into(), cpu_operation as Arc<dyn TileOperation>)]),
         );
@@ -2534,6 +2688,238 @@ mod gpu_resident_tests {
             source, source_before,
             "GPU execution must not mutate the CPU source tile"
         );
+    }
+
+    #[test]
+    fn terminal_device_loss_runs_cpu_graph_fallback_exactly_once() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [19; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [17; 32]),
+                (first.id, [18; 32]),
+                (second.id, [20; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [21; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: 1,
+            tile_height: 1,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.lose_device_on_next_dispatch_into();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let result = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                crate::scheduler::CancellationToken::default(),
+            )
+            .unwrap();
+
+        assert_eq!(result.source, GpuFallbackSource::CpuAfterDeviceLoss);
+        assert_eq!(result.tile.roi, roi());
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        let expected_multiplier = 2.0_f32.powf(0.5) * 2.0;
+        for (actual, input) in result.tile.pixels().iter().zip(source.pixels()) {
+            for channel in 0..3 {
+                assert!((actual[channel] - input[channel] * expected_multiplier).abs() < 1e-6);
+            }
+            assert_eq!(actual[3], input[3]);
+        }
+    }
+
+    #[test]
+    fn generic_gpu_failure_does_not_run_cpu_fallback() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [29; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [27; 32]),
+                (first.id, [28; 32]),
+                (second.id, [30; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [31; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: roi().width,
+            tile_height: roi().height,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        backend.fail_next_dispatch_into();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let error = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                crate::scheduler::CancellationToken::default(),
+            )
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            GpuFallbackError::Gpu(GpuLinearChainError::Execution(TileExecutionError::Gpu(
+                GpuError::Backend(_)
+            )))
+        ));
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn cancelled_fallback_request_does_not_run_cpu_executor() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [39; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [37; 32]),
+                (first.id, [38; 32]),
+                (second.id, [40; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [41; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: roi().width,
+            tile_height: roi().height,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let cancellation = crate::scheduler::CancellationToken::default();
+        cancellation.cancel();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let error = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                cancellation,
+            )
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            GpuFallbackError::Gpu(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
+        ));
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 0);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 0);
     }
 
     #[test]

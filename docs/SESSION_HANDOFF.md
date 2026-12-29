@@ -466,3 +466,28 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - A fresh exact-head pull_request run for this correction had not yet appeared at handoff update time. PR #44 remains Draft and must not be merged until exact-head formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass.
 
 - Follow-up CI #1271 exposed a second test issue: toggling the mock backend loss flag alone did not invalidate the shared `GpuDeviceActivity` gate consulted by cache lookup. The regression now calls `device.refresh_device_state()` after injecting backend loss before asserting the cache miss. Fix commit: `b6bdcedd002f909751053fdfb8dc860116f20b0a`. Await exact-head PR CI; do not merge yet.
+
+
+## Current continuation — one-shot CPU fallback after GPU device loss (2026-12-29)
+
+- PR #44 merged as `b51a9b83c9b4228d11ed2ac5d7d0bcb50cb7ded5`. Post-merge main CI run #52600843804 completed successfully: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- Working branch: `work/gpu-device-loss-cpu-fallback-v1`, based on that main commit.
+- Added typed terminal loss reporting at resident work admission boundaries and `GpuLinearChainError::is_device_lost`, which recognises only `TileExecutionError::Gpu(GpuError::DeviceLost(_))`.
+- Added `execute_with_cpu_fallback`: exactly one GPU attempt, and exactly one CPU `GraphTileExecutor` execution only when the GPU result is typed device loss. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity, then runs the CPU request as one tile over the same ROI.
+- CPU algorithms and source remain caller-provided through the CPU executor. GPU kernel parameters are not automatically converted to CPU operations; equivalent CPU `TileOperation` registrations must be supplied for the same graph.
+- Regression tests cover typed device-loss fallback, one CPU source invocation, no fallback on generic backend errors, and no fallback when the request is cancelled.
+- PR #45 is open in Draft. Its current exact-head run is #1283 (ID `52603458631`) on SHA `d19a9ead5e8dcc98fb2b8f3ad8922b7c8899f457`; formatting passed and workspace tests are running. Do not merge until tests, Clippy, GPU feature check and GPU feature tests pass on this exact SHA.
+- Remaining after this stage: device recreation and old-generation lifecycle tests. GPU fan-out remains disabled.
+
+## PR #45 CI note (2026-12-29)
+
+- Historical exact-head pull_request run #1278 (ID `52602673219`) stopped at `cargo fmt --check` because of rustfmt differences in `graph_executor.rs`; downstream checks were skipped.
+- Formatting corrections are committed on the working branch. A fresh exact-head pull_request run is required; no passing result is claimed until it completes.
+
+- Historical exact-head PR run #1279 (ID `52602925138`) stopped at formatting with helper signature, tile-count/extraction and test source formatting differences. This was corrected in subsequent commits.
+
+- Historical exact-head PR run #1281 (ID `52603183545`) stopped at formatting with one remaining parity-test source assignment difference. The final correction was pushed before run #1283, whose formatting step has passed.
+
+- Exact-head PR run #1284 (ID `52603872218`) passed formatting but failed the workspace Tests build because the new `MockGpu` test fixture used `AtomicBool` without importing it in `gpu_resident_tests`. No Clippy/GPU stages ran. Added the missing test-module import in the latest code commit; a fresh exact-head PR run is required.
+
+- Exact-head PR run #1286 (ID `52604635778`) passed compilation setup but failed `cargo fmt --check` only because the new `AtomicBool` import must be ordered before `Mutex`. No test/Clippy/GPU stages ran. Corrected import order is on the latest branch commit; require a fresh exact-head PR run.
