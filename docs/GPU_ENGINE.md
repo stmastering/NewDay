@@ -262,3 +262,13 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - `GpuLinearChainExecutor::execute_with_cpu_fallback` performs one GPU attempt and, only for typed device loss, delegates exactly once to the existing CPU `GraphTileExecutor`. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity; the CPU request is set to one tile covering the original ROI.
 - CPU operations remain caller-provided via the CPU executor's operation registry. GPU kernel parameters are not silently translated into CPU operations; callers must register equivalent CPU implementations and supply a CPU source for the same graph revision.
 - Tests cover device-loss fallback parity, exactly one CPU source fetch, generic backend failure without CPU invocation, and cancellation without CPU invocation. Exact-head full CI is not yet complete; GPU fan-out remains disabled.
+
+
+## GPU device generation manager — working branch (2026-12-29)
+
+- Added `GpuDeviceManager` as a backend-independent lifecycle coordinator. It exposes the active `GpuDeviceOwner`, atomically installs a new owner with a fresh generation token, and invalidates/retains the previous owner.
+- Retired owners remain strongly held until their retirement queues report zero pending allocations. `poll_retired` aggregates completion/failure counts and retains generations when polling or queue inspection fails.
+- Old allocations remain bound to their original backend, device-activity gate, generation and allocation budget. They are never reparented to the replacement owner.
+- Exported the lifecycle manager and its error/poll types from the crate root.
+- This is the ownership/lifecycle foundation, not automatic wgpu recreation: the caller must successfully request a replacement backend first, then install it. A new GPU cache/executor must be created for the new generation; cached allocations do not migrate. GPU fan-out remains disabled.
+
