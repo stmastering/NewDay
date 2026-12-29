@@ -6,7 +6,7 @@
 //! by the allocation's residency state and cannot be bypassed by cache eviction.
 
 use crate::{
-    gpu_residency::{GpuResidentAllocation, GpuResidentCachePin, ResidencyError},
+    gpu_residency::{GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease, ResidencyError},
     gpu_retirement::GpuDeviceGeneration,
     graph::CacheKey,
 };
@@ -117,6 +117,25 @@ impl GpuResidentCache {
         self.hits = self.hits.saturating_add(1);
         self.compact_lru_if_needed();
         Ok(Some(pin))
+    }
+
+    /// Return a cache pin and a read lease for a cache hit.
+    ///
+    /// Keep both values alive for the complete consumer lifetime. The read lease
+    /// is the explicit residency contract for GPU reads; the pin preserves cache
+    /// ownership if the entry is evicted while the consumer is active.
+    pub fn get_with_read_lease(
+        &mut self,
+        key: &CacheKey,
+    ) -> Result<Option<(GpuResidentCachePin, GpuResidentReadLease)>, GpuResidentCacheError> {
+        let Some(pin) = self.get(key)? else {
+            return Ok(None);
+        };
+        let lease = pin
+            .allocation()
+            .acquire_read_lease()
+            .map_err(GpuResidentCacheError::Residency)?;
+        Ok(Some((pin, lease)))
     }
 
     /// Insert an allocation. On success, returns entries evicted to satisfy the
