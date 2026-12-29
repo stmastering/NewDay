@@ -103,3 +103,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Cancellation is cooperative and checked around GPU submissions. It does not interrupt a native command already submitted. RAII-held resident resources are retired through the existing synchronization path.
 - Windows CI #924 (push) and #925 (pull request) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the exact final head.
 - Scope remains strict unary, zero-halo RGBA32F execution. General graph execution, fan-out, multi-branch parity, GPU cache budgeting and device-loss recovery are not implemented.
+
+
+## PR #25 / #27 — alias lifetime and fan-out safety regressions (merged 2026-12-29)
+
+- PR #25 verifies that a disabled passthrough alias extends the lifetime of its shared physical GPU resource through the last consumer, including the terminal CPU boundary readback.
+- PR #27 verifies that a graph with an alias, a sibling GPU branch and a two-input join is rejected by the strict unary executor before upload, allocation, dispatch or readback.
+- Both PRs passed the full Windows CI matrix on their exact heads. These are planner and preflight guardrails, not a graph-wide runtime implementation.
+- Current boundary: GPU graph execution remains strict single-source, unary, zero-halo. `GraphTileExecutor` remains CPU-backed. Fan-out remains disabled pending executable multi-branch parity, cache retention and safe VRAM budgeting.

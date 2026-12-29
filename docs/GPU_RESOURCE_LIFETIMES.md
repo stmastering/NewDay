@@ -96,3 +96,10 @@ The process-unique owner-generation token and cross-generation retirement/dispat
 - PR #22: https://github.com/stmastering/NewDay/pull/22; merge `bb2592371275313ee8f99d57646534f0e7eeaf7d`. Adds cooperative cancellation to the strict linear executor. It does not interrupt an already-submitted native command.
 - PR #24: https://github.com/stmastering/NewDay/pull/24; merge `33849688c57262b8e9f87d58a6c34c72fe82798d`. The mock backend cancels immediately after accepted dispatch; the test verifies the executor skips readback, synchronizes both referenced allocations and releases both buffers.
 - Windows CI #931/#932 passed on PR #24 head `c73b01b48cbe329af84bb696540c1b0edbce21c8`. Post-merge CI #934 is the validation for current `main`.
+
+
+## Alias and fan-out regression coverage — PR #25 / #27
+
+- The planner regression in PR #25 verifies that a disabled graph node aliases the upstream physical resource and does not shorten that resource's lifetime when another branch consumes it. The physical resource remains live until the last consumer through the alias path; CPU readback is scheduled against that physical resource.
+- The runtime regression in PR #27 verifies the current strict executor rejects aliased fan-out during preflight, before any GPU backend operation. Upload, allocation, dispatch and readback counters all remain zero.
+- These tests protect the planner/runtime boundary. They do not prove executable fan-out, multi-branch output retention, cache interaction or CPU/GPU numerical parity.

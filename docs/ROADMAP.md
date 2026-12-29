@@ -40,7 +40,9 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - [x] Add process-unique GPU device-owner generation identity and reject cross-generation retirement/dispatch (PR #16; Windows CI #858 passed on exact head `a6db7b100c45e343c7f71174afc8d7d37a7563ea`). This is not complete stale-handle invalidation or device-loss recovery; those remain follow-on work.
 - [x] Add cooperative cancellation to the strict GPU linear-chain executor (PR #22; cancellation does not interrupt already-submitted native commands).
 - [x] Verify cancellation after an accepted dispatch synchronizes both input/output allocations and skips readback (PR #24).
-- [ ] Add runtime alias/output-retention tests and multi-branch parity before fan-out.
+- [x] Add planner regression coverage for disabled-node aliases extending the shared physical resource through its last consumer (PR #25).
+- [x] Add runtime preflight regression proving aliased fan-out is rejected before any GPU backend work (PR #27).
+- [ ] Add executable multi-branch CPU/GPU parity and runtime alias/output-retention coverage before fan-out.
 
 ## Image quality and application
 
@@ -102,3 +104,19 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - Adds a deterministic test that cancels immediately after a mock GPU dispatch is accepted; confirms both referenced allocations are synchronized, no readback occurs and both buffers are released.
 - Windows CI #931/#932 passed on exact PR head `c73b01b48cbe329af84bb696540c1b0edbce21c8`.
 - Post-merge Windows CI #934 validates current `main`.
+
+
+## PR #25 — aliased GPU last-consumer planner regression (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/25; merge commit: `348121fa2bbcf9e332bbbbe706c2f7913ebd6e3f`.
+- Adds a regression case where a disabled passthrough aliases a GPU-resident node while a sibling branch consumes the same physical resource. The planner must retain that resource through the terminal consumer reached via the alias and schedule the CPU-boundary readback against the physical resource.
+- Windows CI passed on the exact PR head `3c68b21b1423e2e2fcad3083854ecc34ed554866` (format, tests, Clippy, GPU feature check and GPU feature tests).
+- This validates planner lifetime accounting only; it does not enable runtime fan-out.
+
+## PR #27 — aliased fan-out preflight rejection (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/27; merge commit: `6659f0df8a0a921f99c7fc8f21546c6526072c9d`.
+- Adds a runtime regression graph with a disabled alias, sibling GPU branch and two-input join. The strict unary executor rejects it during preflight with `NotLinearChain`.
+- Confirms the rejected graph performs zero uploads, allocations, dispatches or readbacks and leaves no backend buffers behind.
+- Windows CI passed on the exact PR head `018eab8ce1ee6a0967282d3b87f1492cfbd5bc98`.
+- General fan-out remains disabled; multi-branch execution and parity are still required.
