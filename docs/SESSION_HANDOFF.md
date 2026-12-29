@@ -447,3 +447,15 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Retirement queue now handles terminal device loss separately: it skips further device polling, abandons completion receipts only for already-sealed allocations with no readers/cache pins, then runs the existing one-attempt release/bookkeeping path. Healthy-device completion semantics are unchanged.
 - Added mock tests for owner invalidation/work rejection and retirement cleanup with a pending submission at device loss. This branch's exact-head full CI is still pending; no pass is claimed yet.
 - Remaining: stale GPU cache invalidation, deterministic CPU fallback, then device recreation. GPU fan-out remains disabled.
+
+
+## Current continuation — stale GPU cache invalidation (2026-12-29)
+
+- PR #43 merged as `a4cafa35b1fc2c82412ad170d65d818149331088`. The full exact-head PR CI #1258 passed; post-merge main CI #1250 passed. The post-merge run for #43 is #52593443042 and was still running when this handoff was updated; re-check before claiming it passed.
+- Working branch: `work/gpu-stale-cache-invalidation-v1`.
+- GPU cache lookup now checks the allocation's shared device-activity gate before acquiring a new cache pin. After terminal device loss it returns a miss and leaves ownership in the cache.
+- `invalidate_stale(&GpuDeviceOwner)` checks that the owner matches the cache generation and is invalid, then returns all entries in deterministic LRU order. The caller must pass each returned allocation into the device retirement queue; no silent drop occurs.
+- Added a mock-backend regression for cache hit before loss, miss after loss, explicit extraction, and successful loss-safe retirement.
+- Exact-head CI for this working branch is not yet available; validate formatting, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
+- Next: deterministic, one-shot CPU fallback for typed device-loss failures in graph tile requests, ensuring cached GPU output is never reused. Device recreation remains a separate later gate. GPU fan-out remains disabled.
+
