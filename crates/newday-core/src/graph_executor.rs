@@ -2366,6 +2366,7 @@ mod gpu_resident_tests {
             vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]],
         )
         .unwrap();
+        let source_before = source.clone();
         let identity = GpuLinearChainCacheIdentity {
             source_fingerprint: [19; 32],
             upstream_fingerprints: BTreeMap::from([
@@ -2443,6 +2444,7 @@ mod gpu_resident_tests {
         assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+        assert_eq!(source, source_before, "GPU execution must not mutate the CPU source tile");
     }
 
     #[test]
