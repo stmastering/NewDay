@@ -915,6 +915,31 @@ mod tests {
     }
 
     #[test]
+    fn async_wgpu_runtime_factory_installs_through_recreation_coordinator() {
+        let lifecycle = Arc::new(GpuDeviceLifecycle::new(1024 * 1024));
+        let runtime = crate::gpu_runtime::GpuRuntimeCoordinator::new(Arc::clone(&lifecycle));
+
+        let first = match pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true)) {
+            Ok(owner) => owner,
+            Err(crate::gpu_runtime::GpuRuntimeCoordinatorError::Lifecycle(
+                GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable),
+            )) => return,
+            Err(error) => panic!("initial coordinated GPU initialization failed: {error}"),
+        };
+        let first_generation = first.generation();
+
+        let second = pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true))
+            .unwrap();
+
+        assert_ne!(first_generation, second.generation());
+        assert!(!first.is_valid());
+        assert!(second.is_valid());
+        assert_eq!(runtime.latest_issued_sequence().unwrap(), 2);
+        assert_eq!(runtime.latest_installed_sequence().unwrap(), 2);
+        assert_eq!(lifecycle.recreation_count().unwrap(), 1);
+    }
+
+    #[test]
     fn device_loss_state_becomes_terminal_and_reports_reason() {
         let state = DeviceLossState::default();
         assert!(state.error().is_none());
