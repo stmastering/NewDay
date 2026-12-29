@@ -512,3 +512,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head CI for this branch has not yet been run. No merge is claimed. Concrete wgpu device re-request/factory and real-hardware recovery validation remain future work; GPU fan-out remains disabled.
 
 - Initial exact-head PR #46 run #1299 (ID `52607101747`) stopped at `cargo fmt --check` with two formatting-only differences in `gpu_retirement.rs`: the `poll_retired_generations` signature and one long lifecycle assertion. No tests/Clippy/GPU stages ran on that SHA. Both rustfmt changes are applied in the latest source commit; next exact-head run is required.
+
+- Exact-head PR #46 run #1302 (ID `52607439046`) passed formatting but failed workspace test compilation: `unwrap_err()` required the success type `Arc<GpuDeviceOwner>` to implement `Debug`. The test now uses an explicit `match` to assert the factory error without adding a spurious Debug implementation to the owner API. Clippy/GPU stages did not run on the failed SHA; a new exact-head PR run is required.
