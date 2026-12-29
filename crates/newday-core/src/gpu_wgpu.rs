@@ -18,6 +18,7 @@ use crate::gpu::{
     AdapterId, GpuBackend, GpuBufferDescriptor, GpuBufferId, GpuBufferLayout, GpuCapabilities,
     GpuError, GpuKernel, GpuKernelParameters, GpuPixelFormat, GpuReadback, GpuSubmission,
 };
+use crate::gpu_retirement::{GpuDeviceLifecycle, GpuDeviceLifecycleError, GpuDeviceOwner};
 
 struct BufferEntry {
     buffer: Arc<wgpu::Buffer>,
@@ -80,6 +81,50 @@ impl WgpuBackend {
     /// Request a headless adapter and device. Missing adapters are recoverable.
     pub fn request(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
         pollster::block_on(Self::request_async(force_fallback_adapter))
+    }
+
+    /// Request a fresh adapter/device asynchronously and install it as a new
+    /// generation in the supplied lifecycle controller.
+    ///
+    /// The current owner is swapped only after adapter and device creation succeeds.
+    /// This method is intended for use from the application's async runtime.
+    pub async fn request_into_lifecycle_async(
+        lifecycle: &GpuDeviceLifecycle,
+        force_fallback_adapter: bool,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError> {
+        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter)
+            .await
+            .map_err(GpuDeviceLifecycleError::Backend)?;
+        lifecycle.create_or_recreate(|| Ok(backend))
+    }
+
+    /// Asynchronously create a fresh backend and wrap it in a new device owner.
+    ///
+    /// Use `request_into_lifecycle_async` when an active device must be replaced,
+    /// so the previous owner remains retained for its own retirement queue.
+    pub async fn request_device_owner_async(
+        force_fallback_adapter: bool,
+        allocation_budget_bytes: u64,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuError> {
+        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter).await?;
+        Ok(Arc::new(GpuDeviceOwner::with_allocation_budget(
+            backend,
+            allocation_budget_bytes,
+        )))
+    }
+
+    /// Synchronously create a new backend and owner.
+    ///
+    /// Avoid this helper on UI/event-loop threads; prefer
+    /// `request_device_owner_async` from the application's async runtime.
+    pub fn request_device_owner(
+        force_fallback_adapter: bool,
+        allocation_budget_bytes: u64,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuError> {
+        pollster::block_on(Self::request_device_owner_async(
+            force_fallback_adapter,
+            allocation_budget_bytes,
+        ))
     }
 
     pub async fn request_async(force_fallback_adapter: bool) -> Result<Arc<Self>, GpuError> {
