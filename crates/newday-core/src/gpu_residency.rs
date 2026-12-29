@@ -1532,5 +1532,4 @@ mod allocation_tests {
         assert_eq!(budget.used_bytes().unwrap(), 16);
         assert_eq!(backend.release_count.load(Ordering::SeqCst), 0);
     }
-
 }
