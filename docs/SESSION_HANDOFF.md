@@ -380,3 +380,11 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - CI #1195/#1196 on head `181d2db58bdaca769f9de32dc51b2821f0ca6846` exposed two incorrect budget-test assumptions; these fixtures were rewritten to directly test live-source admission and cache-pin/read-lease retirement. CI #1206 on `dc62fa6e...` passed format + workspace tests (174/174), then Clippy failed on one unused import. CI #1208 uses code head `a3057439...` with that import removed; it remains in progress and does not include the following handoff-only commit.
 - The latest PR code includes two targeted constrained-budget regressions: one rejects a source/output plan that cannot fit a one-tile budget without leaving entries or charges; the other removes cache entries while external pins/read leases are held, verifies deferred retirement and preserved allocation charges, and verifies both native allocations release after all blockers are dropped.
 - This is a bounded executor integration step, not a global VRAM manager. Remaining roadmap work includes broader allocation-path accounting, device-loss recovery/CPU fallback, then multi-branch runtime and parity. Keep GPU fan-out disabled.
+
+
+## Validation update — 2026-12-29 (PR #39)
+
+- Windows CI #1206 on code head `dc62fa6e82970dd46001bd42647455a8f8f1ad68` passed formatting and all 174 tests, then Clippy failed because the new pin/lease regression retained an unused local import. The import was removed in `a3057439b44ff90f45770d20efb02221f109ffb9`.
+- CI #1210 on `eafa12565d2d16aa08e65f2593d738e10d7086eb` passed formatting but was cancelled during test execution when a newer commit was pushed; do not treat it as a pass.
+- Current PR head: `57ffa78a59f0e2516ce852da55a41341f39495bf`. Exact-head CI is #1212 (run ID `52542787552`), currently in progress; the older code-only run #1208 is superseded and not a final docs-inclusive validation.
+- PR #39 remains Draft and unmerged; `main` remains at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
