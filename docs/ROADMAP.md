@@ -184,3 +184,12 @@ The new primitives do not change the execution boundary: `GraphTileExecutor` rem
 - [ ] Merge PR #37 after final exact-head review; verify post-merge `main` CI before starting the next GPU milestone.
 
 This milestone covers only the strict unary zero-halo GPU linear-chain path. `GraphTileExecutor` remains CPU-backed; GPU fan-out, arbitrary DAG execution, device-loss recovery and comprehensive backend-wide VRAM management remain out of scope.
+
+## Deterministic CPU-reference parity — working branch work/gpu-linear-cpu-parity-v1
+
+- [x] Add an end-to-end CPU GraphTileExecutor reference fixture for the two-pass exposure chain.
+- [x] Compare cached GPU output against CPU output for every RGB channel (1e-6 absolute tolerance) and alpha (exact equality).
+- [ ] Pass the full Windows Rust core CI matrix on the exact final PR head.
+- [ ] Review the final test diff and merge only after exact-head CI is green.
+
+This parity fixture covers only the mock GPU backend and the strict unary zero-halo chain. Expand operator and hardware parity coverage incrementally before enabling fan-out.
