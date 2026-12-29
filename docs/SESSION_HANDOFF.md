@@ -343,7 +343,7 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - [x] Pass final Windows Rust core CI #1134 on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`.
 - [x] Open draft PR #37: https://github.com/stmastering/NewDay/pull/37.
 - [x] Final diff reviewed: five scoped files only; exact-head CI #1134 is green.
-- [ ] Mark PR #37 ready and squash-merge; then verify post-merge `main` CI.
+- [x] PR #37 merged as `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows Rust core CI #1135 passed.
 
 Next engineering gate after merge: add explicit deterministic CPU-reference parity coverage before widening GPU execution. Keep GPU fan-out disabled and preserve the CPU reference path.
 
