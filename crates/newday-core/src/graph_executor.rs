@@ -1314,8 +1314,8 @@ impl GpuLinearChainExecutor {
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
                 return Err(GpuLinearChainError::Execution(
-                TileExecutionError::Cancelled,
-            ));
+                    TileExecutionError::Cancelled,
+                ));
             }
 
             if let Some(key) = key {
