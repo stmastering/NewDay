@@ -2361,11 +2361,8 @@ mod gpu_resident_tests {
         let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
-        let source = TileRgba32f::new(
-            roi(),
-            vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]],
-        )
-        .unwrap();
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
         let source_before = source.clone();
         let identity = GpuLinearChainCacheIdentity {
             source_fingerprint: [19; 32],
@@ -2387,10 +2384,7 @@ mod gpu_resident_tests {
             Arc::new(ParityTileSource {
                 tile: source.clone(),
             }),
-            BTreeMap::from([(
-                "exposure".into(),
-                cpu_operation as Arc<dyn TileOperation>,
-            )]),
+            BTreeMap::from([("exposure".into(), cpu_operation as Arc<dyn TileOperation>)]),
         );
         let cpu_result = cpu_executor
             .execute(
@@ -2415,8 +2409,7 @@ mod gpu_resident_tests {
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
-        let gpu_executor =
-            GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
         let gpu_result = gpu_executor
             .execute_cached(
                 &graph,
@@ -2444,7 +2437,10 @@ mod gpu_resident_tests {
         assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
-        assert_eq!(source, source_before, "GPU execution must not mutate the CPU source tile");
+        assert_eq!(
+            source, source_before,
+            "GPU execution must not mutate the CPU source tile"
+        );
     }
 
     #[test]
