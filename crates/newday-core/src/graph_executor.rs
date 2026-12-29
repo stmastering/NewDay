@@ -1491,6 +1491,28 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn resident_snapshot_preserves_allocation_for_later_gpu_work() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let tile = TileRgba32f::new(roi(), vec![[0.25, 0.5, 1.0, 0.3]; 2]).unwrap();
+        let mut resident = GpuResidentTile::upload(&device, &tile).unwrap();
+        let buffer_id = resident.allocation.descriptor().id;
+
+        let first_snapshot = resident.readback_snapshot().unwrap();
+        assert_eq!(first_snapshot, tile);
+        assert!(!backend.releases.lock().unwrap().contains(&buffer_id));
+
+        resident.dispatch_exposure(1.0).unwrap();
+        let second_snapshot = resident.readback_snapshot().unwrap();
+        assert_eq!(second_snapshot.pixels(), &[[0.5, 1.0, 2.0, 0.3]; 2]);
+        assert!(!backend.releases.lock().unwrap().contains(&buffer_id));
+
+        let final_readback = resident.readback().unwrap();
+        assert_eq!(final_readback, second_snapshot);
+        assert!(backend.releases.lock().unwrap().contains(&buffer_id));
+    }
+
+    #[test]
     fn failed_gpu_dispatch_keeps_input_valid_and_releases_temporary_output() {
         let backend = MockGpu::new();
         let device = test_device(&backend);
