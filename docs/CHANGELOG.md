@@ -86,5 +86,5 @@
 - Added pre-allocation reservations and physical descriptor reconciliation for graph resident uploads and output buffers.
 - Attached allocation charges to resident resource lifetimes; charges are released only after confirmed native release. Ambiguous release failures retain accounting conservatively.
 - Added matching accounting to temporary `ImageExecutor` GPU upload buffers.
-- PR #33 remains a draft. Windows Actions run #1025 was pending at the last check; no passing CI claim is made for this integration yet.
+- PR #33 remains a draft. Windows Actions run #1036 exposed remaining rustfmt differences; these were corrected in commits `4b39dea`, `17c0998` and `c33125c`. A new full validation run for the corrected head is still required; no passing CI claim is made.
 - This is not yet a complete global VRAM cache/eviction system and does not enable GPU fan-out or device-loss recovery.
