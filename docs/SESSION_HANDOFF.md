@@ -551,3 +551,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added mock tests for newer request winning over a late older completion, executor recreation across device generations, failed recreation preserving the prior owner, and stale failures not overwriting newer success.
 - Exact-head full CI has not yet run on this branch. Require format, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
 - Remaining outside this PR: real integrated/discrete GPU loss/re-request testing and wiring the runtime into the future desktop application/event loop and visible UI state. GPU fan-out remains disabled.
+
+- Added lifecycle-instance identity to recreation tickets; cross-controller ticket reuse is rejected independently of request numbering. Added a regression test for foreign-ticket rejection.
