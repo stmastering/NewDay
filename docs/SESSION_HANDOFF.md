@@ -354,7 +354,7 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added cached_linear_chain_matches_deterministic_cpu_reference: executes the same two-pass exposure graph through the CPU GraphTileExecutor and cached GPU linear-chain executor, compares all RGB channels within 1e-6, and requires exact alpha equality.
 - The fixture uses multiple distinct pixels and node-specific exposure values. It checks numerical output as well as the expected GPU upload/dispatch/readback counts.
 - The fixture is scoped to the mock GPU backend and strict unary zero-halo path. It does not establish general operator/hardware parity or enable fan-out.
-- Latest code head: 3341c757b06c8ef77546216499f7cc63b73fd24d. Windows Rust core CI #1143 was triggered on push; inspect every stage and fix any failures before updating this handoff with the final docs-inclusive head.
-- main is unchanged by this work branch. Keep GPU fan-out disabled until broader parity and resource-safety gates pass.
-
-- CI note: the initial push run #1143 was cancelled during the subsequent documentation commits; the final docs-inclusive branch head is now stable and requires a fresh complete Windows CI run.
+- Exact code head 19db1c8962493b9e328d91e1284a9e4c9d8fcf13 passed Windows Rust core CI #1154 (run ID `52522281752`): formatting, all workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Documentation follow-up records PR #37 merge and its successful post-merge CI. The docs-only commits after #1154 did not alter code; obtain a fresh exact-head CI before merge.
+- PR #38 remains open pending final docs-inclusive CI and independent review of the parity fixture. `main` is unchanged by this work branch.
+- Keep GPU fan-out disabled. Current fixture validates the mock backend and a narrow two-pass exposure chain only; it is not proof of general operator or hardware parity.
