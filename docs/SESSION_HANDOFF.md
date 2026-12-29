@@ -491,3 +491,16 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head PR run #1284 (ID `52603872218`) passed formatting but failed the workspace Tests build because the new `MockGpu` test fixture used `AtomicBool` without importing it in `gpu_resident_tests`. No Clippy/GPU stages ran. Added the missing test-module import in the latest code commit; a fresh exact-head PR run is required.
 
 - Exact-head PR run #1286 (ID `52604635778`) passed compilation setup but failed `cargo fmt --check` only because the new `AtomicBool` import must be ordered before `Mutex`. No test/Clippy/GPU stages ran. Corrected import order is on the latest branch commit; require a fresh exact-head PR run.
+
+
+## Current continuation — GPU device generation replacement foundation (2026-12-29)
+
+- Main baseline: `08d45e37e0d356392c9e8aa3c25874dbb960697b`. PR #45 added one-shot CPU fallback after typed terminal device loss; exact-head PR CI #1288 passed formatting, tests, Clippy, GPU feature check and GPU feature tests. Post-merge main CI #52605999324 also passed all checks.
+- Working branch: `work/gpu-device-recreation-foundation-v1`.
+- Added `GpuDeviceManager` in `gpu_retirement.rs`: it owns one active `Arc<GpuDeviceOwner>`, installs replacement backend instances as new generations, invalidates and retains the prior owner, and explicitly polls retired owners.
+- Retired owners are only dropped from manager state after their retirement queues report zero pending allocations. If polling or queue inspection fails, the generation stays retained. Allocations keep their original backend and generation identity.
+- Exported `GpuDeviceManager`, `GpuDeviceManagerError` and `GpuDeviceManagerPoll` from crate root.
+- Added mock-backend lifecycle tests for distinct generations and correct old-backend release, plus retention of generations with pending submissions.
+- Exact-head CI has not yet run on the current branch; require format, full workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Scope boundary: manager installs a backend that the caller has already created. No automatic adapter/device request, UI recovery orchestration, graph executor rebinding or cache migration is implemented. A new GPU executor/cache must be constructed for every installed generation. GPU fan-out remains disabled.
+
