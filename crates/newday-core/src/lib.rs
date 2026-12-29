@@ -1144,13 +1144,21 @@ pub mod gpu;
 pub mod gpu_graph;
 pub mod gpu_residency;
 pub mod gpu_retirement;
+pub mod gpu_runtime;
 pub use gpu_graph::{
     GpuGraphParameters, GpuNodeParameters, GpuOperationRegistry, GpuRegistryError,
 };
 pub use gpu_retirement::{
-    GpuDeviceGeneration, GpuDeviceOwner, RetirementPoll, RetirementQueueError, RetirementTicket,
+    GpuDeviceGeneration, GpuDeviceLifecycle, GpuDeviceLifecycleError,
+    GpuDeviceOwner, GpuDeviceRecreationTicket, RetirementPoll, RetirementQueueError,
+    RetirementTicket,
 };
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
 pub mod graph_executor;
 pub mod scheduler;
+
+pub use gpu_runtime::{
+    GpuRenderGeneration, GpuRenderRuntime, GpuRenderRuntimeError, GpuRenderRuntimePhase,
+    GpuRenderRuntimeStatus,
+};
