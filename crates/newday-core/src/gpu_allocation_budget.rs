@@ -125,7 +125,8 @@ impl GpuAllocationReservation {
     }
 }
 
-/// Must be stored alongside the native handle and retained on ambiguous release failure.
+/// Must be stored alongside the native handle. Dropping without confirmed native
+/// release intentionally retains the reservation to avoid under-accounting.
 #[derive(Debug)]
 pub struct GpuResourceCharge {
     reservation: Option<GpuMemoryReservation>,
