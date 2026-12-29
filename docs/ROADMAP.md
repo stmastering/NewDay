@@ -150,3 +150,16 @@ PR #33 status at documentation time: draft; latest code head `80b6293f09b8d3ee0e
 - [ ] Only after those safety gates, implement executable GPU multi-branch/fan-out with CPU parity.
 
 PR #34 code head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b` passed Windows CI runs #1074 and #1075 (format, workspace tests, Clippy, GPU feature check and GPU feature tests). The cache is an ownership primitive, not complete VRAM management or graph-executor integration.
+
+
+## GPU cache lease and retirement retry — work branch `work/gpu-cache-retirement-v1`
+
+- [x] Add an explicit cache-hit API returning both a cache pin and a read lease.
+- [x] Add a generation-scoped retirement backlog that retains rejected evictions and retries them after external handles are released.
+- [x] Add regression coverage proving a live pin/read lease defers retirement and the same allocation is later accepted and released.
+- [ ] Integrate the cache and backlog with the GPU execution boundary, including submission lifetime and cache-key construction.
+- [ ] Add cache-hit numerical/output parity tests and miss/upload/insert tests at the executor boundary.
+- [ ] Extend allocation coverage across remaining backend paths and design device-loss recovery.
+- [ ] Only after those safety gates, implement executable GPU multi-branch/fan-out with CPU parity.
+
+The new primitives do not change the execution boundary: `GraphTileExecutor` remains CPU-backed and `GpuLinearChainExecutor` remains unary/zero-halo. They are not yet wired into either executor.
