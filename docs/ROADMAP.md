@@ -178,7 +178,9 @@ The new primitives do not change the execution boundary: `GraphTileExecutor` rem
 - [x] Use non-destructive terminal snapshot readback to preserve resident cache entries.
 - [x] Add a repeated-execution regression proving cached intermediates are reused without a second upload or dispatch.
 - [x] Pass full Windows CI run #1124 on exact head `38bf4ff8f67df435c667533082f7a6358cfe0fdf` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
-- [ ] Review complete implementation diff, synchronize documentation, open PR and run CI on the docs-inclusive exact head.
-- [ ] After merge, verify post-merge `main` CI before starting the next GPU milestone.
+- [x] Review the complete five-file implementation/documentation diff against `main`.
+- [x] Synchronize documentation and open PR #37.
+- [x] Pass final Windows CI #1134 on exact docs-inclusive head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [ ] Merge PR #37 after final exact-head review; verify post-merge `main` CI before starting the next GPU milestone.
 
 This milestone covers only the strict unary zero-halo GPU linear-chain path. `GraphTileExecutor` remains CPU-backed; GPU fan-out, arbitrary DAG execution, device-loss recovery and comprehensive backend-wide VRAM management remain out of scope.
