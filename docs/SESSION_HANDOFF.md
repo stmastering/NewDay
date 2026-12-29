@@ -447,3 +447,22 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Retirement queue now handles terminal device loss separately: it skips further device polling, abandons completion receipts only for already-sealed allocations with no readers/cache pins, then runs the existing one-attempt release/bookkeeping path. Healthy-device completion semantics are unchanged.
 - Added mock tests for owner invalidation/work rejection and retirement cleanup with a pending submission at device loss. This branch's exact-head full CI is still pending; no pass is claimed yet.
 - Remaining: stale GPU cache invalidation, deterministic CPU fallback, then device recreation. GPU fan-out remains disabled.
+
+
+## Current continuation — stale GPU cache invalidation (2026-12-29)
+
+- PR #43 merged as `a4cafa35b1fc2c82412ad170d65d818149331088`. The full exact-head PR CI #1258 passed; post-merge main CI #1250 passed. The post-merge run for #43 is #52593443042 and was still running when this handoff was updated; re-check before claiming it passed.
+- Working branch: `work/gpu-stale-cache-invalidation-v1`.
+- GPU cache lookup now checks the allocation's shared device-activity gate before acquiring a new cache pin. After terminal device loss it returns a miss and leaves ownership in the cache.
+- `invalidate_stale(&GpuDeviceOwner)` checks that the owner matches the cache generation and is invalid, then returns all entries in deterministic LRU order. The caller must pass each returned allocation into the device retirement queue; no silent drop occurs.
+- Added a mock-backend regression for cache hit before loss, miss after loss, explicit extraction, and successful loss-safe retirement.
+- Exact-head CI for this working branch is not yet available; validate formatting, workspace tests, Clippy, GPU feature check and GPU feature tests before merge.
+- Next: deterministic, one-shot CPU fallback for typed device-loss failures in graph tile requests, ensuring cached GPU output is never reused. Device recreation remains a separate later gate. GPU fan-out remains disabled.
+
+## CI correction note — PR #44 (2026-12-29)
+
+- Exact PR CI run #52594100555 failed in the workspace Tests step before Clippy/GPU jobs. Root causes: an accidental duplicate regression test and an obsolete call to a non-existent `MockBackend::lose_device()` helper.
+- Removed the duplicate definition. The remaining regression uses the mock backend's explicit `device_lost` atomic flag. Corrected source commit: `beea1c04e3ea32a437bc6ee9f12272459a53235`.
+- A fresh exact-head pull_request run for this correction had not yet appeared at handoff update time. PR #44 remains Draft and must not be merged until exact-head formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass.
+
+- Follow-up CI #1271 exposed a second test issue: toggling the mock backend loss flag alone did not invalidate the shared `GpuDeviceActivity` gate consulted by cache lookup. The regression now calls `device.refresh_device_state()` after injecting backend loss before asserting the cache miss. Fix commit: `b6bdcedd002f909751053fdfb8dc860116f20b0a`. Await exact-head PR CI; do not merge yet.

@@ -102,8 +102,27 @@ impl GpuResidentCache {
         }
     }
 
-    /// Return a fresh cache pin for a hit. The returned pin keeps the native
-    /// allocation alive even if its entry is subsequently evicted.
+    /// Remove entries after the owning device generation has become invalid.
+    ///
+    /// Removed allocations are returned in deterministic LRU order. The caller
+    /// must transfer each allocation to the matching device retirement queue;
+    /// invalidation never silently drops allocation ownership.
+    pub fn invalidate_stale(
+        &mut self,
+        device: &GpuDeviceOwner,
+    ) -> Result<Vec<GpuResidentAllocation>, GpuResidentCacheError> {
+        if device.generation() != self.generation {
+            return Err(GpuResidentCacheError::WrongDeviceGeneration);
+        }
+        if device.is_valid() {
+            return Ok(Vec::new());
+        }
+        Ok(self.clear())
+    }
+
+    /// Return a fresh cache pin only while the owning device generation is active.
+    /// A loss-triggered miss leaves the stale entry owned by this cache; call
+    /// `invalidate_stale` to extract it for explicit retirement.
     pub fn get(
         &mut self,
         key: &CacheKey,
@@ -113,6 +132,10 @@ impl GpuResidentCache {
             self.misses = self.misses.saturating_add(1);
             return Ok(None);
         };
+        if !entry.allocation.device_activity().is_valid() {
+            self.misses = self.misses.saturating_add(1);
+            return Ok(None);
+        }
         let pin = entry
             .allocation
             .acquire_cache_pin()
@@ -124,11 +147,8 @@ impl GpuResidentCache {
         Ok(Some(pin))
     }
 
-    /// Return a cache pin and a read lease for a cache hit.
-    ///
-    /// Keep both values alive for the complete consumer lifetime. The read lease
-    /// is the explicit residency contract for GPU reads; the pin preserves cache
-    /// ownership if the entry is evicted while the consumer is active.
+    /// Return a cache pin and read lease for an active-generation cache hit.
+    /// Keep both values alive for the complete consumer lifetime.
     pub fn get_with_read_lease(
         &mut self,
         key: &CacheKey,
@@ -372,17 +392,25 @@ mod tests {
 
     struct MockBackend {
         next_id: AtomicU64,
+        device_lost: std::sync::atomic::AtomicBool,
     }
 
     impl MockBackend {
         fn new() -> Self {
             Self {
                 next_id: AtomicU64::new(1),
+                device_lost: std::sync::atomic::AtomicBool::new(false),
             }
         }
     }
 
     impl GpuBackend for MockBackend {
+        fn device_lost_error(&self) -> Option<GpuError> {
+            self.device_lost
+                .load(Ordering::SeqCst)
+                .then(|| GpuError::DeviceLost("injected cache-test device loss".into()))
+        }
+
         fn adapter_id(&self) -> AdapterId {
             AdapterId(1)
         }
@@ -539,6 +567,28 @@ mod tests {
         device.poll_retirements().unwrap();
         assert!(device.is_retired(retried.submitted[0]).unwrap());
         assert_eq!(backlog.pending_count().unwrap(), 0);
+    }
+
+    #[test]
+    fn lost_device_cache_hit_misses_and_invalidation_transfers_entries_for_retirement() {
+        let backend = Arc::new(MockBackend::new());
+        let device = GpuDeviceOwner::with_allocation_budget(backend.clone(), 1024);
+        let mut cache = GpuResidentCache::new(device.generation(), 16);
+        cache.insert(key(1), allocation(&device)).unwrap();
+        assert!(cache.get(&key(1)).unwrap().is_some());
+
+        backend.device_lost.store(true, Ordering::SeqCst);
+        assert!(device.refresh_device_state().is_some());
+        assert!(cache.get(&key(1)).unwrap().is_none());
+        assert_eq!(cache.stats().entries, 1);
+
+        let stale = cache.invalidate_stale(&device).unwrap();
+        assert_eq!(stale.len(), 1);
+        assert_eq!(cache.stats().entries, 0);
+        let ticket = device.retire(stale.into_iter().next().unwrap()).unwrap();
+        let poll = device.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert!(device.is_retired(ticket).unwrap());
     }
 
     #[test]

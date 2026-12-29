@@ -286,3 +286,16 @@ PR #40's CI optimization was merged as `f5baaa52e951eed80d76014798cb768744b10c96
 - [ ] Add explicit device recreation and old-generation lifecycle tests.
 
 The loss cleanup path is limited to allocations already sealed for retirement and verifies that no readers/cache pins remain before abandoning completion receipts. It is not a general force-release path. Exact-head CI is pending; GPU fan-out remains disabled.
+
+
+## Device-loss recovery — stale-cache invalidation stage (2026-12-29)
+
+- [x] Reject GPU cache hits once the allocation's shared device-activity generation is invalid.
+- [x] Preserve stale entries as cache-owned until explicit extraction; do not silently drop native allocations on lookup miss.
+- [x] Add `GpuResidentCache::invalidate_stale` to validate owner-generation identity and extract all stale entries in deterministic LRU order for explicit retirement.
+- [x] Test device-loss cache miss, extraction, retirement queue completion and ticket state with a mock backend.
+- [ ] Add deterministic one-shot CPU fallback for affected graph tile requests; never reuse stale GPU outputs.
+- [ ] Add explicit replacement-device creation and old-generation lifecycle tests.
+
+The cache object remains bound to one immutable generation. A replacement device requires a new cache; this stage only prevents stale reuse and provides an explicit ownership-preserving purge path. GPU fan-out remains disabled.
+

@@ -245,3 +245,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The retirement queue detects terminal device loss, skips impossible completion polling, clears submission/quarantine receipts only for sealed allocations with no active readers or cache pins, and attempts native handle release once. Normal-device retirement still requires explicit submission completion.
 - Added mock-backend regressions for owner invalidation/work rejection and release of a sealed allocation with an outstanding submission after device loss.
 - Exact-head CI is pending for this branch. Device recreation, stale GPU cache purge, and graph-level CPU fallback are not implemented yet; GPU fan-out remains disabled.
+
+
+## Stale GPU cache invalidation — working branch (2026-12-29)
+
+- Cache lookups now refuse to create new hit pins when the allocation's shared device-activity gate is invalid. The lookup reports a miss but deliberately retains the stale entry until explicit invalidation.
+- `GpuResidentCache::invalidate_stale` verifies that the supplied owner is the cache's generation and that the owner is no longer valid, then extracts every entry in deterministic LRU order. Returned allocations remain caller-owned and must be transferred to the matching retirement queue.
+- Added a mock-backend regression covering valid hit, terminal device loss, stale hit rejection, explicit extraction, and completion of the retirement ticket.
+- This stage does not attempt to rebuild the cache for a replacement device and does not provide CPU fallback. The cache's generation remains immutable; create a new cache for a newly created device. GPU fan-out remains disabled.
+
