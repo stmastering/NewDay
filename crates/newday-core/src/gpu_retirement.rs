@@ -196,11 +196,15 @@ impl GpuRetirementQueue {
     }
 
     fn poll(&self, backend: &dyn GpuBackend) -> Result<RetirementPoll, RetirementQueueError> {
-        // Drive callbacks once per owner tick, then inspect every outstanding
-        // sequence. A false result is non-blocking and does not lose ownership.
-        backend
-            .poll_device()
-            .map_err(RetirementQueueError::Completion)?;
+        // A lost device cannot produce further completion receipts. In that terminal
+        // state, sealed allocations may drop their submission bookkeeping and release
+        // backend handles; normal devices still use explicit completion polling.
+        let device_lost = backend.device_lost_error().is_some();
+        if !device_lost {
+            backend
+                .poll_device()
+                .map_err(RetirementQueueError::Completion)?;
+        }
 
         let mut state = self
             .state
@@ -220,11 +224,19 @@ impl GpuRetirementQueue {
                 continue;
             }
 
-            let submissions = match pending.owner.pending_submissions() {
-                Ok(submissions) => submissions,
-                Err(error) => {
+            let submissions = if device_lost {
+                if let Err(error) = pending.owner.abandon_submissions_after_device_loss() {
                     state.pending.push_front(pending);
                     return Err(RetirementQueueError::Residency(error));
+                }
+                Vec::new()
+            } else {
+                match pending.owner.pending_submissions() {
+                    Ok(submissions) => submissions,
+                    Err(error) => {
+                        state.pending.push_front(pending);
+                        return Err(RetirementQueueError::Residency(error));
+                    }
                 }
             };
 
@@ -476,8 +488,12 @@ impl GpuDeviceOwner {
         self.retirement_queue.enqueue(allocation)
     }
 
-    /// Advance all queued retirements without blocking for GPU work.
+    /// Advance queued retirements without blocking for normal GPU work.
+    ///
+    /// If the backend reports terminal device loss, this also invalidates the owner
+    /// generation and drains sealed allocations without waiting for impossible receipts.
     pub fn poll_retirements(&self) -> Result<RetirementPoll, RetirementQueueError> {
+        self.refresh_device_state();
         self.retirement_queue.poll(self.backend.as_ref())
     }
 
@@ -681,6 +697,26 @@ mod tests {
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn device_loss_invalidates_owner_and_releases_sealed_allocations() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        let allocation = allocation(&owner, &backend);
+        allocation
+            .record_submission(crate::gpu::GpuSubmission { sequence: 77 })
+            .unwrap();
+        let ticket = owner.retire(allocation).unwrap();
+
+        backend.device_lost.store(true, Ordering::SeqCst);
+
+        let poll = owner.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert_eq!(poll.pending_allocations, 0);
+        assert!(!owner.is_valid());
+        assert!(owner.is_retired(ticket).unwrap());
+        assert_eq!(backend.release_successes.load(Ordering::SeqCst), 1);
     }
 
     #[test]
