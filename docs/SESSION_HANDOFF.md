@@ -559,6 +559,7 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added `WgpuBackend::request_into_runtime_async`: it issues a monotonic coordinator ticket before awaiting wgpu adapter/device creation, then installs the completed backend only if that ticket is still newest.
 - A later-issued request supersedes older pending requests even if the newer request itself fails; active owner remains unchanged on backend creation failure. Adapter/device creation remains outside locks.
 - The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
+- Added a fallback-adapter integration test that performs two coordinated async wgpu creations and checks ticket sequencing, generation replacement and old-owner invalidation.
 - Exact-head CI for this integration has not run yet. Next inspect/fix compile and formatting issues, then validate the exact head.
 - Remaining: rebuild generation-bound `GpuLinearChainExecutor`/cache state after successful installation; coordinate old executor retirement; expose runtime recovering/unavailable state; add real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
 - Keep GPU fan-out disabled and never migrate native allocations between generations. Do not merge until exact-head CI and diff review pass.
