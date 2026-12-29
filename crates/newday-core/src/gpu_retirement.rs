@@ -830,9 +830,10 @@ mod tests {
         let first = lifecycle.create_or_recreate(|| Ok(initial)).unwrap();
         let first_generation = first.generation();
 
-        let error = lifecycle
-            .create_or_recreate(|| Err(GpuError::AdapterUnavailable))
-            .unwrap_err();
+        let error = match lifecycle.create_or_recreate(|| Err(GpuError::AdapterUnavailable)) {
+            Ok(_) => panic!("a failed replacement factory must not install a new owner"),
+            Err(error) => error,
+        };
 
         assert_eq!(
             error,
