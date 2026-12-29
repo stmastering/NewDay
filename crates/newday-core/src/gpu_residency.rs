@@ -541,7 +541,9 @@ impl RetirementOwner {
         // Record the native release before final bookkeeping so a poisoned state lock
         // can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
-            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(error)));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(
+                error,
+            )));
         }
         let mut charge_slot = self
             .inner
@@ -552,7 +554,9 @@ impl RetirementOwner {
                     "GPU allocation charge lock poisoned".into(),
                 )))
             })?;
-        if let Some(charge) = charge_slot.take() { charge.release(); }
+        if let Some(charge) = charge_slot.take() {
+            charge.release();
+        }
         drop(charge_slot);
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
@@ -1241,9 +1245,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let owner = allocation.enqueue_retirement().unwrap();
 
