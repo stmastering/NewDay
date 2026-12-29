@@ -254,3 +254,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Added a mock-backend regression covering valid hit, terminal device loss, stale hit rejection, explicit extraction, and completion of the retirement ticket.
 - This stage does not attempt to rebuild the cache for a replacement device and does not provide CPU fallback. The cache's generation remains immutable; create a new cache for a newly created device. GPU fan-out remains disabled.
 
+
+## One-shot CPU fallback after terminal GPU device loss — working branch (2026-12-29)
+
+- GPU resident allocation/device work entry points now preserve the backend's typed `GpuError::DeviceLost` when a device-activity guard cannot be acquired. Manual owner invalidation without a backend loss report remains `UnsupportedGpuTile`.
+- `GpuLinearChainError::is_device_lost` only recognises the typed terminal loss case. Preflight errors, source ROI mismatch, cancellation, budget failures and generic backend errors are not classified as device loss.
+- `GpuLinearChainExecutor::execute_with_cpu_fallback` performs one GPU attempt and, only for typed device loss, delegates exactly once to the existing CPU `GraphTileExecutor`. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity; the CPU request is set to one tile covering the original ROI.
+- CPU operations remain caller-provided via the CPU executor's operation registry. GPU kernel parameters are not silently translated into CPU operations; callers must register equivalent CPU implementations and supply a CPU source for the same graph revision.
+- Tests cover device-loss fallback parity, exactly one CPU source fetch, generic backend failure without CPU invocation, and cancellation without CPU invocation. Exact-head full CI is not yet complete; GPU fan-out remains disabled.
