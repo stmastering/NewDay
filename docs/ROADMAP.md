@@ -324,3 +324,15 @@ CPU fallback is delegated to caller-registered CPU `TileOperation` implementatio
 - [ ] Validate loss/recreate cycle on real GPU hardware and document backend/device-loss reasons surfaced by wgpu.
 
 The controller does not migrate native allocations. Cached GPU outputs are generation-bound and must be discarded; callers should rerender from CPU source using the one-shot CPU fallback until a replacement GPU generation is active. GPU fan-out remains disabled.
+
+
+## Device recreation — wgpu backend factory
+
+- [x] Add an async wgpu factory entry point that creates a fresh Instance, adapter, device and device-loss callback.
+- [x] Install the fully created backend through `GpuDeviceLifecycle`; do not invalidate or replace the active owner when backend creation fails.
+- [x] Keep device creation asynchronous for UI/event-loop safety; retain the sync helper only for non-UI/test callers.
+- [x] Add fallback-adapter integration test for generation change, stale native buffer rejection, old-owner retirement and collection.
+- [ ] Validate loss/recreate lifecycle on actual integrated and discrete GPUs, including device-loss reason handling and startup/fallback behavior.
+- [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
+
+No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
