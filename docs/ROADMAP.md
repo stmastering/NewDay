@@ -193,3 +193,13 @@ This milestone covers only the strict unary zero-halo GPU linear-chain path. `Gr
 - [ ] Review the final test diff and merge only after exact-head CI is green.
 
 This parity fixture covers only the mock GPU backend and the strict unary zero-halo chain. Expand operator and hardware parity coverage incrementally before enabling fan-out.
+
+
+## Current continuation — PR #38 CPU-reference parity (2026-12-29)
+
+- PR #37 is merged at `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows CI #1135 passed on `main`.
+- PR #38 adds a deterministic CPU `GraphTileExecutor` reference and compares every RGB channel within 1e-6 plus exact alpha equality against the cached GPU linear-chain output.
+- Windows CI #1154 (run ID `52522281752`) passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`. The later docs-inclusive PR head must receive its own full CI result before merge.
+- The parity fixture uses the mock GPU backend and covers only a two-pass exposure chain. It is not hardware parity, broad operator parity or proof of general DAG correctness.
+- Next GPU gates, in order: finish full exact-head validation; integrate allocation-budget accounting with cache pins and in-flight submissions across remaining backend paths; prove deterministic eviction never releases live/pinned/in-flight resources; add device-loss recovery and deterministic CPU fallback; then expand multi-branch runtime and parity.
+- GPU fan-out remains disabled. Do not mark the global VRAM manager or device-loss recovery complete based on the existing budget/cache primitives.
