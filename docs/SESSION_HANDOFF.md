@@ -356,3 +356,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - The fixture is scoped to the mock GPU backend and strict unary zero-halo path. It does not establish general operator/hardware parity or enable fan-out.
 - Latest code head: 3341c757b06c8ef77546216499f7cc63b73fd24d. Windows Rust core CI #1143 was triggered on push; inspect every stage and fix any failures before updating this handoff with the final docs-inclusive head.
 - main is unchanged by this work branch. Keep GPU fan-out disabled until broader parity and resource-safety gates pass.
+
+- CI note: the initial push run #1143 was cancelled during the subsequent documentation commits; the final docs-inclusive branch head is now stable and requires a fresh complete Windows CI run.
