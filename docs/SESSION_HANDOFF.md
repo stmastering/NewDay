@@ -295,3 +295,21 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 3. If all checks pass, mark PR #34 ready, squash-merge with an exact expected head SHA, then verify post-merge CI on `main`.
 4. Next implement caller-side cache integration with graph tile cache, leases/pins and in-flight submissions, including safe retirement retry after blockers are released. Preserve physical allocation accounting until native release is confirmed.
 5. Keep fan-out disabled until executable multi-branch behavior and CPU/GPU parity are independently implemented and tested.
+
+
+## Current continuation snapshot — 2026-12-29 (GPU cache lease and retirement retry)
+
+- Working branch: `work/gpu-cache-retirement-v1`, based on `main` after PR #34 and post-merge CI #1082 passed the full Windows matrix.
+- Added `GpuResidentCache::get_with_read_lease`: a cache hit now has an explicit API to acquire a fresh pin plus a read lease. Callers must hold both across the full consumer lifetime.
+- Added `GpuCacheRetirementQueue`: evicted allocations rejected by `GpuDeviceOwner::retire` remain strongly owned in a generation-scoped backlog. Explicit retries submit them when blockers are gone; errors and deferred counts remain observable.
+- Added a regression test: retirement is deferred while a cache-hit pin and read lease are held, then succeeds after both are dropped; the device owner confirms native retirement.
+- Not yet implemented: graph executor integration, cache-key derivation at the GPU execution boundary, miss/upload/insert flow, in-flight submission binding, end-to-end output parity, device-loss recovery or fan-out.
+- Preserve the CPU reference path. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains strict unary/zero-halo. Do not infer executable fan-out from planner capabilities.
+
+### Next steps
+
+1. Run the full Windows CI matrix on the exact branch head and inspect every job.
+2. If green, review the complete diff and open a PR; do not merge until the exact final head passes CI.
+3. Design executor integration separately: cache key must include the same source, upstream, parameter, algorithm, ROI, quality and color-context identity as the CPU cache; cache-hit pin/read lease and submission records must remain alive through completion.
+4. Add miss/upload/insert and hit/read/dispatch parity tests without altering CPU fallback behavior.
+5. Keep fan-out disabled until the multi-branch runtime and CPU/GPU parity are implemented and independently validated.

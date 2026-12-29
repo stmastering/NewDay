@@ -98,3 +98,11 @@
 - Added tests for deterministic LRU/capacity behavior, pin-protected retirement and cross-generation rejection.
 - Windows CI runs #1074 (ID `52483003330`) and #1075 (ID `52483013113`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on exact head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b`.
 - This is cache-ownership groundwork only: it is not yet integrated into all graph tile/cache paths, does not implement automatic retirement retry, and does not enable GPU fan-out.
+
+
+## 2026-12-29 — Unreleased: GPU cache leases and deferred retirement
+
+- Added `GpuResidentCache::get_with_read_lease`, returning an explicit cache pin and read lease together for consumers that need to survive concurrent eviction.
+- Added `GpuCacheRetirementQueue`, which retains evicted allocations when retirement is blocked by outstanding handles and retries them on explicit polls. Deferred allocations remain owned and budget-charged until accepted by the device retirement queue and native release is confirmed.
+- Added a regression test covering deferral while a cache-hit pin/read lease is live and successful retirement after both are dropped.
+- This does not yet integrate the cache with either graph executor, does not add GPU fan-out, and does not change CPU reference execution.
