@@ -293,3 +293,5 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - This remains a core runtime API, not a desktop shell/UI integration. The UI framework remains undecided. Real integrated/discrete GPU loss-and-recovery testing is still required; GPU fan-out remains disabled.
 
 - Request tickets are scoped to their issuing lifecycle controller as well as a monotonic request ID; a ticket from a different controller is rejected even when its numeric ID happens to match.
+
+- Recreation tickets are single-use and controller-scoped: duplicate install, install-after-cancel, and cross-controller ticket reuse are rejected. Dropping the final executor reference transfers remaining cache entries to the original owner's retirement queue and polls it, so old-generation cache resources are not silently abandoned.
