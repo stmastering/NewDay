@@ -597,7 +597,8 @@ fn evaluate_node(
         .lock()
         .map_err(|_| TileExecutionError::CachePoisoned)?
         .insert(key, bytes);
-    context.computed_tiles.fetch_add(1, Ordering::Relaxed);    Ok(output)
+    context.computed_tiles.fetch_add(1, Ordering::Relaxed);
+    Ok(output)
 }
 
 /// A resident RGBA32F resource can be either an uploaded source or an intermediate.
@@ -1196,7 +1197,8 @@ impl GpuLinearChainExecutor {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
                 crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
                     id,
-                )),            ))?;
+                )),
+            ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
             }
@@ -1795,6 +1797,7 @@ mod gpu_resident_tests {
         assert!(!backend.releases.lock().unwrap().contains(&output_id));
         drop(output);
     }
+
     #[test]
     fn dropping_pending_output_synchronizes_before_releasing_it() {
         let backend = MockGpu::new();
@@ -2411,10 +2414,8 @@ mod gpu_resident_tests {
 
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
-        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(
-            device,
-            1024 * 1024,
-        );
+        let gpu_executor =
+            GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
         let gpu_result = gpu_executor
             .execute_cached(
                 &graph,
@@ -2547,7 +2548,8 @@ mod tests {
                     }
                     let mut pixel = input.image.pixel_at(x, y).ok_or_else(|| {
                         TileExecutionError::Operation("input ROI misses output".into())
-                    })?;                    for sample in &mut pixel[..3] {
+                    })?;
+                    for sample in &mut pixel[..3] {
                         *sample *= 2.0;
                     }
                     pixels.push(pixel);
