@@ -291,3 +291,5 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Existing render callers may retain the prior snapshot for in-flight work/cleanup. New callers receive only the current valid generation; an invalidated or lost owner is not returned as render-ready.
 - Runtime state distinguishes Unavailable, Ready, Recovering and RecoveryFailed. A failed manual recovery preserves the previous owner reference and its validity state; a lost old device remains unavailable and the existing CPU fallback path stays authoritative.
 - This remains a core runtime API, not a desktop shell/UI integration. The UI framework remains undecided. Real integrated/discrete GPU loss-and-recovery testing is still required; GPU fan-out remains disabled.
+
+- Request tickets are scoped to their issuing lifecycle controller as well as a monotonic request ID; a ticket from a different controller is rejected even when its numeric ID happens to match.
