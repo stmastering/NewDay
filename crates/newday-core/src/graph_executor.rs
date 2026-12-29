@@ -2696,8 +2696,7 @@ mod gpu_resident_tests {
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
         let source =
-            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]])
-                .unwrap();
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
         let identity = GpuLinearChainCacheIdentity {
             source_fingerprint: [19; 32],
             upstream_fingerprints: BTreeMap::from([
