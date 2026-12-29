@@ -840,6 +840,59 @@ mod tests {
     use crate::engine::LinearRgbImage;
 
     #[test]
+    fn async_wgpu_factory_replaces_lifecycle_generation_without_migrating_buffers() {
+        let first_backend = match pollster::block_on(WgpuBackend::request_async(true)) {
+            Ok(backend) => backend,
+            Err(GpuError::AdapterUnavailable) => return,
+            Err(error) => panic!("initial GPU initialization failed: {error}"),
+        };
+        let lifecycle = GpuDeviceLifecycle::new(1024 * 1024);
+        let first_trait: Arc<dyn GpuBackend> = first_backend.clone();
+        let first_owner = lifecycle
+            .create_or_recreate(|| Ok(first_trait))
+            .unwrap();
+        let first_generation = first_owner.generation();
+
+        let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let mut reservation = first_owner
+            .reserve_allocation(layout, crate::gpu_allocation_budget::GpuAllocationKind::Buffer)
+            .unwrap();
+        let descriptor = first_backend.allocate(layout).unwrap();
+        reservation.reconcile_descriptor(&descriptor).unwrap();
+        let old_allocation =
+            first_owner.create_allocation(descriptor, reservation.into_resource_charge());
+
+        let second_owner = match pollster::block_on(
+            WgpuBackend::request_into_lifecycle_async(&lifecycle, true),
+        ) {
+            Ok(owner) => owner,
+            Err(GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)) => return,
+            Err(error) => panic!("replacement GPU initialization failed: {error}"),
+        };
+
+        assert_ne!(first_generation, second_owner.generation());
+        assert!(!first_owner.is_valid());
+        assert!(second_owner.is_valid());
+        assert_eq!(lifecycle.recreation_count().unwrap(), 1);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 1);
+
+        let old_allocation = match second_owner.retire(old_allocation) {
+            Ok(_) => panic!("new device generation must reject old native buffers"),
+            Err((allocation, crate::gpu_retirement::RetirementQueueError::DeviceMismatch)) => {
+                allocation
+            }
+            Err((_, error)) => panic!("unexpected cross-generation retirement error: {error}"),
+        };
+        let ticket = first_owner.retire(old_allocation).unwrap();
+        first_owner.poll_retirements().unwrap();
+        assert!(first_owner.is_retired(ticket).unwrap());
+
+        drop(first_owner);
+        assert_eq!(lifecycle.poll_retired_generations().unwrap(), 0);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 0);
+    }
+
+    #[test]
     fn device_loss_state_becomes_terminal_and_reports_reason() {
         let state = DeviceLossState::default();
         assert!(state.error().is_none());
