@@ -220,3 +220,20 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - All workflow steps passed: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This confirms the configured mock/test feature suite on Windows; it is not a real-hardware GPU validation or a full application/installer build.
 - PR #39 is still open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Device-loss detection foundation — working branch work/gpu-device-loss-state-v1
+
+- Registered wgpu's device-lost callback and persist a terminal per-backend loss state with the reported reason.
+- Added typed `GpuError::DeviceLost` and the backend-neutral `GpuBackend::device_lost_error()` query; backends without asynchronous loss reporting retain the default `None`.
+- Wgpu allocation, upload, dispatch, readback, polling and synchronization paths reject work after loss. Release remains available to drop host-side resource handles and clear retirement bookkeeping.
+- Added a unit test for the terminal loss-state transition.
+- This is detection and operation rejection only. It does not yet invalidate `GpuDeviceOwner` generations, recreate a device, migrate cached data, or orchestrate deterministic CPU fallback. Those are the next integration gates; GPU fan-out remains disabled.
+
+
+## Device-loss detection foundation — synchronized continuation (2026-12-29)
+
+- PR #40 was merged into main as `f5baaa52e951eed80d76014798cb768744b10c96`. The workflow keeps the required `test` job and runs the full Rust/GPU suite for source, workflow and mixed changes; Markdown-only optimization is handled inside the job.
+- Device-loss implementation is carried forward from PR #41: wgpu callback, terminal loss reason, typed `GpuError::DeviceLost`, backend-neutral loss query, rejection of operations after loss, and release availability for cleanup.
+- Exact-head CI on source SHA `3d1e5d5a294532f7143c3da9622caf2af6c11827` passed (push run #1240 and PR run #1241). This branch is synchronized onto the new main base; its own exact-head validation is still required.
+- Generation invalidation, stale-cache rejection, CPU fallback and device recreation remain unimplemented. GPU fan-out stays disabled.
