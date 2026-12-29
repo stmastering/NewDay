@@ -2294,6 +2294,155 @@ mod gpu_resident_tests {
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
     }
 
+    struct ParityTileSource {
+        tile: TileRgba32f,
+    }
+
+    impl TileSource for ParityTileSource {
+        fn load(
+            &self,
+            _: &Node,
+            roi: Roi,
+            cancellation: &crate::scheduler::CancellationToken,
+        ) -> Result<TileRgba32f, TileExecutionError> {
+            if cancellation.is_cancelled() {
+                return Err(TileExecutionError::Cancelled);
+            }
+            self.tile.crop_to(roi)
+        }
+    }
+
+    struct CpuExposureReference {
+        stops: BTreeMap<NodeId, f32>,
+    }
+
+    impl TileOperation for CpuExposureReference {
+        fn process(
+            &self,
+            node: &Node,
+            output_roi: Roi,
+            inputs: &[TileInput],
+            cancellation: &crate::scheduler::CancellationToken,
+        ) -> Result<TileRgba32f, TileExecutionError> {
+            let input = inputs.first().ok_or_else(|| {
+                TileExecutionError::Operation("CPU parity reference is missing its input".into())
+            })?;
+            let stops = *self.stops.get(&node.id).ok_or_else(|| {
+                TileExecutionError::Operation(format!(
+                    "CPU parity reference has no exposure for node {}",
+                    node.id.0
+                ))
+            })?;
+            let multiplier = 2.0_f32.powf(stops);
+            let mut pixels = Vec::with_capacity(tile_pixel_count(output_roi)?);
+            for y in output_roi.y..output_roi.y + output_roi.height {
+                for x in output_roi.x..output_roi.x + output_roi.width {
+                    if cancellation.is_cancelled() {
+                        return Err(TileExecutionError::Cancelled);
+                    }
+                    let mut pixel = input.image.pixel_at(x, y).ok_or_else(|| {
+                        TileExecutionError::Operation(
+                            "CPU parity reference input does not cover output ROI".into(),
+                        )
+                    })?;
+                    for sample in &mut pixel[..3] {
+                        *sample *= multiplier;
+                    }
+                    pixels.push(pixel);
+                }
+            }
+            TileRgba32f::new(output_roi, pixels)
+        }
+    }
+
+    #[test]
+    fn cached_linear_chain_matches_deterministic_cpu_reference() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
+        let source_before = source.clone();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [19; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [17; 32]),
+                (first.id, [18; 32]),
+                (second.id, [20; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [21; 32],
+        };
+
+        let cpu_operation = Arc::new(CpuExposureReference {
+            stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            Arc::new(ParityTileSource {
+                tile: source.clone(),
+            }),
+            BTreeMap::from([("exposure".into(), cpu_operation as Arc<dyn TileOperation>)]),
+        );
+        let cpu_result = cpu_executor
+            .execute(
+                Arc::new(graph.clone()),
+                GraphTileRequest {
+                    output: second.id,
+                    image_width: roi().width,
+                    image_height: roi().height,
+                    roi: roi(),
+                    tile_width: roi().width,
+                    tile_height: roi().height,
+                    quality: identity.quality,
+                    priority: TaskPriority::Interactive,
+                    source_fingerprint: identity.source_fingerprint,
+                    color_context_fingerprint: identity.color_context_fingerprint,
+                    upstream_fingerprints: identity.upstream_fingerprints.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(cpu_result.tiles.len(), 1);
+        let cpu_pixels = cpu_result.tiles[0].pixels();
+
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+        let gpu_result = gpu_executor
+            .execute_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+
+        assert_eq!(gpu_result.pixels().len(), cpu_pixels.len());
+        for (index, (gpu, cpu)) in gpu_result.pixels().iter().zip(cpu_pixels).enumerate() {
+            for channel in 0..3 {
+                assert!(
+                    (gpu[channel] - cpu[channel]).abs() <= 1e-6,
+                    "RGB mismatch at pixel {index}, channel {channel}: GPU={} CPU={}",
+                    gpu[channel],
+                    cpu[channel],
+                );
+            }
+            assert_eq!(gpu[3], cpu[3], "alpha mismatch at pixel {index}");
+        }
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            source, source_before,
+            "GPU execution must not mutate the CPU source tile"
+        );
+    }
+
     #[test]
     fn cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch() {
         let backend = MockGpu::new();

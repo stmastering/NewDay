@@ -343,6 +343,29 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - [x] Pass final Windows Rust core CI #1134 on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`.
 - [x] Open draft PR #37: https://github.com/stmastering/NewDay/pull/37.
 - [x] Final diff reviewed: five scoped files only; exact-head CI #1134 is green.
-- [ ] Mark PR #37 ready and squash-merge; then verify post-merge `main` CI.
+- [x] PR #37 merged as `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows Rust core CI #1135 passed.
 
 Next engineering gate after merge: add explicit deterministic CPU-reference parity coverage before widening GPU execution. Keep GPU fan-out disabled and preserve the CPU reference path.
+
+## Latest continuation — deterministic CPU-reference parity (2026-12-29)
+
+- PR #37 merged as 4a29dd93f6d4e134674c4ef26c4a933eb0393168; post-merge Windows Rust core CI #1135 passed.
+- New working branch: work/gpu-linear-cpu-parity-v1; draft PR #38.
+- Added cached_linear_chain_matches_deterministic_cpu_reference: executes the same two-pass exposure graph through the CPU GraphTileExecutor and cached GPU linear-chain executor, compares all RGB channels within 1e-6, and requires exact alpha equality.
+- The fixture uses multiple distinct pixels and node-specific exposure values. It checks numerical output as well as the expected GPU upload/dispatch/readback counts.
+- The fixture is scoped to the mock GPU backend and strict unary zero-halo path. It does not establish general operator/hardware parity or enable fan-out.
+- Exact code head 19db1c8962493b9e328d91e1284a9e4c9d8fcf13 passed Windows Rust core CI #1154 (run ID `52522281752`): formatting, all workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Documentation follow-up records PR #37 merge and its successful post-merge CI. The docs-only commits after #1154 did not alter code; obtain a fresh exact-head CI before merge.
+- PR #38 remains open pending final docs-inclusive CI and independent review of the parity fixture. `main` is unchanged by this work branch.
+- Keep GPU fan-out disabled. Current fixture validates the mock backend and a narrow two-pass exposure chain only; it is not proof of general operator or hardware parity.
+
+
+## Current continuation — PR #38 CPU-reference parity (2026-12-29)
+
+- `main` is `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; PR #37 is merged and post-merge CI #1135 passed.
+- PR #38: `work/gpu-linear-cpu-parity-v1`, current head before this documentation update `eeb16b2a90f3456d24b3d2d9800ebf330b60f070`.
+- The parity test runs a two-pass exposure graph through CPU `GraphTileExecutor` and cached GPU linear-chain executor; RGB tolerance 1e-6, alpha exact. It also checks source immutability and expected transfer/dispatch counts.
+- Full Windows CI #1154 passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`; it is not the current docs-inclusive head. Run and inspect the complete matrix on the final head before merging.
+- Scope is mock-backend unary zero-halo parity only. Keep GPU fan-out disabled.
+- Next roadmap task after PR #38: complete budget/cache/submission lifetime integration and deterministic safe eviction; then device-loss detection/recreation and deterministic CPU fallback. Only after these safety gates expand operator coverage and multi-branch execution.
+- RAW/DCP and color management remain the next image-quality track after GPU safety gates; do not treat raster ICC support as DCP support.
