@@ -664,25 +664,16 @@ impl GpuResidentTile {
             || descriptor.allocation_bytes < layout.byte_len()?
         {
             if backend.release(descriptor.id).is_err() {
-                let _ = reservation.reconcile_descriptor(&crate::gpu::GpuBufferDescriptor {
-                    allocation_bytes: layout.byte_len()?,
-                    ..descriptor
-                });
                 drop(reservation.into_resource_charge());
             }
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
-        reservation.reconcile_descriptor(&descriptor)
-            .map_err(|error| {
-                if backend.release(descriptor.id).is_err() {
-                    let _ = reservation.reconcile_descriptor(&crate::gpu::GpuBufferDescriptor {
-                        allocation_bytes: layout.byte_len().unwrap_or(1),
-                        ..descriptor
-                    });
-                    drop(reservation.into_resource_charge());
-                }
-                TileExecutionError::Operation(format!("GPU descriptor rejected: {error}"))
-            })?;
+        if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
+            if backend.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
+            return Err(TileExecutionError::Operation(format!("GPU descriptor rejected: {error}")));
+        }
         Ok(Self {
             allocation: device.create_allocation(descriptor, reservation.into_resource_charge()),
             roi: tile.roi,
