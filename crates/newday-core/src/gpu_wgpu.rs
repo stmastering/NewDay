@@ -919,17 +919,18 @@ mod tests {
         let lifecycle = Arc::new(GpuDeviceLifecycle::new(1024 * 1024));
         let runtime = crate::gpu_runtime::GpuRuntimeCoordinator::new(Arc::clone(&lifecycle));
 
-        let first = match pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true)) {
-            Ok(owner) => owner,
-            Err(crate::gpu_runtime::GpuRuntimeCoordinatorError::Lifecycle(
-                GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable),
-            )) => return,
-            Err(error) => panic!("initial coordinated GPU initialization failed: {error}"),
-        };
+        let first =
+            match pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true)) {
+                Ok(owner) => owner,
+                Err(crate::gpu_runtime::GpuRuntimeCoordinatorError::Lifecycle(
+                    GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable),
+                )) => return,
+                Err(error) => panic!("initial coordinated GPU initialization failed: {error}"),
+            };
         let first_generation = first.generation();
 
-        let second = pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true))
-            .unwrap();
+        let second =
+            pollster::block_on(WgpuBackend::request_into_runtime_async(&runtime, true)).unwrap();
 
         assert_ne!(first_generation, second.generation());
         assert!(!first.is_valid());
