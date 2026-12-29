@@ -157,10 +157,7 @@ mod tests {
         assert_eq!(budget.used_bytes().unwrap(), 60);
         assert!(matches!(
             budget.reserve(41),
-            Err(GpuMemoryBudgetError::CapacityExceeded {
-                available: 40,
-                ..
-            })
+            Err(GpuMemoryBudgetError::CapacityExceeded { available: 40, .. })
         ));
         drop(reservation);
         assert_eq!(budget.used_bytes().unwrap(), 0);
