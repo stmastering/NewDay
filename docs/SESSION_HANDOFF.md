@@ -510,3 +510,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Successful recreation creates a fresh owner with new generation, independent allocation budget and retirement queue. Previous owner is invalidated and retained until old allocations/external references are released and its retirement queue drains.
 - Added tests for factory failure preservation, successful generation replacement, rejection of stale allocations by the new owner, retirement through the old owner, and retention until external allocation handles are dropped.
 - Exact-head CI for this branch has not yet been run. No merge is claimed. Concrete wgpu device re-request/factory and real-hardware recovery validation remain future work; GPU fan-out remains disabled.
+
+- Initial exact-head PR #46 run #1299 (ID `52607101747`) stopped at `cargo fmt --check` with two formatting-only differences in `gpu_retirement.rs`: the `poll_retired_generations` signature and one long lifecycle assertion. No tests/Clippy/GPU stages ran on that SHA. Both rustfmt changes are applied in the latest source commit; next exact-head run is required.
