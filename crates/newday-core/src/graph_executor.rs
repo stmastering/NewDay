@@ -2645,8 +2645,7 @@ mod gpu_resident_tests {
         // either physical allocation until these independent owners are gone.
         let (first_pin, second_pin, first_lease, second_lease) = {
             let mut cache = executor.cache.lock().unwrap();
-            let (first_pin, first_lease) =
-                cache.get_with_read_lease(&first_key).unwrap().unwrap();
+            let (first_pin, first_lease) = cache.get_with_read_lease(&first_key).unwrap().unwrap();
             let (second_pin, second_lease) =
                 cache.get_with_read_lease(&second_key).unwrap().unwrap();
             (first_pin, second_pin, first_lease, second_lease)
@@ -2676,7 +2675,10 @@ mod gpu_resident_tests {
             .is_none());
         assert_eq!(executor.retirement.pending_count().unwrap(), 2);
         executor.device.poll_retirements().unwrap();
-        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 64);
+        assert_eq!(
+            executor.device.allocation_budget().used_bytes().unwrap(),
+            64
+        );
 
         drop(first_lease);
         drop(second_lease);
