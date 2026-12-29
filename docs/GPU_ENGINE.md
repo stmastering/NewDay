@@ -146,3 +146,15 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Snapshot access holds a device-work guard and a read lease through synchronization and backend readback. It does not seal or retire the allocation; later GPU consumers may continue to use it.
 - The existing consuming `readback` remains destructive and retains its prior lifecycle semantics.
 - This is a lifecycle prerequisite for a GPU-resident intermediate cache, not cache integration. Cache hit/miss, insertion, in-flight submission retention and eviction-to-retirement wiring are still pending.
+
+
+## GPU linear-chain resident cache integration — working branch `work/gpu-linear-cache-integration-v2` (CI verified)
+
+- Integrated `GpuResidentCache` into `GpuLinearChainExecutor` for the supported strict unary, zero-halo RGBA32F path. Cache hits reuse resident intermediates; misses upload/dispatch and insert resident outputs.
+- Cache identity is constructed from the caller-provided canonical context and matches the CPU `TileCache` dimensions: source fingerprint, node ID, upstream fingerprint, parameter fingerprint, algorithm version, ROI, quality and color-context fingerprint. No independent ad hoc cache identity is introduced.
+- Cache-hit pins and read leases are retained for the complete chain use interval. Newly produced resources acquire their use protection before cache insertion; accepted GPU submissions retain their existing resource-lifetime guarantees.
+- Evicted or rejected allocations are routed through `GpuCacheRetirementQueue`. Retirement is retried without bypassing outstanding pins, leases or in-flight work; budget charges remain attached until confirmed native release.
+- Terminal output uses non-destructive `readback_snapshot`, so returning host pixels does not consume/retire a cached resident allocation.
+- Regression test `cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch` executes the same chain twice and verifies that the second execution reuses cached intermediates without another upload or dispatch.
+- Windows CI run #1124 (ID `52511714286`) passed on exact head `38bf4ff8f67df435c667533082f7a6358cfe0fdf`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Scope remains deliberately narrow: `GraphTileExecutor` is CPU-backed; this does not implement GPU fan-out, arbitrary DAG execution, device-loss recovery or a complete backend-wide VRAM manager. Keep fan-out disabled until executable multi-branch behavior and CPU/GPU parity are independently proven.
