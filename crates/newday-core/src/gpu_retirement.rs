@@ -903,6 +903,22 @@ mod tests {
     }
 
     #[test]
+    fn lifecycle_rejects_recreation_tickets_from_another_controller() {
+        let first = GpuDeviceLifecycle::new(1024);
+        let second = GpuDeviceLifecycle::new(1024);
+        let foreign_ticket = first.begin_recreation().unwrap();
+        let backend: Arc<dyn GpuBackend> = Arc::new(MockBackend::new());
+
+        let result = second.install_backend(foreign_ticket, backend);
+        assert!(matches!(
+            result,
+            Err(GpuDeviceLifecycleError::ForeignRequestTicket)
+        ));
+        assert!(second.active_owner().unwrap().is_none());
+        assert_eq!(second.recreation_count().unwrap(), 0);
+    }
+
+    #[test]
     fn lifecycle_factory_failure_preserves_active_generation() {
         let backend = Arc::new(MockBackend::new());
         let initial: Arc<dyn GpuBackend> = backend.clone();
