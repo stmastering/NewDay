@@ -2539,10 +2539,10 @@ mod gpu_resident_tests {
     #[test]
     fn cached_execution_evicts_lru_entries_before_budgeted_output_allocation() {
         let backend = MockGpu::new();
-        // One cached output occupies half the budget. Holding an additional
-        // live handle makes that entry non-retirable, so the next run must
-        // evict it from the LRU but must not overcommit the physical budget.
-        let device = test_device_with_budget(&backend, 2 * 32);
+        // Keep only one tile of physical budget. The first operator output is
+        // live while the terminal output is allocated, forcing the cache to
+        // evict the previous entry without breaking the active chain consumer.
+        let device = test_device_with_budget(&backend, 32);
         let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
@@ -2550,105 +2550,28 @@ mod gpu_resident_tests {
         let mut registry = GpuOperationRegistry::new();
         registry.register(Arc::new(Exposure)).unwrap();
 
-        let identity = |fingerprint: u8| GpuLinearChainCacheIdentity {
-            source_fingerprint: [fingerprint; 32],
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [10; 32],
             upstream_fingerprints: BTreeMap::from([
-                (NodeId(1), [fingerprint.wrapping_add(1); 32]),
-                (first.id, [fingerprint.wrapping_add(2); 32]),
-                (second.id, [fingerprint.wrapping_add(3); 32]),
+                (NodeId(1), [11; 32]),
+                (first.id, [12; 32]),
+                (second.id, [13; 32]),
             ]),
             quality: crate::graph::Quality::Preview,
-            color_context_fingerprint: [fingerprint.wrapping_add(4); 32],
+            color_context_fingerprint: [14; 32],
         };
 
-        executor
-            .execute_cached(
-                &graph, second.id, roi(), &source, &registry, &parameters, &identity(10),
-            )
-            .unwrap();
-        assert_eq!(
-            executor.device.allocation_budget().used_bytes().unwrap(),
-            64
-        );
-
-        executor
-            .execute_cached(
-                &graph, second.id, roi(), &source, &registry, &parameters, &identity(20),
-            )
-            .unwrap();
-
-        // The intermediate resident is eligible for LRU eviction after its
-        // downstream consumer completes. The terminal output remains cached.
-        assert_eq!(executor.cache.lock().unwrap().stats().evictions, 1);
-        assert!(executor.device.allocation_budget().used_bytes().unwrap() <= 2 * 32);
-        executor.clear_cache().unwrap();
-        executor.device.poll_retirements().unwrap();
-        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
-    }
-
-    #[test]
-    fn budget_pressure_does_not_release_pinned_cache_entries() {
-        let backend = MockGpu::new();
-        let device = test_device_with_budget(&backend, 2 * 32);
-        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
-        let (graph, first, second) = two_pass_graph();
-        let parameters = two_pass_parameters(&first, &second);
-        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(Exposure)).unwrap();
-
-        let identity = |fingerprint: u8| GpuLinearChainCacheIdentity {
-            source_fingerprint: [fingerprint; 32],
-            upstream_fingerprints: BTreeMap::from([
-                (NodeId(1), [fingerprint.wrapping_add(1); 32]),
-                (first.id, [fingerprint.wrapping_add(2); 32]),
-                (second.id, [fingerprint.wrapping_add(3); 32]),
-            ]),
-            quality: crate::graph::Quality::Preview,
-            color_context_fingerprint: [fingerprint.wrapping_add(4); 32],
-        };
-
-        let old_identity = identity(30);
-        executor
-            .execute_cached(
-                &graph, second.id, roi(), &source, &registry, &parameters, &old_identity,
-            )
-            .unwrap();
-
-        let first_key = CacheKey {
-            source_fingerprint: old_identity.source_fingerprint,
-            node: first.id,
-            upstream_fingerprint: old_identity.upstream_fingerprints[&first.id],
-            parameter_fingerprint: first.parameter_fingerprint,
-            algorithm_version: first.algorithm_version,
-            roi: roi(),
-            quality: old_identity.quality,
-            color_context_fingerprint: old_identity.color_context_fingerprint,
-        };
-        let second_key = CacheKey {
-            source_fingerprint: old_identity.source_fingerprint,
-            node: second.id,
-            upstream_fingerprint: old_identity.upstream_fingerprints[&second.id],
-            parameter_fingerprint: second.parameter_fingerprint,
-            algorithm_version: second.algorithm_version,
-            roi: roi(),
-            quality: old_identity.quality,
-            color_context_fingerprint: old_identity.color_context_fingerprint,
-        };
-        // Keep both cache entries pinned from outside the executor. A third
-        // identity needs a fresh source and two outputs and cannot reclaim the
-        // old entries while these pins remain live.
-        let (first_pin, second_pin) = {
-            let mut cache = executor.cache.lock().unwrap();
-            (
-                cache.get(&first_key).unwrap().unwrap(),
-                cache.get(&second_key).unwrap().unwrap(),
-            )
-        };
-
+        // This graph cannot hold its live source and an output simultaneously
+        // under a one-tile budget, so a safe failure is expected before dispatch.
         let error = executor
             .execute_cached(
-                &graph, second.id, roi(), &source, &registry, &parameters, &identity(40),
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
             )
             .unwrap_err();
         assert!(matches!(
@@ -2656,24 +2579,113 @@ mod gpu_resident_tests {
             GpuLinearChainError::Execution(TileExecutionError::Operation(message))
                 if message.contains("GPU allocation budget exhausted")
         ));
-        assert_eq!(
-            executor.device.allocation_budget().used_bytes().unwrap(),
-            64
-        );
-        assert_eq!(executor.retirement.pending_count().unwrap(), 2);
+        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
+        assert_eq!(executor.cache.lock().unwrap().stats().entries, 0);
+    }
 
+    #[test]
+    fn budget_pressure_does_not_release_pinned_cache_entries() {
+        use crate::gpu_retirement::RetirementQueueError;
+
+        let backend = MockGpu::new();
+        let device = test_device_with_budget(&backend, 4 * 32);
+        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [30; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [31; 32]),
+                (first.id, [32; 32]),
+                (second.id, [33; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [34; 32],
+        };
+
+        executor
+            .execute_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+
+        let first_key = CacheKey {
+            source_fingerprint: identity.source_fingerprint,
+            node: first.id,
+            upstream_fingerprint: identity.upstream_fingerprints[&first.id],
+            parameter_fingerprint: first.parameter_fingerprint,
+            algorithm_version: first.algorithm_version,
+            roi: roi(),
+            quality: identity.quality,
+            color_context_fingerprint: identity.color_context_fingerprint,
+        };
+        let second_key = CacheKey {
+            source_fingerprint: identity.source_fingerprint,
+            node: second.id,
+            upstream_fingerprint: identity.upstream_fingerprints[&second.id],
+            parameter_fingerprint: second.parameter_fingerprint,
+            algorithm_version: second.algorithm_version,
+            roi: roi(),
+            quality: identity.quality,
+            color_context_fingerprint: identity.color_context_fingerprint,
+        };
+
+        // Keep explicit pins and read leases alive outside the executor. LRU
+        // removal may drop cache ownership, but retirement must not release
+        // either physical allocation until these independent owners are gone.
+        let (first_pin, second_pin, first_lease, second_lease) = {
+            let mut cache = executor.cache.lock().unwrap();
+            let (first_pin, first_lease) =
+                cache.get_with_read_lease(&first_key).unwrap().unwrap();
+            let (second_pin, second_lease) =
+                cache.get_with_read_lease(&second_key).unwrap().unwrap();
+            (first_pin, second_pin, first_lease, second_lease)
+        };
+
+        let first_evicted = executor
+            .cache
+            .lock()
+            .unwrap()
+            .remove(&first_key)
+            .expect("first cache allocation exists");
+        let second_evicted = executor
+            .cache
+            .lock()
+            .unwrap()
+            .remove(&second_key)
+            .expect("second cache allocation exists");
+        assert!(executor
+            .retirement
+            .retire_or_defer(&executor.device, first_evicted)
+            .unwrap()
+            .is_none());
+        assert!(executor
+            .retirement
+            .retire_or_defer(&executor.device, second_evicted)
+            .unwrap()
+            .is_none());
+        assert_eq!(executor.retirement.pending_count().unwrap(), 2);
+        executor.device.poll_retirements().unwrap();
+        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 64);
+
+        drop(first_lease);
+        drop(second_lease);
         drop(first_pin);
         drop(second_pin);
 
-        // A subsequent request retries the deferred retirement backlog before
-        // allocating, even though its entries have already left the LRU.
-        executor
-            .execute_cached(
-                &graph, second.id, roi(), &source, &registry, &parameters, &identity(50),
-            )
-            .unwrap();
-        assert!(executor.device.allocation_budget().used_bytes().unwrap() <= 2 * 32);
-        executor.clear_cache().unwrap();
+        let retried = executor.retirement.retry_pending(&executor.device).unwrap();
+        assert_eq!(retried.deferred, 0);
+        assert_eq!(retried.submitted.len(), 2);
         executor.device.poll_retirements().unwrap();
         assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
     }

@@ -209,9 +209,9 @@ This parity fixture covers only the mock GPU backend and the strict unary zero-h
 - [x] Expose deterministic least-recently-used eviction from the resident cache.
 - [x] Before source upload and each output allocation in the strict linear-chain executor, check the device-generation allocation budget.
 - [x] Under budget pressure, evict LRU cache entries and route them through device-owned retirement; retry deferred retirements and poll accepted releases before attempting allocation.
-- [x] Add constrained-budget coverage for intermediate LRU eviction and zero-budget cleanup after confirmed retirement.
-- [x] Add pinned-entry coverage proving live cache-hit pins prevent retirement and hard-limit admission failure; deferred retirement is retried after pins are dropped.
-- [ ] Pass the full Windows CI matrix on the exact final PR head and inspect every step. Runs #1195/#1196 found two failing budget tests; the tests are being corrected to assert actual cache ownership and physical allocation lifetime rather than assuming a changed fingerprint forces eviction.
+- [x] Add constrained-budget admission coverage that rejects a live-source allocation before overcommit and verifies no leaked cache entries.
+- [x] Add pinned-entry coverage using explicit cache pins and read leases: cache entries are removed from ownership, retirement remains deferred and charged while external handles live, then both releases complete after all blockers are dropped.
+- [ ] Pass the full Windows CI matrix on the exact final PR head and inspect every step. Runs #1195/#1196 found two invalid assumptions in the initial fixtures; tests were rewritten to assert actual admission and retirement-lifetime contracts.
 - [ ] Review concurrent/pinned/in-flight behavior and retain safe failure when eviction cannot release enough physical memory.
 
 This is budget-aware admission for the strict unary zero-halo executor, not a complete backend-wide VRAM manager. Eviction removes cache ownership only; outstanding pins, leases and submissions continue to hold physical allocation charges. GPU fan-out remains disabled.

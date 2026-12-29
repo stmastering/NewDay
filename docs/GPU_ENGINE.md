@@ -178,6 +178,6 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 
 - `GpuResidentCache::evict_oldest` is now an explicit deterministic LRU eviction API; returned allocations still require device-owner retirement.
 - `GpuLinearChainExecutor` checks the device allocation budget before source upload and output allocation. Under pressure it evicts cached entries, routes them through deferred retirement, polls accepted retirements and retries the backlog.
-- Added constrained-budget regressions for intermediate LRU eviction and pinned-entry protection, including safe hard-limit admission failure and deferred-retirement retry after external pins are released.
+- Added constrained-budget admission coverage and an explicit pin/read-lease retirement regression: cache removal alone cannot release either allocation, and charges return to zero only after external blockers are dropped and retirement is confirmed.
 - The budget reservation remains the final admission authority. If pinned, leased or in-flight resources prevent enough memory from being released, execution fails safely instead of exceeding the configured limit.
 - Scope is limited to the strict unary zero-halo executor; this is not complete backend-wide VRAM management or device-loss recovery.
