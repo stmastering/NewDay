@@ -487,3 +487,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Historical exact-head PR run #1279 (ID `52602925138`) stopped at formatting with helper signature, tile-count/extraction and test source formatting differences. This was corrected in subsequent commits.
 
 - Historical exact-head PR run #1281 (ID `52603183545`) stopped at formatting with one remaining parity-test source assignment difference. The final correction was pushed before run #1283, whose formatting step has passed.
+
+- Exact-head PR run #1284 (ID `52603872218`) passed formatting but failed the workspace Tests build because the new `MockGpu` test fixture used `AtomicBool` without importing it in `gpu_resident_tests`. No Clippy/GPU stages ran. Added the missing test-module import in the latest code commit; a fresh exact-head PR run is required.
