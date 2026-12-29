@@ -1254,10 +1254,12 @@ impl GpuLinearChainExecutor {
             return Err(GpuFallbackError::CpuRequestMismatch);
         }
         if source.roi != roi {
-            return Err(GpuFallbackError::Gpu(GpuLinearChainError::SourceRoiMismatch {
-                expected: roi,
-                actual: source.roi,
-            }));
+            return Err(GpuFallbackError::Gpu(
+                GpuLinearChainError::SourceRoiMismatch {
+                    expected: roi,
+                    actual: source.roi,
+                },
+            ));
         }
         match self.execute_cancellable_cached(
             &graph,
@@ -1284,7 +1286,9 @@ impl GpuLinearChainExecutor {
                     .execute_cancellable(graph, cpu_request, cancellation)
                     .map_err(GpuFallbackError::Cpu)?;
                 if result.tiles.len() != 1 {
-                    return Err(GpuFallbackError::CpuResultTileCount(result.tiles.len()));
+                    return Err(GpuFallbackError::CpuResultTileCount(
+                        result.tiles.len(),
+                    ));
                 }
                 let tile = result.tiles.into_iter().next().expect("checked one CPU tile");
                 if tile.roi != roi {
@@ -1349,7 +1353,9 @@ impl GpuLinearChainExecutor {
             ));
         }
         if let Some(error) = self.device.refresh_device_state() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Gpu(error)));
+            return Err(GpuLinearChainError::Execution(TileExecutionError::Gpu(
+                error,
+            )));
         }
         if !self.device.is_valid() {
             return Err(GpuLinearChainError::Execution(
@@ -1581,7 +1587,6 @@ pub enum GpuFallbackError {
     CpuResultTileCount(usize),
     CpuResultRoiMismatch { expected: Roi, actual: Roi },
 }
-
 
 impl std::fmt::Display for GpuLinearChainError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -2690,11 +2695,9 @@ mod gpu_resident_tests {
         let device = test_device(&backend);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
-        let source = TileRgba32f::new(
-            roi(),
-            vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]],
-        )
-        .unwrap();
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]])
+                .unwrap();
         let identity = GpuLinearChainCacheIdentity {
             source_fingerprint: [19; 32],
             upstream_fingerprints: BTreeMap::from([
@@ -2835,9 +2838,9 @@ mod gpu_resident_tests {
 
         assert!(matches!(
             error,
-            GpuFallbackError::Gpu(GpuLinearChainError::Execution(
-                TileExecutionError::Gpu(GpuError::Backend(_))
-            ))
+            GpuFallbackError::Gpu(GpuLinearChainError::Execution(TileExecutionError::Gpu(
+                GpuError::Backend(_)
+            )))
         ));
         assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 0);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
