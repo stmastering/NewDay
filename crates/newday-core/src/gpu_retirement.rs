@@ -550,6 +550,11 @@ pub enum GpuDeviceLifecycleError {
     Backend(GpuError),
     NoActiveDevice,
     LockPoisoned,
+    RequestIdExhausted,
+    SupersededRequest {
+        request_id: u64,
+        latest_request_id: u64,
+    },
 }
 
 impl std::fmt::Display for GpuDeviceLifecycleError {
@@ -560,10 +565,24 @@ impl std::fmt::Display for GpuDeviceLifecycleError {
 
 impl std::error::Error for GpuDeviceLifecycleError {}
 
+/// Reservation for one device recreation attempt. Only the most recently
+/// reserved ticket may install a new backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GpuDeviceRecreationTicket {
+    request_id: u64,
+}
+
+impl GpuDeviceRecreationTicket {
+    pub fn request_id(self) -> u64 {
+        self.request_id
+    }
+}
+
 struct DeviceLifecycleState {
     active: Option<Arc<GpuDeviceOwner>>,
     retired: Vec<Arc<GpuDeviceOwner>>,
     recreation_count: u64,
+    latest_request_id: u64,
 }
 
 /// Serializes replacement of GPU device generations without reusing resources
@@ -587,23 +606,41 @@ impl GpuDeviceLifecycle {
                 active: None,
                 retired: Vec::new(),
                 recreation_count: 0,
+                latest_request_id: 0,
             }),
             allocation_budget_bytes,
         }
     }
 
-    /// Install the first backend or atomically replace the active device.
+    /// Reserve the newest recreation request before doing asynchronous backend work.
     ///
-    /// The factory runs before the state lock is acquired. If backend creation
-    /// fails, the current generation stays active and untouched.
-    pub fn create_or_recreate<F>(
+    /// A later request supersedes every earlier ticket. An older request that
+    /// completes after a newer request can never replace the active generation.
+    pub fn begin_recreation(
         &self,
-        factory: F,
-    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError>
-    where
-        F: FnOnce() -> Result<Arc<dyn GpuBackend>, GpuError>,
-    {
-        let backend = factory().map_err(GpuDeviceLifecycleError::Backend)?;
+    ) -> Result<GpuDeviceRecreationTicket, GpuDeviceLifecycleError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        state.latest_request_id = state
+            .latest_request_id
+            .checked_add(1)
+            .ok_or(GpuDeviceLifecycleError::RequestIdExhausted)?;
+        Ok(GpuDeviceRecreationTicket {
+            request_id: state.latest_request_id,
+        })
+    }
+
+    /// Install a fully created backend only if its reservation is still current.
+    ///
+    /// The backend must be completely initialized before this call. Stale
+    /// completions are rejected without changing the active owner or retired set.
+    pub fn install_backend(
+        &self,
+        ticket: GpuDeviceRecreationTicket,
+        backend: Arc<dyn GpuBackend>,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError> {
         let replacement = Arc::new(GpuDeviceOwner::with_allocation_budget(
             backend,
             self.allocation_budget_bytes,
@@ -612,12 +649,36 @@ impl GpuDeviceLifecycle {
             .state
             .lock()
             .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        if ticket.request_id != state.latest_request_id {
+            return Err(GpuDeviceLifecycleError::SupersededRequest {
+                request_id: ticket.request_id,
+                latest_request_id: state.latest_request_id,
+            });
+        }
         if let Some(previous) = state.active.replace(Arc::clone(&replacement)) {
             previous.invalidate();
             state.retired.push(previous);
             state.recreation_count = state.recreation_count.saturating_add(1);
         }
         Ok(replacement)
+    }
+
+    /// Create a backend and install it as the active generation.
+    ///
+    /// Use `begin_recreation` and `install_backend` around asynchronous work;
+    /// this convenience method reserves before invoking the synchronous factory.
+    /// If backend creation fails or a newer ticket supersedes this one, the
+    /// current generation remains unchanged.
+    pub fn create_or_recreate<F>(
+        &self,
+        factory: F,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError>
+    where
+        F: FnOnce() -> Result<Arc<dyn GpuBackend>, GpuError>,
+    {
+        let ticket = self.begin_recreation()?;
+        let backend = factory().map_err(GpuDeviceLifecycleError::Backend)?;
+        self.install_backend(ticket, backend)
     }
 
     /// Return the currently active owner, if a device has been installed.
