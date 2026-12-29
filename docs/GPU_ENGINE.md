@@ -120,4 +120,4 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - A resource charge follows the resident allocation owner. It is released only after the backend confirms native release. If native release is ambiguous or fails terminally, the accounting charge is retained conservatively; the system must not advertise potentially live memory as available.
 - Temporary `ImageExecutor` uploads use the same reserve/reconcile/release principle.
 - This is a bounded integration step, not a complete VRAM manager: cache pinning, deterministic eviction, comprehensive backend-wide accounting and device-loss recovery remain future work.
-- PR #33 is still under validation. Windows Actions run #1025 was pending at the last check; do not treat this implementation as CI-verified until the exact final head passes.
+- Windows CI run #1056 (ID `52429723839`) passed the full matrix on exact PR #33 head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Final review and merge remain separate gates.
