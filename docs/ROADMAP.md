@@ -1,0 +1,351 @@
+# Roadmap
+
+Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798d`.
+
+## Core foundation
+
+- [x] Establish Rust workspace and core crate.
+- [x] Define RAW sensor/decoder boundary and metadata validation.
+- [x] Define explicit linear/encoded sRGB types and transfer functions.
+- [x] Define deterministic DAG ordering, descendant invalidation and cache identity.
+- [x] Add Windows CI for formatting, tests and Clippy.
+- [x] Add optional Rawler decoder adapter and real Nikon D850 fixture coverage.
+- [x] Add optional raster decoding and Little CMS ICC adapter.
+- [x] Add bilinear and Malvar-He-Cutler Bayer demosaic; optional isolated RCD adapter.
+- [x] Add deterministic ROI tile planning, backward ROI propagation and halo correctness coverage.
+- [x] Add bounded CPU tile cache and priority-aware CPU scheduler with cancellation.
+- [x] Add graph-node CPU tile execution.
+
+## GPU engine
+
+- [x] Define backend-neutral GPU adapter, capability, buffer-layout, allocation and readback contracts.
+- [x] Add optional wgpu 31.0.1 backend and RGBA32F exposure compute kernel with CPU parity coverage.
+- [x] Add low-level GPU-resident RGBA32F tile ownership, repeated in-place exposure dispatch and explicit readback.
+- [x] Define typed graph GPU operation registry and fingerprint-checked per-node parameter contract (PR #8).
+- [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8; planner only).
+- [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8).
+- [x] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (PR #9; strict single-source, zero-halo scope).
+- [x] Integrate the bounded GPU-resident intermediate cache into the strict unary zero-halo linear-chain executor (working branch `work/gpu-linear-cache-integration-v2`; GPU fan-out remains disabled).
+- [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
+- [ ] Add device-loss recovery and deterministic CPU fallback.
+- [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.
+- [ ] Measure full-pipeline latency, transfer volume, peak VRAM and CPU/GPU utilization.
+
+## GPU allocation and retirement milestones
+
+- [x] Remove infallible handle cloning and serialize handle creation against final-owner retirement (PR #11).
+- [x] Pin both input and output allocations before out-of-place dispatch and retain the leases until the accepted submission is recorded on both resources (PR #12).
+- [x] Add durable recovery for an accepted submission if registration itself fails despite its leases (PR #13).
+- [x] Add a device-owned asynchronous retirement queue with explicit tickets, out-of-order completion and safe final-owner fallback (PR #14).
+- [x] Add process-unique GPU device-owner generation identity and reject cross-generation retirement/dispatch (PR #16; Windows CI #858 passed on exact head `a6db7b100c45e343c7f71174afc8d7d37a7563ea`). This is not complete stale-handle invalidation or device-loss recovery; those remain follow-on work.
+- [x] Add cooperative cancellation to the strict GPU linear-chain executor (PR #22; cancellation does not interrupt already-submitted native commands).
+- [x] Verify cancellation after an accepted dispatch synchronizes both input/output allocations and skips readback (PR #24).
+- [x] Add planner regression coverage for disabled-node aliases extending the shared physical resource through its last consumer (PR #25).
+- [x] Add runtime preflight regression proving aliased fan-out is rejected before any GPU backend work (PR #27).
+- [ ] Add executable multi-branch CPU/GPU parity and runtime alias/output-retention coverage before fan-out.
+
+## Image quality and application
+
+- [ ] Complete DNG/DCP profile interpretation and dual-illuminant interpolation.
+- [ ] Integrate camera characterization into RAW decode/develop using a verified DCP-capable implementation; do not treat the generic raster ICC adapter as DCP support.
+- [ ] Add transform caching and broader ICC profile support.
+- [ ] Add additional high-quality Bayer and X-Trans demosaic methods.
+- [ ] Implement non-destructive document/history persistence.
+- [ ] Implement preview, viewport and export render requests.
+- [ ] Select and implement native Windows shell, editor UI, export queue and MSI packaging.
+
+
+## Recent update — PR #17 merged
+
+- PR #17, `work/color-pipeline-port-v1`, was merged into `main`.
+- Merge commit: `5c1d24d0890518d49d33910d8d9e3a8e31995775`.
+- Adds explicit sRGB transfer helpers and a thin Little CMS RGB-float transform adapter behind `icc-lcms2`.
+- This is not DCP interpretation, camera characterization, dual-illuminant interpolation or complete RAW output color management.
+
+## Current continuation — PR #16 (verified CI; synchronization pending)
+
+- PR #16: https://github.com/stmastering/NewDay/pull/16
+- Branch: `work/gpu-device-generation-v1`.
+- Current observed head: `a6db7b100c45e343c7f71174afc8d7d37a7563ea`.
+- Windows CI run #858 (`52385988405`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on this exact head.
+- PR #16 was superseded and closed without merging; do not reopen or merge its stale divergent branch.
+- Device-generation ownership is not equivalent to full device-loss recovery. GPU fan-out remains disabled.
+
+
+## PR #20 — resident GPU device-generation lifetime (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/20
+- Merge commit: `7c9591eea1cc6eb269a895389cea0fb4f6114abf`.
+- Final PR head: `02594fcc520218641b5176abdcfab684b5fd3254`.
+- Resident allocations are stamped with the exact `GpuDeviceGeneration` and shared activity gate belonging to their owner.
+- Retirement rejects a resource from a different owner generation even when the backend `Arc` is reused.
+- Resident upload, dispatch, output allocation and readback acquire an activity read guard. Invalidation takes the write side, waits for admitted operations to finish and rejects subsequent operations. Dropping the owner invalidates surviving handles; retirement remains available to drain old resources.
+- Windows PR CI #907 and post-merge main CI #908 both passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- This does not detect native device loss, recreate a wgpu device, recover work or implement CPU fallback. Fan-out remains disabled.
+
+
+## PR #22 — cooperative GPU-chain cancellation (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/22; merge commit: `bb2592371275313ee8f99d57646534f0e7eeaf7d`.
+- Final head `ab450596dcee8d896670c874ce7a00ad0ae355a0` passed Windows CI #924 and #925: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- `GpuLinearChainExecutor::execute_cancellable` uses the existing scheduler token; `execute` remains a compatibility wrapper. Cancellation is cooperative and does not interrupt native work already submitted.
+- GPU fan-out remains disabled. Multi-branch CPU/GPU parity, cache pins, VRAM budget/eviction and device-loss recovery remain outstanding.
+
+
+## PR #23 — GPU status documentation (merged 2026-12-29)
+
+- Merge: `9ee73c6884d84a1a82f82774ff969b3f3a75e906`.
+- Updated `GPU_ENGINE.md`, `ROADMAP.md` and `SESSION_HANDOFF.md` to record PR #22 and clarify the cooperative-only cancellation boundary.
+- Windows CI #927 passed on PR head `c163808d4170191c7530c31c4fee3b51a04590d3`.
+
+## PR #24 — post-dispatch cancellation regression (merged 2026-12-29)
+
+- Merge: `33849688c57262b8e9f87d58a6c34c72fe82798d`.
+- Adds a deterministic test that cancels immediately after a mock GPU dispatch is accepted; confirms both referenced allocations are synchronized, no readback occurs and both buffers are released.
+- Windows CI #931/#932 passed on exact PR head `c73b01b48cbe329af84bb696540c1b0edbce21c8`.
+- Post-merge Windows CI #934 validates current `main`.
+
+
+## PR #25 — aliased GPU last-consumer planner regression (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/25; merge commit: `348121fa2bbcf9e332bbbbe706c2f7913ebd6e3f`.
+- Adds a regression case where a disabled passthrough aliases a GPU-resident node while a sibling branch consumes the same physical resource. The planner must retain that resource through the terminal consumer reached via the alias and schedule the CPU-boundary readback against the physical resource.
+- Windows CI passed on the exact PR head `3c68b21b1423e2e2fcad3083854ecc34ed554866` (format, tests, Clippy, GPU feature check and GPU feature tests).
+- This validates planner lifetime accounting only; it does not enable runtime fan-out.
+
+## PR #27 — aliased fan-out preflight rejection (merged 2026-12-29)
+
+- PR: https://github.com/stmastering/NewDay/pull/27; merge commit: `6659f0df8a0a921f99c7fc8f21546c6526072c9d`.
+- Adds a runtime regression graph with a disabled alias, sibling GPU branch and two-input join. The strict unary executor rejects it during preflight with `NotLinearChain`.
+- Confirms the rejected graph performs zero uploads, allocations, dispatches or readbacks and leaves no backend buffers behind.
+- Windows CI passed on the exact PR head `018eab8ce1ee6a0967282d3b87f1492cfbd5bc98`.
+- General fan-out remains disabled; multi-branch execution and parity are still required.
+
+
+## GPU allocation budget — PR #33 (in progress; do not mark complete yet)
+
+- [x] Add checked reservation/accounting primitives (PR #29; not merged independently).
+- [x] Define generation-scoped budget contract and correct its unit/accounting test expectations (PR #32; Windows CI #985 passed on the corrected head; not merged independently).
+- [x] Attach reservations to graph resident upload and output allocation paths on the PR #33 work branch.
+- [x] Retain resource charges through resident allocation lifetime and release them only after confirmed native release.
+- [x] Add temporary `ImageExecutor` upload-buffer accounting.
+- [x] Pass the complete Windows CI matrix on exact head `8a3dfe4bb8e195d9eb34554747d9769df9af95ab` (run #1056: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] Add regression coverage for confirmed native release and ambiguous release failure retaining budget charges; review descriptor-rejection and owner-drop paths.
+- [ ] Complete final diff review, update PR #33 from draft, and merge the integrated implementation; then close overlapping PR #29 and #32 as superseded.
+- [ ] Extend accounting to GPU cache pins, in-flight submissions and deterministic eviction; never evict live or pinned allocations.
+- [ ] Add device-loss recovery and deterministic CPU fallback.
+- [ ] Add executable multi-branch GPU graph runtime only after resource lifetime and CPU/GPU parity gates pass.
+
+PR #33 status at documentation time: draft; latest code head `80b6293f09b8d3ee0e1d0377fcc90c8966e82ffb`; Windows Actions run #1025 (ID `52426224055`) pending. Implementation items checked above describe committed code scope, not CI-verified completion.
+
+
+## GPU resident cache ownership — PR #34
+
+- [x] Add a generation-scoped bounded LRU cache with explicit cache pins and deterministic eviction order.
+- [x] Return evicted allocations to the caller without bypassing device-owned retirement.
+- [x] Cover LRU/capacity behavior, pin-protected retirement and cross-generation rejection with tests.
+- [ ] Integrate the cache with graph tile/cache lookup, resource pin/lease and in-flight submission lifecycles.
+- [ ] Add robust caller-side retirement retry/reconciliation after external pins and leases are released.
+- [ ] Extend allocation coverage across remaining backend paths and design device-loss recovery.
+- [ ] Only after those safety gates, implement executable GPU multi-branch/fan-out with CPU parity.
+
+PR #34 code head `d01e637fc4ad0d34a758c5f6dccceb2ab469cd8b` passed Windows CI runs #1074 and #1075 (format, workspace tests, Clippy, GPU feature check and GPU feature tests). The cache is an ownership primitive, not complete VRAM management or graph-executor integration.
+
+
+## GPU cache lease and retirement retry — work branch `work/gpu-cache-retirement-v1`
+
+- [x] Add an explicit cache-hit API returning both a cache pin and a read lease.
+- [x] Add a generation-scoped retirement backlog that retains rejected evictions and retries them after external handles are released.
+- [x] Add regression coverage proving a live pin/read lease defers retirement and the same allocation is later accepted and released.
+- [ ] Integrate the cache and backlog with the GPU execution boundary, including submission lifetime and cache-key construction.
+- [ ] Add cache-hit numerical/output parity tests and miss/upload/insert tests at the executor boundary.
+- [ ] Extend allocation coverage across remaining backend paths and design device-loss recovery.
+- [ ] Only after those safety gates, implement executable GPU multi-branch/fan-out with CPU parity.
+
+The new primitives do not change the execution boundary: `GraphTileExecutor` remains CPU-backed and `GpuLinearChainExecutor` remains unary/zero-halo. They are not yet wired into either executor.
+
+## Recent GPU cache prerequisite — PR #36
+
+- [x] Add non-destructive resident snapshot readback for source tiles and intermediate outputs; preserve the allocation for later GPU consumers and verify with a mock-backend regression test (PR #36).
+- [x] Integrate the existing bounded GPU resident cache into the strict linear-chain executor: complete cache identity, hit/miss/upload/insert, read leases retained across accepted submissions, and eviction through deferred retirement (working branch `work/gpu-linear-cache-integration-v2`).
+- [ ] Add an explicit deterministic CPU-reference parity fixture before expanding beyond unary zero-halo chains.
+
+
+## GPU linear-chain cache integration — working branch `work/gpu-linear-cache-integration-v2`
+
+- [x] Integrate the bounded `GpuResidentCache` into the strict unary zero-halo `GpuLinearChainExecutor` with canonical CPU-compatible cache identity.
+- [x] Retain cache pins and read leases across the full consumer interval and route eviction through deferred device-owned retirement.
+- [x] Use non-destructive terminal snapshot readback to preserve resident cache entries.
+- [x] Add a repeated-execution regression proving cached intermediates are reused without a second upload or dispatch.
+- [x] Pass full Windows CI run #1124 on exact head `38bf4ff8f67df435c667533082f7a6358cfe0fdf` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] Review the complete five-file implementation/documentation diff against `main`.
+- [x] Synchronize documentation and open PR #37.
+- [x] Pass final Windows CI #1134 on exact docs-inclusive head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] PR #37 merged as `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows Rust core CI #1135 passed on `main`.
+
+This milestone covers only the strict unary zero-halo GPU linear-chain path. `GraphTileExecutor` remains CPU-backed; GPU fan-out, arbitrary DAG execution, device-loss recovery and comprehensive backend-wide VRAM management remain out of scope.
+
+## Deterministic CPU-reference parity — working branch work/gpu-linear-cpu-parity-v1
+
+- [x] Add an end-to-end CPU GraphTileExecutor reference fixture for the two-pass exposure chain.
+- [x] Compare cached GPU output against CPU output for every RGB channel (1e-6 absolute tolerance) and alpha (exact equality).
+- [ ] Pass the full Windows Rust core CI matrix on the exact final PR head.
+- [ ] Review the final test diff and merge only after exact-head CI is green.
+
+This parity fixture covers only the mock GPU backend and the strict unary zero-halo chain. Expand operator and hardware parity coverage incrementally before enabling fan-out.
+
+
+## Current continuation — PR #38 CPU-reference parity (2026-12-29)
+
+- PR #37 is merged at `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; post-merge Windows CI #1135 passed on `main`.
+- PR #38 adds a deterministic CPU `GraphTileExecutor` reference and compares every RGB channel within 1e-6 plus exact alpha equality against the cached GPU linear-chain output.
+- Windows CI #1154 (run ID `52522281752`) passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`. The later docs-inclusive PR head must receive its own full CI result before merge.
+- The parity fixture uses the mock GPU backend and covers only a two-pass exposure chain. It is not hardware parity, broad operator parity or proof of general DAG correctness.
+- Next GPU gates, in order: finish full exact-head validation; integrate allocation-budget accounting with cache pins and in-flight submissions across remaining backend paths; prove deterministic eviction never releases live/pinned/in-flight resources; add device-loss recovery and deterministic CPU fallback; then expand multi-branch runtime and parity.
+- GPU fan-out remains disabled. Do not mark the global VRAM manager or device-loss recovery complete based on the existing budget/cache primitives.
+
+## GPU budget-aware cache eviction — working branch work/gpu-budget-aware-cache-eviction-v1
+
+- [x] Expose deterministic least-recently-used eviction from the resident cache.
+- [x] Before source upload and each output allocation in the strict linear-chain executor, check the device-generation allocation budget.
+- [x] Under budget pressure, evict LRU cache entries and route them through device-owned retirement; retry deferred retirements and poll accepted releases before attempting allocation.
+- [x] Add constrained-budget admission coverage that rejects a live-source allocation before overcommit and verifies no leaked cache entries.
+- [x] Add pinned-entry coverage using explicit cache pins and read leases: cache entries are removed from ownership, retirement remains deferred and charged while external handles live, then both releases complete after all blockers are dropped.
+- [ ] Pass a full Windows Rust core CI run on the exact final docs-inclusive PR head: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests. Previous attempts were cancelled during rustup/toolchain provisioning or when an overlapping run was superseded; no CI failure on the current code head is currently evidenced.
+- [ ] Review concurrent/pinned/in-flight behavior and retain safe failure when eviction cannot release enough physical memory.
+
+This is budget-aware admission for the strict unary zero-halo executor, not a complete backend-wide VRAM manager. Eviction removes cache ownership only; outstanding pins, leases and submissions continue to hold physical allocation charges. GPU fan-out remains disabled.
+
+
+## Validation update — 2026-12-29 (PR #39)
+
+- Windows CI #1206 on code head `dc62fa6e82970dd46001bd42647455a8f8f1ad68` passed formatting and all 174 tests, then Clippy failed because the new pin/lease regression retained an unused local import. The import was removed in `a3057439b44ff90f45770d20efb02221f109ffb9`.
+- CI #1210 on `eafa12565d2d16aa08e65f2593d738e10d7086eb` passed formatting but was cancelled during test execution when a newer commit was pushed; do not treat it as a pass.
+- Current PR head: `57ffa78a59f0e2516ce852da55a41341f39495bf`. Exact-head CI is #1212 (run ID `52542787552`), currently in progress; the older code-only run #1208 is superseded and not a final docs-inclusive validation.
+- PR #39 remains Draft and unmerged; `main` remains at `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## CI retry note — 2026-12-29 (PR #39)
+
+- Exact docs-inclusive head `e6c7bf7a77a61634a2863acb8a53805cd6d6d4cd` triggered CI #1213 and #1214; #1214 was cancelled during rustup/toolchain provisioning. These are infrastructure cancellations, not code failures.
+- Rerun of CI #1212 attempt 2 is now running on code head `57ffa78a59f0e2516ce852da55a41341f39495bf`, which predates the latest docs-only handoff update. Formatting is green; workspace tests are running. The result cannot satisfy the final docs-inclusive PR gate.
+- No new source changes are needed after removal of the unused test import; no Clippy or GPU result is claimed yet.
+
+
+## Latest validation status — 2026-12-29 (PR #39)
+
+- The full Windows run #1212 on previous head `57ffa78a59f0e2516ce852da55a41341f39495bf` was cancelled during cargo dependency downloads after formatting passed; no test, Clippy or GPU result is established by that run.
+- Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
+- Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
+- PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Final exact-head validation — 2026-12-29 (PR #39)
+
+- Supersedes the earlier pending/cancelled-run status above: Windows Rust core CI #1219 (run ID `52543397299`) completed successfully on exact PR HEAD `7ec14ea8c2966b18d11504899eba51ac575fdc62`.
+- Formatting, all workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- [x] Exact docs-inclusive PR head passed the full configured Windows Rust core CI gate.
+- This is not a full desktop application/installer build or real-hardware GPU certification. The completed scope remains budget-aware admission in the strict unary zero-halo executor, not a backend-wide VRAM manager. GPU fan-out remains disabled.
+- PR #39 is open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+
+
+## Device-loss recovery — current implementation stage
+
+- [x] Register wgpu device-lost callback and store a terminal loss reason per backend.
+- [x] Expose typed device-loss state through the backend-neutral GPU trait and reject new work after loss.
+- [x] Keep resource release available after loss so host-side handles can be retired safely.
+- [x] Add a unit test for terminal device-loss state.
+- [ ] Integrate backend loss with `GpuDeviceOwner` generation invalidation and retirement policy.
+- [ ] Add deterministic CPU fallback for affected graph requests, without reusing stale GPU cache entries.
+- [ ] Add recovery/recreation policy and tests for old-generation resources.
+
+Detection is not full recovery. Until the integration gates above pass, callers must treat the lost backend as unavailable and route work through the existing CPU executor explicitly. Do not enable GPU fan-out.
+
+
+## Device-loss recovery — synchronized status (2026-12-29)
+
+- [x] Register wgpu device-lost callback and retain terminal loss reason.
+- [x] Expose typed device-loss error through the backend-neutral GPU trait and reject new work after loss.
+- [x] Keep release available after loss for retirement cleanup.
+- [x] Add terminal-state unit test; exact original source-head CI passed on `3d1e5d5a294532f7143c3da9622caf2af6c11827` (runs #1240 and #1241).
+- [ ] Integrate loss with `GpuDeviceOwner` generation invalidation and retirement policy.
+- [ ] Add deterministic CPU fallback for affected graph requests without reusing stale GPU cache entries.
+- [ ] Add device recreation and old-generation resource tests.
+
+PR #40's CI optimization was merged as `f5baaa52e951eed80d76014798cb768744b10c96`. The synchronized device-loss branch must pass a new exact-head CI gate before merge. Detection is not recovery; GPU fan-out remains disabled.
+
+
+## Device-loss recovery — owner integration stage (2026-12-29)
+
+- [x] Observe backend terminal loss in `GpuDeviceOwner` and invalidate the active generation.
+- [x] Reject new work guards once loss is reported.
+- [x] Drain sealed retirement allocations after device loss without waiting for completion receipts that can no longer arrive; preserve normal completion polling on healthy devices.
+- [x] Add mock-backend tests for generation invalidation and loss-safe retirement cleanup.
+- [ ] Invalidate or purge stale GPU cache entries and prevent cache reuse across device generations.
+- [ ] Add deterministic one-shot CPU fallback for affected graph tile requests.
+- [ ] Add explicit device recreation and old-generation lifecycle tests.
+
+The loss cleanup path is limited to allocations already sealed for retirement and verifies that no readers/cache pins remain before abandoning completion receipts. It is not a general force-release path. Exact-head CI is pending; GPU fan-out remains disabled.
+
+
+## Device-loss recovery — stale-cache invalidation stage (2026-12-29)
+
+- [x] Reject GPU cache hits once the allocation's shared device-activity generation is invalid.
+- [x] Preserve stale entries as cache-owned until explicit extraction; do not silently drop native allocations on lookup miss.
+- [x] Add `GpuResidentCache::invalidate_stale` to validate owner-generation identity and extract all stale entries in deterministic LRU order for explicit retirement.
+- [x] Test device-loss cache miss, extraction, retirement queue completion and ticket state with a mock backend.
+- [ ] Add deterministic one-shot CPU fallback for affected graph tile requests; never reuse stale GPU outputs.
+- [ ] Add explicit replacement-device creation and old-generation lifecycle tests.
+
+The cache object remains bound to one immutable generation. A replacement device requires a new cache; this stage only prevents stale reuse and provides an explicit ownership-preserving purge path. GPU fan-out remains disabled.
+
+
+## Device-loss recovery — one-shot CPU fallback stage (2026-12-29)
+
+- [x] Preserve typed terminal `GpuError::DeviceLost` through resident work admission boundaries.
+- [x] Add an explicit device-loss classifier; do not treat generic backend errors, preflight failures, cancellation, budget errors or manually invalidated owners as recoverable loss.
+- [x] Add a one-shot GPU-to-CPU coordinator using the existing `GraphTileExecutor`.
+- [x] Validate CPU request identity against the GPU cache identity and require a single CPU tile for the original ROI.
+- [x] Test CPU fallback after injected device loss, CPU source invocation count, generic backend non-fallback and cancelled no-fallback.
+- [x] Run exact-head full CI; formatting, workspace tests, Clippy, GPU feature check and GPU feature tests passed in PR #45 CI #1288.
+- [x] Add explicit replacement-device creation and old-generation lifecycle tests (PR #46).
+
+CPU fallback is delegated to caller-registered CPU `TileOperation` implementations and CPU `TileSource`; there is no implicit GPU-parameter translation. The coordinator attempts GPU once and CPU once only for a typed terminal device-loss report. GPU fan-out remains disabled.
+
+
+## Device recreation — core lifecycle management
+
+- [x] Add a backend-neutral lifecycle controller with a caller-provided factory.
+- [x] Create and validate replacement backend before swapping active owner; preserve active generation on factory failure.
+- [x] Invalidate and retain previous owner after successful replacement; each replacement receives a fresh generation, allocation budget and retirement queue.
+- [x] Verify that the new generation rejects old allocations while the old owner can still retire them.
+- [x] Retain the old generation until external allocation handles are dropped and retirement queues are drained.
+- [x] Add concrete asynchronous wgpu adapter/device re-request factory; install only after successful creation (PR #48).
+- [ ] Add application-level recovery policy and guard against out-of-order concurrent recreation requests.
+- [ ] Validate loss/recreate cycle on real GPU hardware and document backend/device-loss reasons surfaced by wgpu.
+
+The controller does not migrate native allocations. Cached GPU outputs are generation-bound and must be discarded; callers should rerender from CPU source using the one-shot CPU fallback until a replacement GPU generation is active. GPU fan-out remains disabled.
+
+
+## Device recreation — wgpu backend factory
+
+- [x] Add an async wgpu factory entry point that creates a fresh Instance, adapter, device and device-loss callback.
+- [x] Install the fully created backend through `GpuDeviceLifecycle`; do not invalidate or replace the active owner when backend creation fails.
+- [x] Keep device creation asynchronous for UI/event-loop safety; retain the sync helper only for non-UI/test callers.
+- [x] Add fallback-adapter integration test for generation change, stale native buffer rejection, old-owner retirement and collection.
+- [ ] Validate loss/recreate lifecycle on actual integrated and discrete GPUs, including device-loss reason handling and startup/fallback behavior.
+- [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
+
+No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
+
+
+## GPU runtime recreation coordination — working branch (2026-12-30)
+
+- [x] Add monotonically increasing recreation request tickets before asynchronous backend creation.
+- [x] Reject a candidate whose request ticket is older than the latest issued request; stale candidates cannot invalidate the active device generation.
+- [x] Keep backend creation outside the coordinator state lock; serialize ticket issuance and final installation.
+- [x] Preserve the active owner when backend creation fails and retain lifecycle ownership as the single source of generation identity.
+- [ ] Integrate the coordinator with an application runtime/event loop, rebuild generation-bound graph/cache state after installation, and expose recovering/unavailable states.
+- [ ] Add end-to-end ordering tests against concurrent async wgpu adapter/device requests and validate real integrated/discrete GPU recovery.
+
+This working increment is a backend-neutral coordinator primitive, not an application runtime. GPU fan-out remains disabled; old native allocations are never migrated.
