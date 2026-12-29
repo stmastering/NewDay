@@ -460,8 +460,8 @@ impl GpuDeviceManager {
                     result.pending_allocations += poll.pending_allocations;
                     result.failed_allocations += poll.failed_allocations;
                 }
-                Err(error) => {
-                    result.errors.push(error);
+                Err(_error) => {
+                    result.error_count += 1;
                 }
             }
             match owner.pending_retirements() {
@@ -506,7 +506,7 @@ pub struct GpuDeviceManagerPoll {
     pub completed_allocations: usize,
     pub pending_allocations: usize,
     pub failed_allocations: usize,
-    pub errors: usize,
+    pub error_count: usize,
 }
 
 pub struct GpuDeviceOwner {
