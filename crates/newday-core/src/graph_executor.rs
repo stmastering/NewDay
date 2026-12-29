@@ -13,7 +13,8 @@ use crate::{
     engine::{cache::TileCache, plan_tiles, EngineError, Halo, Rect},
     gpu::{GpuBufferLayout, GpuError, GpuKernelParameters, GpuPixelFormat},
     gpu_allocation_budget::GpuAllocationKind,
-    gpu_residency::GpuResidentAllocation,
+    gpu_cache::{GpuCacheRetirementQueue, GpuResidentCache},
+    gpu_residency::{GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease},
     gpu_retirement::{GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::{CacheKey, GraphError, Node, NodeId, ProcessingGraph, Quality, Roi},
     scheduler::{CpuScheduler, JobHandle, TaskError, TaskPriority},
@@ -636,6 +637,13 @@ impl ResidentResource {
             Self::Output(output) => output.readback(),
         }
     }
+
+    fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
+        match self {
+            Self::Source(input) => input.readback_snapshot(),
+            Self::Output(output) => output.readback_snapshot(),
+        }
+    }
 }
 
 /// A GPU tile remains device-resident until the caller explicitly requests readback.
@@ -1002,18 +1010,64 @@ impl GpuResidentOutput {
 }
 
 /// Execute a GPU-resident unary chain for one RGBA32F tile.
+/// Complete, caller-supplied identity for the same cache contract used by the CPU graph executor.
+#[derive(Debug, Clone)]
+pub struct GpuLinearChainCacheIdentity {
+    pub source_fingerprint: [u8; 32],
+    pub upstream_fingerprints: BTreeMap<NodeId, [u8; 32]>,
+    pub quality: Quality,
+    pub color_context_fingerprint: [u8; 32],
+}
+
 pub struct GpuLinearChainExecutor {
     device: GpuDeviceOwner,
+    cache: Mutex<GpuResidentCache>,
+    retirement: GpuCacheRetirementQueue,
 }
 
 impl GpuLinearChainExecutor {
+    /// Construct with a bounded 256 MiB GPU-resident intermediate cache.
     pub fn new(device: GpuDeviceOwner) -> Self {
-        Self { device }
+        Self::with_cache_capacity(device, 256 * 1024 * 1024)
+    }
+
+    pub fn with_cache_capacity(device: GpuDeviceOwner, capacity_bytes: u64) -> Self {
+        let generation = device.generation();
+        Self {
+            device,
+            cache: Mutex::new(GpuResidentCache::new(generation, capacity_bytes)),
+            retirement: GpuCacheRetirementQueue::new(generation),
+        }
     }
 
     /// Invalidate this executor after the native GPU device is reported lost.
     pub fn invalidate_device(&self) {
         self.device.invalidate();
+    }
+
+    /// Retry allocations retained after cache eviction. A deferred allocation is
+    /// expected while a consumer still owns a resident handle, pin or read lease.
+    pub fn retry_cache_retirements(
+        &self,
+    ) -> Result<crate::gpu_cache::GpuCacheRetirementPoll, crate::gpu_cache::GpuCacheRetirementError> {
+        self.retirement.retry_pending(&self.device)
+    }
+
+    /// Remove all cache entries and transfer their allocations to deferred retirement.
+    pub fn clear_cache(&self) -> Result<(), TileExecutionError> {
+        let evicted = self
+            .cache
+            .lock()
+            .map_err(|_| TileExecutionError::CachePoisoned)?
+            .clear();
+        for allocation in evicted {
+            self.retirement
+                .retire_or_defer(&self.device, allocation)
+                .map_err(|(_, error)| {
+                    TileExecutionError::Operation(format!("GPU cache retirement failed: {error:?}"))
+                })?;
+        }
+        Ok(())
     }
 
     /// Execute without caller-owned cancellation.
@@ -1037,13 +1091,8 @@ impl GpuLinearChainExecutor {
         )
     }
 
-    /// Execute a GPU-resident unary chain with caller-owned cooperative cancellation.
-    // Keep the existing execution inputs intact and add the token as the sole new argument.
+    /// Existing uncached execution path retained for callers without canonical cache identity.
     #[allow(clippy::too_many_arguments)]
-    /// Cancellation is checked before upload, before each allocation/dispatch pair,
-    /// after every accepted dispatch, and before readback. On cancellation after a
-    /// submission, local RAII owners remain alive until their drop paths synchronize
-    /// pending work and safely retire the underlying allocations.
     pub fn execute_cancellable(
         &self,
         graph: &ProcessingGraph,
@@ -1054,31 +1103,89 @@ impl GpuLinearChainExecutor {
         parameters: &crate::gpu_graph::GpuGraphParameters,
         cancellation: crate::scheduler::CancellationToken,
     ) -> Result<TileRgba32f, GpuLinearChainError> {
+        self.execute_inner(graph, output, roi, source, registry, parameters, cancellation, None)
+    }
+
+    /// Execute with the bounded resident cache. Identity fields are supplied by the
+    /// graph/document layer and are never synthesized from partial node state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_cached(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+        identity: &GpuLinearChainCacheIdentity,
+    ) -> Result<TileRgba32f, GpuLinearChainError> {
+        self.execute_cancellable_cached(
+            graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            identity,
+            crate::scheduler::CancellationToken::default(),
+        )
+    }
+
+    /// Cached variant with cooperative cancellation. Cache pins and read leases
+    /// remain alive through all downstream submissions and the final snapshot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_cancellable_cached(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+        identity: &GpuLinearChainCacheIdentity,
+        cancellation: crate::scheduler::CancellationToken,
+    ) -> Result<TileRgba32f, GpuLinearChainError> {
+        self.execute_inner(
+            graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            cancellation,
+            Some(identity),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_inner(
+        &self,
+        graph: &ProcessingGraph,
+        output: NodeId,
+        roi: Roi,
+        source: &TileRgba32f,
+        registry: &crate::gpu_graph::GpuOperationRegistry,
+        parameters: &crate::gpu_graph::GpuGraphParameters,
+        cancellation: crate::scheduler::CancellationToken,
+        identity: Option<&GpuLinearChainCacheIdentity>,
+    ) -> Result<TileRgba32f, GpuLinearChainError> {
         let order = registry
             .validate_linear_chain(graph, output, roi, parameters)
             .map_err(GpuLinearChainError::Preflight)?;
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(
-                TileExecutionError::Cancelled,
-            ));
+            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
         }
         if !self.device.is_valid() {
-            return Err(GpuLinearChainError::Execution(
-                TileExecutionError::UnsupportedGpuTile,
-            ));
+            return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
         }
         if source.roi != roi {
-            return Err(GpuLinearChainError::SourceRoiMismatch {
-                expected: roi,
-                actual: source.roi,
-            });
+            return Err(GpuLinearChainError::SourceRoiMismatch { expected: roi, actual: source.roi });
         }
+
         let mut operations = Vec::new();
         for id in order {
             let node = graph.node(id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
-                    id,
-                )),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(id)),
             ))?;
             if !node.enabled || node.inputs.is_empty() {
                 continue;
@@ -1092,54 +1199,123 @@ impl GpuLinearChainExecutor {
             operations.push((id, kernel_parameters));
         }
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(
-                TileExecutionError::Cancelled,
-            ));
+            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
         }
         if operations.is_empty() {
             return Ok(source.clone());
         }
-        let mut resident = ResidentResource::Source(
-            GpuResidentTile::upload(&self.device, source)
-                .map_err(GpuLinearChainError::Execution)?,
-        );
+
+        let mut resident: Option<ResidentResource> = None;
+        let mut cache_guards: Vec<(GpuResidentCachePin, GpuResidentReadLease)> = Vec::new();
         for (node_id, expected_parameters) in operations {
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(
-                    TileExecutionError::Cancelled,
-                ));
+                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
             }
             let node = graph.node(node_id).ok_or(GpuLinearChainError::Preflight(
-                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(
-                    node_id,
-                )),
+                crate::gpu_graph::GpuPreflightError::Graph(crate::graph::GraphError::UnknownNode(node_id)),
             ))?;
+
+            let key = if let Some(identity) = identity {
+                let upstream_fingerprint = *identity.upstream_fingerprints.get(&node_id).ok_or_else(|| {
+                    GpuLinearChainError::Execution(TileExecutionError::MissingNodeFingerprint(node_id))
+                })?;
+                Some(CacheKey {
+                    source_fingerprint: identity.source_fingerprint,
+                    node: node_id,
+                    upstream_fingerprint,
+                    parameter_fingerprint: node.parameter_fingerprint,
+                    algorithm_version: node.algorithm_version,
+                    roi,
+                    quality: identity.quality,
+                    color_context_fingerprint: identity.color_context_fingerprint,
+                })
+            } else {
+                None
+            };
+
+            let cached = if let Some(key) = &key {
+                self.cache
+                    .lock()
+                    .map_err(|_| GpuLinearChainError::Execution(TileExecutionError::CachePoisoned))?
+                    .get_with_read_lease(key)
+                    .map_err(|error| GpuLinearChainError::Execution(TileExecutionError::Operation(
+                        format!("GPU cache lookup failed: {error}")
+                    )))?
+            } else {
+                None
+            };
+
+            if let Some((pin, lease)) = cached {
+                let allocation = pin.allocation().try_clone_handle().map_err(|error| {
+                    GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
+                        "GPU cache hit handle could not be retained: {error}"
+                    )))
+                })?;
+                cache_guards.push((pin, lease));
+                resident = Some(ResidentResource::Output(GpuResidentOutput { allocation, roi }));
+                continue;
+            }
+
+            if resident.is_none() {
+                resident = Some(ResidentResource::Source(
+                    GpuResidentTile::upload(&self.device, source)
+                        .map_err(GpuLinearChainError::Execution)?,
+                ));
+            }
             let mut next = resident
+                .as_ref()
+                .expect("resident source initialized")
                 .allocate_output()
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(
-                    TileExecutionError::Cancelled,
-                ));
+                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
             }
             resident
+                .as_mut()
+                .expect("resident source initialized")
                 .dispatch_into_prevalidated(&mut next, node, expected_parameters)
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
-                // Both owners stay alive through this return; their RAII drop paths
-                // synchronize accepted work before releasing resident allocations.
-                return Err(GpuLinearChainError::Execution(
-                    TileExecutionError::Cancelled,
-                ));
+                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
             }
-            resident = ResidentResource::Output(next);
+
+            if let Some(key) = key {
+                let cache_handle = next.allocation.try_clone_handle().map_err(|error| {
+                    GpuLinearChainError::Execution(TileExecutionError::Operation(format!(
+                        "GPU cache insertion handle could not be retained: {error}"
+                    )))
+                })?;
+                let inserted = self
+                    .cache
+                    .lock()
+                    .map_err(|_| GpuLinearChainError::Execution(TileExecutionError::CachePoisoned))?
+                    .insert(key, cache_handle);
+                let evicted = match inserted {
+                    Ok(evicted) => evicted,
+                    Err((rejected, _error)) => vec![rejected],
+                };
+                for allocation in evicted {
+                    self.retirement
+                        .retire_or_defer(&self.device, allocation)
+                        .map_err(|(_, error)| GpuLinearChainError::Execution(
+                            TileExecutionError::Operation(format!("GPU cache eviction retirement failed: {error:?}"))
+                        ))?;
+                }
+            }
+            resident = Some(ResidentResource::Output(next));
         }
+
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(
-                TileExecutionError::Cancelled,
-            ));
+            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
         }
-        resident.readback().map_err(GpuLinearChainError::Execution)
+        let result = resident
+            .as_ref()
+            .expect("validated non-empty operation chain")
+            .readback_snapshot()
+            .map_err(GpuLinearChainError::Execution)?;
+        drop(cache_guards);
+        let _ = self.retirement.retry_pending(&self.device);
+        Ok(result)
     }
 }
 
