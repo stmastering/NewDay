@@ -1023,7 +1023,7 @@ pub struct GpuLinearChainCacheIdentity {
 }
 
 pub struct GpuLinearChainExecutor {
-    device: GpuDeviceOwner,
+    device: Arc<GpuDeviceOwner>,
     cache: Mutex<GpuResidentCache>,
     retirement: GpuCacheRetirementQueue,
 }
@@ -1035,12 +1035,28 @@ impl GpuLinearChainExecutor {
     }
 
     pub fn with_cache_capacity(device: GpuDeviceOwner, capacity_bytes: u64) -> Self {
+        Self::with_shared_device(Arc::new(device), capacity_bytes)
+    }
+
+    /// Construct an executor that shares the lifecycle-owned device owner.
+    ///
+    /// The executor's cache and retirement queue are still private to this
+    /// generation; a recreated device must receive a newly constructed executor.
+    pub fn with_shared_device(device: Arc<GpuDeviceOwner>, capacity_bytes: u64) -> Self {
         let generation = device.generation();
         Self {
             device,
             cache: Mutex::new(GpuResidentCache::new(generation, capacity_bytes)),
             retirement: GpuCacheRetirementQueue::new(generation),
         }
+    }
+
+    pub fn device_generation(&self) -> crate::gpu_retirement::GpuDeviceGeneration {
+        self.device.generation()
+    }
+
+    pub fn device_is_valid(&self) -> bool {
+        self.device.is_valid()
     }
 
     /// Invalidate this executor after the native GPU device is reported lost.
