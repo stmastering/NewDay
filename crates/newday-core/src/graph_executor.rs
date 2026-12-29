@@ -1074,11 +1074,9 @@ impl GpuLinearChainExecutor {
         // Retry resources that were previously evicted while an external pin,
         // lease or submission still prevented retirement. A later allocation
         // request must make progress even when the cache is now empty.
-        self.device
-            .poll_retirements()
-            .map_err(|error| {
-                TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
-            })?;
+        self.device.poll_retirements().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+        })?;
         let retry = self
             .retirement
             .retry_pending(&self.device)
@@ -1491,7 +1489,6 @@ mod gpu_resident_tests {
         let backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::with_allocation_budget(backend, limit_bytes)
     }
-
 
     struct MockGpu {
         buffers: Mutex<BTreeMap<GpuBufferId, (GpuBufferLayout, Vec<u8>)>>,
@@ -2677,7 +2674,10 @@ mod gpu_resident_tests {
             GpuLinearChainError::Execution(TileExecutionError::Operation(message))
                 if message.contains("GPU allocation budget exhausted")
         ));
-        assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 64);
+        assert_eq!(
+            executor.device.allocation_budget().used_bytes().unwrap(),
+            64
+        );
         assert_eq!(executor.retirement.pending_count().unwrap(), 2);
 
         drop(first_pin);
