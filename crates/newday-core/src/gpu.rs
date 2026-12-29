@@ -225,6 +225,7 @@ pub enum GpuError {
     },
     AdapterUnavailable,
     DeviceRequestFailed(String),
+    DeviceLost(String),
     Backend(String),
 }
 
