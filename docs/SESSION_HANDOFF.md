@@ -538,3 +538,15 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Current repo remains an engine workspace (`newday-core` plus the RCD adapter); it does not yet contain a desktop application shell. README still defers the Windows desktop shell until the image-engine contracts are established.
 - Next: add an application/runtime coordinator around `GpuDeviceLifecycle` and the async wgpu factory; prevent out-of-order concurrent recreation requests from installing stale devices; rebuild graph executor/cache state for each new generation; expose recovering/unavailable UI state and resume GPU rendering only after successful installation.
 - Remaining validation: test a genuine device-loss/re-request cycle on integrated and discrete hardware. The current CI uses a fallback-adapter path; it is not real-hardware loss/recovery validation. GPU fan-out remains disabled.
+
+
+## Current continuation — GPU recreation request ordering (2026-12-30)
+
+- Clean working branch: `work/gpu-recreation-coordinator-v2`, created directly from current `main`.
+- PR #50 was closed without merge because its branch had been built from an incorrect Git tree and its diff contained unrelated file deletions. None of its changes were merged.
+- Added `crates/newday-core/src/gpu_runtime.rs` and exported `gpu_runtime` from `lib.rs`.
+- `GpuRuntimeCoordinator` issues monotonically increasing tickets before asynchronous device creation. A candidate is installable only when its ticket is still the newest issued request; late older completions are rejected.
+- Backend creation remains outside the coordinator lock. A backend-creation failure preserves the active owner and prevents an older pending request from installing later.
+- Added deterministic tests for stale completion ordering, factory failure preservation, and exactly-once factory invocation.
+- Exact-head Windows CI has not yet been run on this clean branch. Do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all pass on the exact head.
+- Next: wire the coordinator into an application runtime/event loop; rebuild graph/cache state per generation; define recovering/unavailable state; add concurrent async wgpu factory tests and real-hardware recovery validation. Keep GPU fan-out disabled and never migrate native allocations.
