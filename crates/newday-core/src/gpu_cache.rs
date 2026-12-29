@@ -230,7 +230,6 @@ impl GpuResidentCache {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,8 +240,8 @@ mod tests {
             GpuSubmission,
         },
         gpu_allocation_budget::GpuAllocationKind,
-        graph::{NodeId, Quality, Roi},
         gpu_retirement::GpuDeviceOwner,
+        graph::{NodeId, Quality, Roi},
     };
     use std::sync::{
         atomic::{AtomicU64, Ordering},
