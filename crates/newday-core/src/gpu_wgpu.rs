@@ -712,7 +712,11 @@ impl GpuBackend for WgpuBackend {
         });
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| self.device_loss.error().unwrap_or_else(|| GpuError::Backend(error.to_string())))?;
+            .map_err(|error| {
+                self.device_loss
+                    .error()
+                    .unwrap_or_else(|| GpuError::Backend(error.to_string()))
+            })?;
         self.ensure_device_alive()?;
 
         receiver
@@ -798,7 +802,6 @@ mod tests {
             Some(GpuError::DeviceLost("test device removal".into()))
         );
     }
-
 
     #[test]
     fn out_of_place_exposure_preserves_the_input_resource() {
