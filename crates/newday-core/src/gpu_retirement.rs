@@ -402,7 +402,10 @@ impl GpuDeviceOwner {
         &self,
         layout: GpuBufferLayout,
         kind: GpuAllocationKind,
-    ) -> Result<crate::gpu_allocation_budget::GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError> {
+    ) -> Result<
+        crate::gpu_allocation_budget::GpuAllocationReservation,
+        crate::gpu_allocation_budget::GpuAllocationAdmissionError,
+    > {
         self.allocation_budget.reserve_layout(layout, kind)
     }
 
