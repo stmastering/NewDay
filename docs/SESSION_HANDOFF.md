@@ -245,7 +245,7 @@ Base: `main`. Do not merge until the exact final PR head passes the full Windows
 
 ### Where work stopped
 
-The implementation changes are committed to the isolated PR #33 branch. The remaining immediate task is to get a completed Windows CI run on the latest documentation-inclusive PR head, inspect every failed step/log if any, fix failures on the same working branch, and rerun CI. Do not merge or alter `main` while that validation is incomplete.
+The implementation changes are committed to the isolated PR #33 branch. Windows CI run #1036 on `a2ce802...` failed at `cargo fmt --all -- --check`; tests, Clippy and GPU checks were skipped. The log identified remaining rustfmt differences in `executor.rs`, `gpu_residency.rs` and `graph_executor.rs`. These were corrected in commits `4b39dea`, `17c0998` and `c33125c`; the latest PR head is `c33125c94c40a527808d7fb10b059ac56d3680e4`. A fresh full Windows CI run for this exact head is still required. Do not merge or alter `main` while validation is incomplete.
 
 ### Next plan, in order
 
