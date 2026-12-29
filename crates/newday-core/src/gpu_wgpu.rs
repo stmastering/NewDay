@@ -773,6 +773,20 @@ mod tests {
     use crate::engine::LinearRgbImage;
 
     #[test]
+    fn device_loss_state_becomes_terminal_and_reports_reason() {
+        let state = DeviceLossState::default();
+        assert!(state.error().is_none());
+
+        state.mark_lost("test device removal".into());
+
+        assert_eq!(
+            state.error(),
+            Some(GpuError::DeviceLost("test device removal".into()))
+        );
+    }
+
+
+    #[test]
     fn out_of_place_exposure_preserves_the_input_resource() {
         let gpu = match WgpuBackend::request(true) {
             Ok(backend) => backend,
