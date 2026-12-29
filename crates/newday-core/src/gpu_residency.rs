@@ -1266,9 +1266,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         allocation
             .record_submission(GpuSubmission { sequence: 2 })
@@ -1292,9 +1295,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let pin = allocation.acquire_cache_pin().unwrap();
         assert!(allocation.release().is_err());
@@ -1310,9 +1316,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         allocation
             .record_submission(GpuSubmission { sequence: 9 })
@@ -1336,9 +1345,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let submission = GpuSubmission { sequence: 91 };
 
@@ -1359,9 +1371,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
 
         backend.fail_next_release();
@@ -1380,9 +1395,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
 
         allocation.prepare_readback().unwrap();
@@ -1404,9 +1422,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = Arc::new(GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         ));
         let barrier = Arc::new(Barrier::new(2));
 
@@ -1450,9 +1471,12 @@ mod allocation_tests {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(layout).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
-            backend.clone(), descriptor, GpuDeviceGeneration(1),
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
-            Arc::new(GpuAllocationBudget::new(u64::MAX)), None,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)),
+            None,
         );
         let shared = allocation.try_clone_handle().unwrap();
 
