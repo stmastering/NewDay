@@ -201,7 +201,10 @@ impl ResidentAllocationInner {
         // Native release succeeded. Even if bookkeeping is poisoned, never call
         // backend.release again for this ID.
         self.set_lifecycle(AllocationLifecycle::Released)?;
-        let mut charge_slot = self.charge.lock().map_err(|_| GpuError::Backend("GPU allocation charge lock poisoned".into()))?;
+        let mut charge_slot = self
+            .charge
+            .lock()
+            .map_err(|_| GpuError::Backend("GPU allocation charge lock poisoned".into()))?;
         if let Some(charge) = charge_slot.take() { charge.release(); }
         drop(charge_slot);
         self.residency
@@ -528,7 +531,9 @@ impl RetirementOwner {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(error)));
         }
         let mut charge_slot = self.inner.charge.lock().map_err(|_| ReleaseAttemptError::Terminal(
-            ReleaseFailure::Lifecycle(GpuError::Backend("GPU allocation charge lock poisoned".into()))
+            ReleaseFailure::Lifecycle(GpuError::Backend(
+                "GPU allocation charge lock poisoned".into(),
+            ))
         ))?;
         if let Some(charge) = charge_slot.take() { charge.release(); }
         drop(charge_slot);
