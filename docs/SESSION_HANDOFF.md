@@ -358,3 +358,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Documentation follow-up records PR #37 merge and its successful post-merge CI. The docs-only commits after #1154 did not alter code; obtain a fresh exact-head CI before merge.
 - PR #38 remains open pending final docs-inclusive CI and independent review of the parity fixture. `main` is unchanged by this work branch.
 - Keep GPU fan-out disabled. Current fixture validates the mock backend and a narrow two-pass exposure chain only; it is not proof of general operator or hardware parity.
+
+
+## Current continuation — PR #38 CPU-reference parity (2026-12-29)
+
+- `main` is `4a29dd93f6d4e134674c4ef26c4a933eb0393168`; PR #37 is merged and post-merge CI #1135 passed.
+- PR #38: `work/gpu-linear-cpu-parity-v1`, current head before this documentation update `eeb16b2a90f3456d24b3d2d9800ebf330b60f070`.
+- The parity test runs a two-pass exposure graph through CPU `GraphTileExecutor` and cached GPU linear-chain executor; RGB tolerance 1e-6, alpha exact. It also checks source immutability and expected transfer/dispatch counts.
+- Full Windows CI #1154 passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`; it is not the current docs-inclusive head. Run and inspect the complete matrix on the final head before merging.
+- Scope is mock-backend unary zero-halo parity only. Keep GPU fan-out disabled.
+- Next roadmap task after PR #38: complete budget/cache/submission lifetime integration and deterministic safe eviction; then device-loss detection/recreation and deterministic CPU fallback. Only after these safety gates expand operator coverage and multi-branch execution.
+- RAW/DCP and color management remain the next image-quality track after GPU safety gates; do not treat raster ICC support as DCP support.
