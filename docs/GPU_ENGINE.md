@@ -204,3 +204,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - CI #1210 on eafa125... and exact-docs CI #1214 on e6c7bf7... were cancelled while provisioning Rust/toolchain dependencies. Exact-docs CI #1212 on 57ffa78... was manually rerun as attempt 2; formatting passed, but the test step was cancelled while downloading dependencies. CI #1213 is still queued/pending for e6c7bf7...
 - Latest docs-inclusive PR HEAD: 6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed. No completed full Windows run exists for this SHA yet. Do not mark the PR green, ready or merged on the basis of prior commits or cancelled runs.
 - PR #39 is Draft, main remains 59bf6b4a76ceb12985da9422789f7948cea5d9bd, and no review threads/reviews are outstanding.
+
+
+## Latest validation status — 2026-12-29 (PR #39)
+
+- The full Windows run #1212 on previous head `57ffa78a59f0e2516ce852da55a41341f39495bf` was cancelled during cargo dependency downloads after formatting passed; no test, Clippy or GPU result is established by that run.
+- Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
+- Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
+- PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
