@@ -178,11 +178,15 @@ impl ImageExecutor {
             || descriptor.allocation_bytes < layout.byte_len()?
         {
             if gpu.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
-            return Err(ExecutionError::Gpu(GpuError::Backend("GPU upload descriptor mismatch".into())));
+            return Err(ExecutionError::Gpu(GpuError::Backend(
+                "GPU upload descriptor mismatch".into(),
+            )));
         }
         if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
             if gpu.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
-            return Err(ExecutionError::Gpu(GpuError::Backend(format!("GPU descriptor rejected: {error}"))));
+            return Err(ExecutionError::Gpu(GpuError::Backend(format!(
+                "GPU descriptor rejected: {error}"
+            ))));
         }
         let resource = GpuBufferGuard::new(gpu, descriptor.id, reservation.into_resource_charge());
         let (submission, output) = {
