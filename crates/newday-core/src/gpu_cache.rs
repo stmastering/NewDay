@@ -7,10 +7,10 @@
 
 use crate::{
     gpu_residency::{GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease, ResidencyError},
-    gpu_retirement::GpuDeviceGeneration,
+    gpu_retirement::{GpuDeviceGeneration, GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::CacheKey,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::{collections::{BTreeMap, VecDeque}, sync::Mutex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuResidentCacheError {
@@ -249,6 +249,77 @@ impl GpuResidentCache {
     }
 }
 
+/// Errors that prevent a cache eviction from entering its retirement backlog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuCacheRetirementError { WrongDeviceGeneration, QueuePoisoned }
+
+/// Result of retrying allocations retained after a retirement attempt was blocked.
+#[derive(Debug, Default)]
+pub struct GpuCacheRetirementPoll {
+    pub submitted: Vec<RetirementTicket>,
+    pub deferred: usize,
+    pub errors: Vec<RetirementQueueError>,
+}
+
+/// Holds evicted allocations until the device owner can accept them for retirement.
+/// A failed enqueue retains ownership and is retried on the next explicit poll.
+pub struct GpuCacheRetirementQueue {
+    generation: GpuDeviceGeneration,
+    pending: Mutex<VecDeque<GpuResidentAllocation>>,
+}
+
+impl GpuCacheRetirementQueue {
+    pub fn new(generation: GpuDeviceGeneration) -> Self {
+        Self { generation, pending: Mutex::new(VecDeque::new()) }
+    }
+
+    /// Transfer an evicted allocation, or retain it for a later retry.
+    /// Ok(None) means ownership was retained; native release has not occurred.
+    pub fn retire_or_defer(
+        &self, device: &GpuDeviceOwner, allocation: GpuResidentAllocation,
+    ) -> Result<Option<RetirementTicket>, (GpuResidentAllocation, GpuCacheRetirementError)> {
+        if device.generation() != self.generation || allocation.device_generation() != self.generation {
+            return Err((allocation, GpuCacheRetirementError::WrongDeviceGeneration));
+        }
+        match device.retire(allocation) {
+            Ok(ticket) => Ok(Some(ticket)),
+            Err((allocation, _error)) => {
+                let mut pending = match self.pending.lock() {
+                    Ok(pending) => pending,
+                    Err(_) => return Err((allocation, GpuCacheRetirementError::QueuePoisoned)),
+                };
+                pending.push_back(allocation);
+                Ok(None)
+            }
+        }
+    }
+
+    /// Retry every allocation currently retained by this queue exactly once.
+    pub fn retry_pending(&self, device: &GpuDeviceOwner) -> Result<GpuCacheRetirementPoll, GpuCacheRetirementError> {
+        if device.generation() != self.generation {
+            return Err(GpuCacheRetirementError::WrongDeviceGeneration);
+        }
+        let mut pending = self.pending.lock().map_err(|_| GpuCacheRetirementError::QueuePoisoned)?;
+        let attempts = pending.len();
+        let mut result = GpuCacheRetirementPoll::default();
+        for _ in 0..attempts {
+            let Some(allocation) = pending.pop_front() else { break; };
+            match device.retire(allocation) {
+                Ok(ticket) => result.submitted.push(ticket),
+                Err((allocation, error)) => {
+                    pending.push_back(allocation);
+                    result.deferred += 1;
+                    result.errors.push(error);
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    pub fn pending_count(&self) -> Result<usize, GpuCacheRetirementError> {
+        self.pending.lock().map(|pending| pending.len()).map_err(|_| GpuCacheRetirementError::QueuePoisoned)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +484,30 @@ mod tests {
         assert!(device.is_retired(ticket).unwrap());
     }
 
+    #[test]
+    fn retirement_backlog_retries_after_cache_hit_pin_is_released() {
+        let device = GpuDeviceOwner::with_allocation_budget(Arc::new(MockBackend::new()), 1024);
+        let mut cache = GpuResidentCache::new(device.generation(), 16);
+        cache.insert(key(1), allocation(&device)).unwrap();
+        let (pin, lease) = cache.get_with_read_lease(&key(1)).unwrap().unwrap();
+        let evicted = cache.remove(&key(1)).unwrap();
+        let backlog = GpuCacheRetirementQueue::new(device.generation());
+
+        assert!(backlog.retire_or_defer(&device, evicted).unwrap().is_none());
+        assert_eq!(backlog.pending_count().unwrap(), 1);
+        let blocked = backlog.retry_pending(&device).unwrap();
+        assert_eq!(blocked.deferred, 1);
+        assert!(blocked.submitted.is_empty());
+
+        drop(lease);
+        drop(pin);
+        let retried = backlog.retry_pending(&device).unwrap();
+        assert_eq!(retried.deferred, 0);
+        assert_eq!(retried.submitted.len(), 1);
+        device.poll_retirements().unwrap();
+        assert!(device.is_retired(retried.submitted[0]).unwrap());
+        assert_eq!(backlog.pending_count().unwrap(), 0);
+    }
     #[test]
     fn rejects_allocation_from_another_device_generation() {
         let first = GpuDeviceOwner::with_allocation_budget(Arc::new(MockBackend::new()), 1024);
