@@ -656,8 +656,11 @@ impl GpuResidentTile {
         backend
             .capabilities()
             .validate_storage_bytes(layout.byte_len()?)?;
-        let mut reservation = device.reserve_allocation(layout, GpuAllocationKind::Upload)
-            .map_err(|error| TileExecutionError::Operation(format!("GPU allocation admission failed: {error}")))?;
+        let mut reservation = device
+            .reserve_allocation(layout, GpuAllocationKind::Upload)
+            .map_err(|error| {
+                TileExecutionError::Operation(format!("GPU allocation admission failed: {error}"))
+            })?;
         let descriptor = backend.upload(layout, &tile.to_le_bytes()?)?;
         if descriptor.layout != layout
             || descriptor.adapter != backend.adapter_id()
@@ -809,8 +812,11 @@ fn allocate_resident_output(
     let _device_work = input
         .acquire_device_work()
         .ok_or(TileExecutionError::UnsupportedGpuTile)?;
-    let mut reservation = input.reserve_sibling_allocation(GpuAllocationKind::Buffer)
-        .map_err(|error| TileExecutionError::Operation(format!("GPU allocation admission failed: {error}")))?;
+    let mut reservation = input
+        .reserve_sibling_allocation(GpuAllocationKind::Buffer)
+        .map_err(|error| {
+            TileExecutionError::Operation(format!("GPU allocation admission failed: {error}"))
+        })?;
     let descriptor = input.backend().allocate(input.layout())?;
     // Never release a duplicate ID: it aliases the still-live input allocation.
     if descriptor.id == input.descriptor().id {
@@ -833,7 +839,8 @@ fn allocate_resident_output(
         return Err(TileExecutionError::Operation(format!("GPU descriptor rejected: {error}")));
     }
     Ok(GpuResidentOutput {
-        allocation: input.create_sibling_allocation(descriptor, reservation.into_resource_charge()),
+        allocation: input
+            .create_sibling_allocation(descriptor, reservation.into_resource_charge()),
         roi,
     })
 }
