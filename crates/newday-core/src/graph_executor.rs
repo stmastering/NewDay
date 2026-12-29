@@ -1049,10 +1049,8 @@ impl GpuLinearChainExecutor {
     /// expected while a consumer still owns a resident handle, pin or read lease.
     pub fn retry_cache_retirements(
         &self,
-    ) -> Result<
-        crate::gpu_cache::GpuCacheRetirementPoll,
-        crate::gpu_cache::GpuCacheRetirementError,
-    > {
+    ) -> Result<crate::gpu_cache::GpuCacheRetirementPoll, crate::gpu_cache::GpuCacheRetirementError>
+    {
         self.retirement.retry_pending(&self.device)
     }
 
@@ -1067,9 +1065,7 @@ impl GpuLinearChainExecutor {
             self.retirement
                 .retire_or_defer(&self.device, allocation)
                 .map_err(|(_, error)| {
-                    TileExecutionError::Operation(format!(
-                        "GPU cache retirement failed: {error:?}"
-                    ))
+                    TileExecutionError::Operation(format!("GPU cache retirement failed: {error:?}"))
                 })?;
         }
         Ok(())
@@ -1183,10 +1179,15 @@ impl GpuLinearChainExecutor {
             ));
         }
         if !self.device.is_valid() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::UnsupportedGpuTile));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::UnsupportedGpuTile,
+            ));
         }
         if source.roi != roi {
-            return Err(GpuLinearChainError::SourceRoiMismatch { expected: roi, actual: source.roi });
+            return Err(GpuLinearChainError::SourceRoiMismatch {
+                expected: roi,
+                actual: source.roi,
+            });
         }
 
         let mut operations = Vec::new();
@@ -1233,9 +1234,9 @@ impl GpuLinearChainExecutor {
                     .upstream_fingerprints
                     .get(&node_id)
                     .ok_or_else(|| {
-                        GpuLinearChainError::Execution(
-                            TileExecutionError::MissingNodeFingerprint(node_id),
-                        )
+                        GpuLinearChainError::Execution(TileExecutionError::MissingNodeFingerprint(
+                            node_id,
+                        ))
                     })?;
                 Some(CacheKey {
                     source_fingerprint: identity.source_fingerprint,
