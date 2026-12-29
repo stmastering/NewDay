@@ -337,3 +337,17 @@ The controller does not migrate native allocations. Cached GPU outputs are gener
 - [ ] Integrate the application runtime/UI event-loop with async recreation and a visible recovering/unavailable state.
 
 No old GPU allocations are migrated to a replacement device. Callers must rerender from source through CPU fallback until the new generation has been installed. GPU fan-out remains disabled.
+
+
+## GPU application runtime — generation coordination stage (2026-12-29)
+
+- [x] Reserve monotonically increasing recreation tickets before async backend creation.
+- [x] Reject a backend completion when a newer recreation ticket has already been issued.
+- [x] Ensure a failed or superseded request cannot replace the active owner.
+- [x] Publish each generation as one owner/executor snapshot with a fresh resident cache and retirement queue.
+- [x] Retain prior snapshots for in-flight work while preventing them from being returned as current render-ready generations after invalidation.
+- [x] Expose core runtime states: Unavailable, Ready, Recovering and RecoveryFailed.
+- [ ] Integrate the runtime with the eventual application host/event loop and present a recovering/unavailable UI state.
+- [ ] Validate an actual loss/re-request cycle on integrated and discrete GPUs, including failure reason handling and startup/fallback policy.
+
+The runtime is UI-independent. Each successful device generation gets a new executor/cache; no resident allocation or cache entry migrates across generations. Existing CPU fallback remains the one-shot recovery path while GPU is unavailable. GPU fan-out remains disabled.
