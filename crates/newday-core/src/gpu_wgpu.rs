@@ -848,27 +848,27 @@ mod tests {
         };
         let lifecycle = GpuDeviceLifecycle::new(1024 * 1024);
         let first_trait: Arc<dyn GpuBackend> = first_backend.clone();
-        let first_owner = lifecycle
-            .create_or_recreate(|| Ok(first_trait))
-            .unwrap();
+        let first_owner = lifecycle.create_or_recreate(|| Ok(first_trait)).unwrap();
         let first_generation = first_owner.generation();
 
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
         let mut reservation = first_owner
-            .reserve_allocation(layout, crate::gpu_allocation_budget::GpuAllocationKind::Buffer)
+            .reserve_allocation(
+                layout,
+                crate::gpu_allocation_budget::GpuAllocationKind::Buffer,
+            )
             .unwrap();
         let descriptor = first_backend.allocate(layout).unwrap();
         reservation.reconcile_descriptor(&descriptor).unwrap();
         let old_allocation =
             first_owner.create_allocation(descriptor, reservation.into_resource_charge());
 
-        let second_owner = match pollster::block_on(
-            WgpuBackend::request_into_lifecycle_async(&lifecycle, true),
-        ) {
-            Ok(owner) => owner,
-            Err(GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)) => return,
-            Err(error) => panic!("replacement GPU initialization failed: {error}"),
-        };
+        let second_owner =
+            match pollster::block_on(WgpuBackend::request_into_lifecycle_async(&lifecycle, true)) {
+                Ok(owner) => owner,
+                Err(GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)) => return,
+                Err(error) => panic!("replacement GPU initialization failed: {error}"),
+            };
 
         assert_ne!(first_generation, second_owner.generation());
         assert!(!first_owner.is_valid());
