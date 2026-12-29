@@ -322,3 +322,27 @@ The implementation changes are committed to the isolated PR #33 branch. Windows 
 - Windows CI run #1101 passed all checks: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - This PR is a prerequisite only. Cache hit/miss, upload/insert, retaining leases across submissions, and eviction retirement integration are not yet implemented. `GraphTileExecutor` remains CPU-backed; GPU fan-out remains disabled.
 - Next: merge PR #36 after exact-head review and post-merge CI, then implement the bounded cache path in `GpuLinearChainExecutor` without changing CPU reference execution.
+
+
+## Latest continuation snapshot — 2026-12-29 (GPU linear-chain resident cache integration)
+
+- Working branch: `work/gpu-linear-cache-integration-v2`.
+- Exact docs-inclusive branch head at final review: `b578010f8c3a23a02f851739d3345c0aa3a8eeb1` (`docs: finalize GPU cache handoff status`). `main` has not been modified by this branch.
+- Earlier Windows CI run #1124 / ID `52511714286` passed on code head `38bf4ff8f67df435c667533082f7a6358cfe0fdf`; final docs-inclusive Windows CI #1134 / ID `52516433120` passed on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`. Formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
+- `GpuLinearChainExecutor` now uses `GpuResidentCache` for the supported unary zero-halo chain. Cache keys preserve the canonical CPU cache identity fields: source fingerprint, node ID, upstream fingerprint, parameter fingerprint, algorithm version, ROI, quality and color-context fingerprint.
+- Cache-hit pins/read leases are held through the chain use interval. New resident outputs are protected before insertion. Evictions/rejected inserts go through the deferred device-owned retirement queue; resources are not treated as freed while pins, leases or submissions remain active.
+- Terminal output is obtained with non-destructive `readback_snapshot`, preserving resident resources for cache reuse.
+- Regression `cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch` confirms that repeating the same chain avoids another upload/dispatch.
+- Important limits: `GraphTileExecutor` remains CPU-backed; GPU fan-out and arbitrary DAG execution remain disabled; no native device-loss recovery or comprehensive backend-wide VRAM manager is claimed.
+
+### Immediate next steps
+
+- [x] Review the complete branch diff against `main`; only `gpu_residency.rs`, `graph_executor.rs` and the three GPU/roadmap/handoff documentation files are changed.
+- [x] Synchronize documentation with the implementation and exact docs-inclusive CI head.
+- [x] Pass full Windows Rust core CI #1127 on `bf4f6560fb9ed00a3a96ae735aff4bc632c88c62`.
+- [x] Pass final Windows Rust core CI #1134 on exact head `b578010f8c3a23a02f851739d3345c0aa3a8eeb1`.
+- [x] Open draft PR #37: https://github.com/stmastering/NewDay/pull/37.
+- [x] Final diff reviewed: five scoped files only; exact-head CI #1134 is green.
+- [ ] Mark PR #37 ready and squash-merge; then verify post-merge `main` CI.
+
+Next engineering gate after merge: add explicit deterministic CPU-reference parity coverage before widening GPU execution. Keep GPU fan-out disabled and preserve the CPU reference path.

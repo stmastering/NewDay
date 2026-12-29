@@ -286,7 +286,7 @@ impl GpuResidentAllocation {
         }
     }
 
-    fn try_clone_handle(&self) -> Result<Self, ResidencyError> {
+    pub(crate) fn try_clone_handle(&self) -> Result<Self, ResidencyError> {
         let lifecycle = self
             .inner
             .lifecycle
