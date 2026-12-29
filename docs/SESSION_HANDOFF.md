@@ -527,3 +527,16 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head CI for this branch has not yet been run. No merge is claimed. Real hardware device-loss/re-request testing and application runtime/UI wiring remain outstanding; GPU fan-out remains disabled.
 
 - Initial exact-head PR #48 run #1321 (ID `52610983030`) reached `cargo fmt --check` and failed only on three rustfmt differences in the new wgpu recreation integration test in `gpu_wgpu.rs`. Workspace tests, Clippy and GPU feature stages were skipped. Applied the exact rustfmt layout in the latest source commit; a fresh exact-head PR run is required.
+
+
+## Current continuation — desktop application runtime planning (2026-12-29)
+
+- PR #43 merged `a4cafa35b1fc2c82412ad170d65d818149331088`: owner invalidation and loss-safe retirement.
+- PR #44 merged `b51a9b83c9b4228d11ed2ac5d7d0bcb50cb7ded5`: stale-cache rejection and explicit extraction.
+- PR #45 merged `08d45e37e0d356392c9e8aa3c25874dbb960697b`: typed one-shot CPU fallback. Exact PR run #1288 ID `52604918971` passed; post-merge run #52600843804 passed.
+- PR #46 merged `6dc82c3622683412e41137cc14f0d7e1730e077c`: backend-neutral generation lifecycle controller. Exact PR run #1310 ID `52608884166` passed; post-merge run #52609742189 passed.
+- PR #48 merged `624987612051db2c5128fce500d07b72b399ea8c`: async wgpu adapter/device re-request and lifecycle integration. Exact PR run #1322 ID `52611311521` passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; post-merge main run #52612413048 also passed all stages.
+- Current `main` baseline for next work: `624987612051db2c5128fce500d07b72b399ea8c`.
+- The workspace has only `newday-core` and `newday-rcd`. It has no desktop app crate, window host or event loop. The async device factory is available but there is no UI runtime consumer yet.
+- Next: create a dedicated Windows desktop application crate and select a compatible event-loop/async-runtime boundary. Keep `newday-core` UI-agnostic. Application host must serialize recovery attempts, reject out-of-order completion, use CPU fallback during device recovery, then publish a fresh cache/executor for the new generation. Do not select or wire a UI framework by guesswork; first record verified Windows event-loop, async, and packaging contracts.
+- No application runtime integration is claimed. Real discrete/integrated GPU loss and recreation tests remain necessary. GPU fan-out remains disabled.
