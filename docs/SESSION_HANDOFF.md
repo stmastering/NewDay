@@ -411,3 +411,12 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
 - Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
 - PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Latest continuation status — 2026-12-29 (PR #39)
+
+- The exact docs-inclusive PR head is `7ec14ea8c2966b18d11504899eba51ac575fdc62`.
+- Windows Rust core CI #1219 (run ID `52543397299`) completed successfully on that exact SHA. Formatting, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- This supersedes earlier entries describing #1212/#1216 as pending or requiring a later exact-head run. Those entries are historical only.
+- PR #39 remains open and Draft; no review submissions or review comments were returned by GitHub at the time of this check. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`.
+- Scope remains strict unary zero-halo budget-aware cache eviction. It is not a backend-wide VRAM manager; device-loss recovery and GPU fan-out are still future work.

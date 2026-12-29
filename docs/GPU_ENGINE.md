@@ -212,3 +212,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Full docs-inclusive run #1216 (ID `52543243418`) was queued on previous docs head `6aebc4bfc824bceaa37bb14655f6e7b6b13a23ed`. The current PR head is `884ae9099e76baec48eedfaf2623be15857be22b`; a separate exact-head CI is required for this docs-inclusive commit.
 - Repeated cancellations occurred during Rust toolchain/dependency provisioning. No code failure is evidenced on the current source head after the Clippy unused-import fix.
 - PR #39 remains Draft and unmerged. `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
+
+
+## Final exact-head validation — 2026-12-29 (PR #39)
+
+- Supersedes the earlier pending/cancelled-run status above: Windows Rust core CI #1219 (run ID `52543397299`) completed successfully on exact PR HEAD `7ec14ea8c2966b18d11504899eba51ac575fdc62`.
+- All workflow steps passed: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- This confirms the configured mock/test feature suite on Windows; it is not a real-hardware GPU validation or a full application/installer build.
+- PR #39 is still open and Draft at this recorded point; `main` remains `59bf6b4a76ceb12985da9422789f7948cea5d9bd`. GPU fan-out remains disabled.
