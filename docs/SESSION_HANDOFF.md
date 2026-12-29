@@ -476,14 +476,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added `execute_with_cpu_fallback`: exactly one GPU attempt, and exactly one CPU `GraphTileExecutor` execution only when the GPU result is typed device loss. It validates output, ROI, source fingerprint, upstream fingerprints, quality and color-context identity, then runs the CPU request as one tile over the same ROI.
 - CPU algorithms and source remain caller-provided through the CPU executor. GPU kernel parameters are not automatically converted to CPU operations; equivalent CPU `TileOperation` registrations must be supplied for the same graph.
 - Regression tests cover typed device-loss fallback, one CPU source invocation, no fallback on generic backend errors, and no fallback when the request is cancelled.
-- Exact-head full CI for this branch has not yet been created/completed. PR remains uncreated; do not merge until formatting, tests, Clippy, GPU feature check and GPU feature tests all pass.
+- PR #45 is open in Draft. Its current exact-head run is #1283 (ID `52603458631`) on SHA `d19a9ead5e8dcc98fb2b8f3ad8922b7c8899f457`; formatting passed and workspace tests are running. Do not merge until tests, Clippy, GPU feature check and GPU feature tests pass on this exact SHA.
 - Remaining after this stage: device recreation and old-generation lifecycle tests. GPU fan-out remains disabled.
 
 ## PR #45 CI note (2026-12-29)
 
-- Initial exact-head pull_request run #1278 (ID `52602673219`) stopped at `cargo fmt --check`. The output identified rustfmt-only formatting differences in `graph_executor.rs`; Tests, Clippy and GPU checks were skipped by the workflow dependency gate.
+- Historical exact-head pull_request run #1278 (ID `52602673219`) stopped at `cargo fmt --check` because of rustfmt differences in `graph_executor.rs`; downstream checks were skipped.
 - Formatting corrections are committed on the working branch. A fresh exact-head pull_request run is required; no passing result is claimed until it completes.
 
-- Follow-up exact-head PR run #1279 (ID `52602925138`) also stopped at `cargo fmt --check`; remaining differences are formatting-only in `graph_executor.rs` (helper signature, one tile-count branch/extraction, and test source construction). No tests or downstream checks ran on that SHA. These final rustfmt adjustments are being applied before another exact-head run.
+- Historical exact-head PR run #1279 (ID `52602925138`) stopped at formatting with helper signature, tile-count/extraction and test source formatting differences. This was corrected in subsequent commits.
 
-- Exact-head PR run #1281 (ID `52603183545`) stopped at formatting with one remaining difference in the parity test source assignment at line 2696. No test/Clippy/GPU steps ran on that SHA. This final rustfmt line is corrected in the latest branch commit; require another exact-head run.
+- Historical exact-head PR run #1281 (ID `52603183545`) stopped at formatting with one remaining parity-test source assignment difference. The final correction was pushed before run #1283, whose formatting step has passed.
