@@ -237,3 +237,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Device-loss implementation is carried forward from PR #41: wgpu callback, terminal loss reason, typed `GpuError::DeviceLost`, backend-neutral loss query, rejection of operations after loss, and release availability for cleanup.
 - Exact-head CI on source SHA `3d1e5d5a294532f7143c3da9622caf2af6c11827` passed (push run #1240 and PR run #1241). This branch is synchronized onto the new main base; its own exact-head validation is still required.
 - Generation invalidation, stale-cache rejection, CPU fallback and device recreation remain unimplemented. GPU fan-out stays disabled.
+
+
+## Device-owner invalidation and loss-safe retirement — working branch (2026-12-29)
+
+- `GpuDeviceOwner::refresh_device_state` now observes the backend-neutral terminal loss signal and invalidates the owner generation. `is_valid` and work-guard admission refresh this state, preventing new work after reported loss.
+- The retirement queue detects terminal device loss, skips impossible completion polling, clears submission/quarantine receipts only for sealed allocations with no active readers or cache pins, and attempts native handle release once. Normal-device retirement still requires explicit submission completion.
+- Added mock-backend regressions for owner invalidation/work rejection and release of a sealed allocation with an outstanding submission after device loss.
+- Exact-head CI is pending for this branch. Device recreation, stale GPU cache purge, and graph-level CPU fallback are not implemented yet; GPU fan-out remains disabled.
