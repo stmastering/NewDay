@@ -1104,7 +1104,16 @@ impl GpuLinearChainExecutor {
         parameters: &crate::gpu_graph::GpuGraphParameters,
         cancellation: crate::scheduler::CancellationToken,
     ) -> Result<TileRgba32f, GpuLinearChainError> {
-        self.execute_inner(graph, output, roi, source, registry, parameters, cancellation, None)
+        self.execute_inner(
+            graph,
+            output,
+            roi,
+            source,
+            registry,
+            parameters,
+            cancellation,
+            None,
+        )
     }
 
     /// Execute with the bounded resident cache. Identity fields are supplied by the
@@ -1209,7 +1218,9 @@ impl GpuLinearChainExecutor {
             operations.push((id, kernel_parameters));
         }
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
         if operations.is_empty() {
             return Ok(source.clone());
@@ -1292,7 +1303,9 @@ impl GpuLinearChainExecutor {
                 .allocate_output()
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(TileExecutionError::Cancelled));
+                return Err(GpuLinearChainError::Execution(
+                    TileExecutionError::Cancelled,
+                ));
             }
             resident
                 .as_mut()
