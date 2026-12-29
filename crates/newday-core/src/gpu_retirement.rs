@@ -644,8 +644,15 @@ mod tests {
 
     fn allocation(owner: &GpuDeviceOwner, backend: &Arc<MockBackend>) -> GpuResidentAllocation {
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
+        let mut reservation = owner
+            .reserve_allocation(
+                layout,
+                crate::gpu_allocation_budget::GpuAllocationKind::Buffer,
+            )
+            .unwrap();
         let descriptor = backend.allocate(layout).unwrap();
-        owner.create_allocation(descriptor)
+        reservation.reconcile_descriptor(&descriptor).unwrap();
+        owner.create_allocation(descriptor, reservation.into_resource_charge())
     }
 
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
