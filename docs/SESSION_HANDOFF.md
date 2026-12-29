@@ -560,6 +560,16 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - A later-issued request supersedes older pending requests even if the newer request itself fails; active owner remains unchanged on backend creation failure. Adapter/device creation remains outside locks.
 - The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
 - Added a fallback-adapter integration test that performs two coordinated async wgpu creations and checks ticket sequencing, generation replacement and old-owner invalidation.
-- Exact-head CI for this integration has not run yet. Validate formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on the final docs-inclusive head.
+- Exact-head Windows CI #1420 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; PR #53 was squash-merged as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`.
 - Remaining: rebuild generation-bound `GpuLinearChainExecutor`/cache state after successful installation; coordinate old executor retirement; expose runtime recovering/unavailable state; add real-hardware loss/recreate validation. The repository currently has no desktop app shell/event loop to wire to.
 - Keep GPU fan-out disabled and never migrate native allocations between generations. Do not merge until exact-head CI and diff review pass.
+
+
+## Current continuation — generation-bound executor replacement (2026-12-30)
+
+- PR #53 is merged into `main` as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`; exact-head CI #1420 passed all five checks.
+- Working branch: `work/gpu-generation-executor-manager-v1`, based on the PR #53 merge commit.
+- Added shared-owner constructors to `GpuLinearChainExecutor` and `GpuExecutorGenerationManager`. The manager installs a new executor/cache for a valid owner, detaches the old executor and explicitly clears its cache through its own retirement queue.
+- Added a regression test for invalidated old generation, new executor activation and manager clearing.
+- Next: run exact-head CI; if clean, open a focused PR. Then integrate coordinator + executor manager in the future desktop runtime, add end-to-end in-flight recovery/CPU fallback tests, and validate on real integrated/discrete GPUs.
+- Never reuse an executor/cache across generations; never migrate native allocations. GPU fan-out remains disabled.
