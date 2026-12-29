@@ -4,6 +4,7 @@
 //! Submission completion is explicit: a sequence is removed only after the backend
 //! owner has successfully synchronized that submission.
 use crate::gpu::{GpuBackend, GpuBufferDescriptor, GpuError, GpuSubmission};
+use crate::gpu_allocation_budget::{GpuAllocationBudget, GpuAllocationKind, GpuAllocationReservation, GpuResourceCharge};
 use crate::gpu_retirement::{GpuDeviceActivity, GpuDeviceGeneration, GpuDeviceWorkGuard};
 use std::collections::BTreeMap;
 use std::sync::{
@@ -112,6 +113,8 @@ struct ResidentAllocationInner {
     device_activity: Arc<GpuDeviceActivity>,
     residency: GpuResidency,
     lifecycle: Mutex<AllocationLifecycle>,
+    charge: Mutex<Option<GpuResourceCharge>>,
+    allocation_budget: Arc<GpuAllocationBudget>,
 }
 
 impl ResidentAllocationInner {
@@ -196,6 +199,9 @@ impl ResidentAllocationInner {
         // Native release succeeded. Even if bookkeeping is poisoned, never call
         // backend.release again for this ID.
         self.set_lifecycle(AllocationLifecycle::Released)?;
+        if let Ok(mut charge) = self.charge.lock() {
+            if let Some(charge) = charge.take() { charge.release(); }
+        }
         self.residency
             .finish_retirement()
             .map_err(residency_error_to_gpu)
@@ -245,6 +251,18 @@ impl GpuResidentAllocation {
         device_generation: GpuDeviceGeneration,
         device_activity: Arc<GpuDeviceActivity>,
     ) -> Self {
+        Self::new_with_charge(backend, descriptor, device_generation, device_activity,
+            Arc::new(GpuAllocationBudget::new(u64::MAX)), None)
+    }
+
+    pub(crate) fn new_with_charge(
+        backend: Arc<dyn GpuBackend>,
+        descriptor: GpuBufferDescriptor,
+        device_generation: GpuDeviceGeneration,
+        device_activity: Arc<GpuDeviceActivity>,
+        allocation_budget: Arc<GpuAllocationBudget>,
+        charge: Option<GpuResourceCharge>,
+    ) -> Self {
         let id = loop {
             let current = NEXT_RESIDENCY_ID.load(Ordering::Relaxed);
             let next = current
@@ -265,6 +283,8 @@ impl GpuResidentAllocation {
                 device_activity,
                 residency: GpuResidency::new(id),
                 lifecycle: Mutex::new(AllocationLifecycle::Active),
+                charge: Mutex::new(charge),
+                allocation_budget,
             }),
         }
     }
@@ -281,6 +301,20 @@ impl GpuResidentAllocation {
         Ok(Self {
             inner: Arc::clone(&self.inner),
         })
+    }
+
+    pub(crate) fn reserve_sibling_allocation(
+        &self, kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError> {
+        self.inner.allocation_budget.reserve_layout(self.inner.descriptor.layout, kind)
+    }
+
+    pub(crate) fn create_sibling_allocation(
+        &self, descriptor: GpuBufferDescriptor, charge: GpuResourceCharge,
+    ) -> GpuResidentAllocation {
+        Self::new_with_charge(Arc::clone(&self.inner.backend), descriptor,
+            self.inner.device_generation, Arc::clone(&self.inner.device_activity),
+            Arc::clone(&self.inner.allocation_budget), Some(charge))
     }
 
     pub(crate) fn descriptor(&self) -> GpuBufferDescriptor {
@@ -499,9 +533,10 @@ impl RetirementOwner {
         // Record the native release before final bookkeeping so a poisoned state lock
         // can never cause a second release of the same backend ID.
         if let Err(error) = self.inner.set_lifecycle(AllocationLifecycle::Released) {
-            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(
-                error,
-            )));
+            return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Lifecycle(error)));
+        }
+        if let Ok(mut charge) = self.inner.charge.lock() {
+            if let Some(charge) = charge.take() { charge.release(); }
         }
         if let Err(error) = self.inner.residency.finish_retirement() {
             return Err(ReleaseAttemptError::Terminal(ReleaseFailure::Residency(
