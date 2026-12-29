@@ -103,3 +103,32 @@ The process-unique owner-generation token and cross-generation retirement/dispat
 - The planner regression in PR #25 verifies that a disabled graph node aliases the upstream physical resource and does not shorten that resource's lifetime when another branch consumes it. The physical resource remains live until the last consumer through the alias path; CPU readback is scheduled against that physical resource.
 - The runtime regression in PR #27 verifies the current strict executor rejects aliased fan-out during preflight, before any GPU backend operation. Upload, allocation, dispatch and readback counters all remain zero.
 - These tests protect the planner/runtime boundary. They do not prove executable fan-out, multi-branch output retention, cache interaction or CPU/GPU numerical parity.
+
+## PR #29 — checked GPU memory reservations (2026-12-29)
+
+PR: https://github.com/stmastering/NewDay/pull/29  
+Head: `7e3d16b82dcb48337fd35bcb7e0e5df067195bef`  
+Exact-head Windows CI run: [52414856630](https://github.com/stmastering/NewDay/actions/runs/52414856630) — passed (format, tests, Clippy, GPU feature check and GPU feature tests).
+
+The PR adds a thread-safe checked budget and a non-cloneable RAII reservation with atomic resize. It is intentionally an accounting primitive only; it is not yet a runtime VRAM limit.
+
+### Required integration before enabling a budget
+
+The current code has two distinct GPU allocation paths:
+- `ImageExecutor` uploads a temporary backend buffer, then directly dispatches, synchronizes, reads back and releases it through `GpuBufferGuard`.
+- The resident graph path wraps physical buffers in `GpuResidentAllocation`, with leases, cache pins and device-owned asynchronous retirement.
+
+A reservation attached only to `GpuResidentAllocation` would leave the temporary executor path outside the limit. Conversely, a reservation in a temporary scope must not be dropped after dispatch while native work may still be in flight.
+
+Next implementation must unify allocation ownership at the backend/device boundary (or introduce a budget-aware allocation factory used by every allocation path). The reservation must be acquired before native allocation, reconciled against `GpuBufferDescriptor::allocation_bytes`, and transferred into the owner that survives through synchronization / retirement. Failed allocation must release the reservation; ambiguous native release failure must retain the charge rather than under-account. Upload and allocate must share the same admission path. Use one budget per device generation, not a process-global counter.
+
+Do not set a default limit or enable eviction until all allocations are accounted and tests prove:
+- over-budget requests fail before backend allocation;
+- allocation failure rolls back the charge;
+- descriptor physical-size reconciliation is atomic;
+- temporary executor uploads retain the charge until release;
+- resident input/output buffers retain charges across leases, cache pins, queued submissions and retirement failures;
+- device-generation replacement creates a fresh budget while old-generation resources retain their old budget until final release;
+- concurrent allocation attempts never exceed the configured budget.
+
+No cache-eviction policy is part of this milestone. Eviction requires explicit cache ownership/pin integration and must not evict in-flight or externally referenced resources.
