@@ -188,7 +188,9 @@ impl ImageExecutor {
             )));
         }
         if let Err(error) = reservation.reconcile_descriptor(&descriptor) {
-            if gpu.release(descriptor.id).is_err() { drop(reservation.into_resource_charge()); }
+            if gpu.release(descriptor.id).is_err() {
+                drop(reservation.into_resource_charge());
+            }
             return Err(ExecutionError::Gpu(GpuError::Backend(format!(
                 "GPU descriptor rejected: {error}"
             ))));
@@ -339,7 +341,9 @@ impl Drop for GpuBufferGuard<'_> {
     fn drop(&mut self) {
         if !self.released && self.backend.release(self.id).is_ok() {
             self.released = true;
-            if let Some(charge) = self.charge.take() { charge.release(); }
+            if let Some(charge) = self.charge.take() {
+                charge.release();
+            }
         }
     }
 }
