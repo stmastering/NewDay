@@ -527,3 +527,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Exact-head CI for this branch has not yet been run. No merge is claimed. Real hardware device-loss/re-request testing and application runtime/UI wiring remain outstanding; GPU fan-out remains disabled.
 
 - Initial exact-head PR #48 run #1321 (ID `52610983030`) reached `cargo fmt --check` and failed only on three rustfmt differences in the new wgpu recreation integration test in `gpu_wgpu.rs`. Workspace tests, Clippy and GPU feature stages were skipped. Applied the exact rustfmt layout in the latest source commit; a fresh exact-head PR run is required.
+
+## Current continuation — async wgpu recreation factory merged (2026-12-29)
+
+- PR #48 merged into `main` as `624987612051db2c5128fce500d07b72b399ea8c`.
+- Exact-head pull_request CI #1347 (run ID `52611311521`) passed all steps on `e250b7ef6d8841bf0eb7fe4644fae49cb76a9f16`: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Post-merge main CI #52612413048 was still running when this handoff was updated; re-check the final result before considering the main validation gate closed.
+- `WgpuBackend::request_into_lifecycle_async` now requests a fresh wgpu Instance/adapter/device and only then installs it through `GpuDeviceLifecycle::create_or_recreate`. The current generation remains active if the backend request fails. Old allocations stay bound to the old backend and must be retired there.
+- PR #47 was closed without merge because its simplified `GpuDeviceManager` duplicated the more complete `GpuDeviceLifecycle` from PR #46. PR #41 was also closed as superseded by PR #42 and its subsequent integrations.
+- Current repo remains an engine workspace (`newday-core` plus the RCD adapter); it does not yet contain a desktop application shell. README still defers the Windows desktop shell until the image-engine contracts are established.
+- Next: add an application/runtime coordinator around `GpuDeviceLifecycle` and the async wgpu factory; prevent out-of-order concurrent recreation requests from installing stale devices; rebuild graph executor/cache state for each new generation; expose recovering/unavailable UI state and resume GPU rendering only after successful installation.
+- Remaining validation: test a genuine device-loss/re-request cycle on integrated and discrete hardware. The current CI uses a fallback-adapter path; it is not real-hardware loss/recovery validation. GPU fan-out remains disabled.
