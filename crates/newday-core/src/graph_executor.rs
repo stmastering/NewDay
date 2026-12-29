@@ -713,7 +713,7 @@ impl GpuResidentTile {
         let _device_work = self
             .allocation
             .acquire_device_work()
-            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+            .ok_or_else(|| unavailable_allocation_error(&self.allocation))?;
         if !node.enabled || node.inputs.len() != 1 {
             return Err(TileExecutionError::UnsupportedGpuTile);
         }
@@ -739,7 +739,7 @@ impl GpuResidentTile {
         let _device_work = self
             .allocation
             .acquire_device_work()
-            .ok_or(TileExecutionError::UnsupportedGpuTile)?;
+            .ok_or_else(|| unavailable_allocation_error(&self.allocation))?;
         let _read_lease = self
             .allocation
             .acquire_read_lease()
