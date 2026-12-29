@@ -415,12 +415,27 @@ impl GpuDeviceOwner {
         self.active.invalidate();
     }
 
+    /// Refresh the owner against the backend's asynchronous device-loss state.
+    ///
+    /// A reported loss permanently invalidates this generation. Existing allocations
+    /// remain owned and can still enter retirement, but no new work guard is admitted.
+    pub fn refresh_device_state(&self) -> Option<GpuError> {
+        let error = self.backend.device_lost_error()?;
+        self.active.invalidate();
+        Some(error)
+    }
+
     /// Whether this owner can accept new GPU work.
+    ///
+    /// Backend-reported device loss is observed here and makes the generation terminal.
     pub fn is_valid(&self) -> bool {
-        self.active.is_valid()
+        self.refresh_device_state().is_none() && self.active.is_valid()
     }
 
     pub(crate) fn acquire_work_guard(&self) -> Option<GpuDeviceWorkGuard<'_>> {
+        if self.refresh_device_state().is_some() {
+            return None;
+        }
         self.active.acquire()
     }
 
@@ -532,6 +547,7 @@ mod tests {
         release_successes: AtomicUsize,
         synchronize_count: AtomicUsize,
         device_poll_count: AtomicUsize,
+        device_lost: AtomicBool,
     }
 
     impl MockBackend {
@@ -544,6 +560,7 @@ mod tests {
                 release_successes: AtomicUsize::new(0),
                 synchronize_count: AtomicUsize::new(0),
                 device_poll_count: AtomicUsize::new(0),
+                device_lost: AtomicBool::new(false),
             }
         }
 
@@ -559,6 +576,12 @@ mod tests {
     impl GpuBackend for MockBackend {
         fn adapter_id(&self) -> AdapterId {
             AdapterId(1)
+        }
+
+        fn device_lost_error(&self) -> Option<GpuError> {
+            self.device_lost
+                .load(Ordering::SeqCst)
+                .then(|| GpuError::DeviceLost("injected device loss".into()))
         }
 
         fn capabilities(&self) -> GpuCapabilities {
@@ -658,6 +681,23 @@ mod tests {
     fn device_owner(backend: &Arc<MockBackend>) -> GpuDeviceOwner {
         let trait_backend: Arc<dyn GpuBackend> = backend.clone();
         GpuDeviceOwner::new(trait_backend)
+    }
+
+    #[test]
+    fn backend_device_loss_invalidates_owner_and_rejects_new_work() {
+        let backend = Arc::new(MockBackend::new());
+        let owner = device_owner(&backend);
+        assert!(owner.is_valid());
+        assert!(owner.acquire_work_guard().is_some());
+
+        backend.device_lost.store(true, Ordering::SeqCst);
+
+        assert_eq!(
+            owner.refresh_device_state(),
+            Some(GpuError::DeviceLost("injected device loss".into()))
+        );
+        assert!(!owner.is_valid());
+        assert!(owner.acquire_work_guard().is_none());
     }
 
     #[test]
