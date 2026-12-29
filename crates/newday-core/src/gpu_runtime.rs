@@ -118,9 +118,7 @@ impl GpuRuntimeCoordinator {
         self.install_backend(request, backend)
     }
 
-    pub fn active_owner(
-        &self,
-    ) -> Result<Option<Arc<GpuDeviceOwner>>, GpuRuntimeCoordinatorError> {
+    pub fn active_owner(&self) -> Result<Option<Arc<GpuDeviceOwner>>, GpuRuntimeCoordinatorError> {
         self.lifecycle
             .active_owner()
             .map_err(GpuRuntimeCoordinatorError::Lifecycle)
@@ -263,7 +261,10 @@ mod tests {
         let active = runtime.active_owner().unwrap().unwrap();
         assert_eq!(active.generation(), current_generation);
         assert!(active.is_valid());
-        assert_eq!(runtime.latest_installed_sequence().unwrap(), newer.sequence());
+        assert_eq!(
+            runtime.latest_installed_sequence().unwrap(),
+            newer.sequence()
+        );
         assert_eq!(lifecycle.recreation_count().unwrap(), 1);
     }
 
@@ -283,9 +284,15 @@ mod tests {
                 GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)
             ))
         ));
-        assert_eq!(runtime.active_owner().unwrap().unwrap().generation(), generation);
+        assert_eq!(
+            runtime.active_owner().unwrap().unwrap().generation(),
+            generation
+        );
         assert_eq!(runtime.latest_issued_sequence().unwrap(), second.sequence());
-        assert_eq!(runtime.latest_installed_sequence().unwrap(), first.sequence());
+        assert_eq!(
+            runtime.latest_installed_sequence().unwrap(),
+            first.sequence()
+        );
 
         assert!(matches!(
             runtime.install_backend(first, backend(3)),
