@@ -6,7 +6,8 @@
 //! native allocation is not silently abandoned while the backend is healthy.
 
 use crate::{
-    gpu::{GpuBackend, GpuError},
+    gpu::{GpuBackend, GpuError, GpuBufferLayout},
+    gpu_allocation_budget::{GpuAllocationBudget, GpuAllocationKind, GpuResourceCharge},
     gpu_residency::{GpuResidentAllocation, ReleaseAttemptError, ResidencyError, RetirementOwner},
 };
 use std::{
@@ -373,16 +374,36 @@ pub struct GpuDeviceOwner {
     active: Arc<GpuDeviceActivity>,
     retirement_queue: GpuRetirementQueue,
     backend: Arc<dyn GpuBackend>,
+    allocation_budget: Arc<GpuAllocationBudget>,
 }
 
 impl GpuDeviceOwner {
     pub fn new(backend: Arc<dyn GpuBackend>) -> Self {
+        Self::with_allocation_budget(backend, u64::MAX)
+    }
+
+    /// Create a device owner with an explicit hard budget for physical GPU allocations.
+    /// The budget is scoped to this native device generation.
+    pub fn with_allocation_budget(backend: Arc<dyn GpuBackend>, limit_bytes: u64) -> Self {
         Self {
             generation: GpuDeviceGeneration::next(),
             active: Arc::new(GpuDeviceActivity::new()),
             retirement_queue: GpuRetirementQueue::new(),
             backend,
+            allocation_budget: Arc::new(GpuAllocationBudget::new(limit_bytes)),
         }
+    }
+
+    pub fn allocation_budget(&self) -> Arc<GpuAllocationBudget> {
+        Arc::clone(&self.allocation_budget)
+    }
+
+    pub(crate) fn reserve_allocation(
+        &self,
+        layout: GpuBufferLayout,
+        kind: GpuAllocationKind,
+    ) -> Result<crate::gpu_allocation_budget::GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError> {
+        self.allocation_budget.reserve_layout(layout, kind)
     }
 
     /// Mark this owner obsolete after native device loss or explicit recreation.
@@ -409,12 +430,11 @@ impl GpuDeviceOwner {
     pub(crate) fn create_allocation(
         &self,
         descriptor: crate::gpu::GpuBufferDescriptor,
+        charge: GpuResourceCharge,
     ) -> GpuResidentAllocation {
-        GpuResidentAllocation::new(
-            Arc::clone(&self.backend),
-            descriptor,
-            self.generation,
-            Arc::clone(&self.active),
+        GpuResidentAllocation::new_with_charge(
+            Arc::clone(&self.backend), descriptor, self.generation,
+            Arc::clone(&self.active), Arc::clone(&self.allocation_budget), Some(charge),
         )
     }
 
