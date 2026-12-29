@@ -19,6 +19,7 @@ use std::{
 };
 
 static NEXT_DEVICE_GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_DEVICE_LIFECYCLE_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GpuDeviceGeneration(pub u64);
@@ -555,6 +556,7 @@ pub enum GpuDeviceLifecycleError {
         request_id: u64,
         latest_request_id: u64,
     },
+    ForeignRequestTicket,
 }
 
 impl std::fmt::Display for GpuDeviceLifecycleError {
@@ -569,6 +571,7 @@ impl std::error::Error for GpuDeviceLifecycleError {}
 /// reserved ticket may install a new backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GpuDeviceRecreationTicket {
+    lifecycle_id: u64,
     request_id: u64,
 }
 
@@ -594,6 +597,7 @@ struct DeviceLifecycleState {
 /// and retained until its outstanding allocations can be retired and all external
 /// references are released.
 pub struct GpuDeviceLifecycle {
+    lifecycle_id: u64,
     state: Mutex<DeviceLifecycleState>,
     allocation_budget_bytes: u64,
 }
@@ -601,7 +605,10 @@ pub struct GpuDeviceLifecycle {
 impl GpuDeviceLifecycle {
     /// Create a controller without an active device.
     pub fn new(allocation_budget_bytes: u64) -> Self {
+        let lifecycle_id = NEXT_DEVICE_LIFECYCLE_ID.fetch_add(1, Ordering::Relaxed);
+        assert_ne!(lifecycle_id, 0, "GPU lifecycle ID space exhausted");
         Self {
+            lifecycle_id,
             state: Mutex::new(DeviceLifecycleState {
                 active: None,
                 retired: Vec::new(),
@@ -628,6 +635,7 @@ impl GpuDeviceLifecycle {
             .checked_add(1)
             .ok_or(GpuDeviceLifecycleError::RequestIdExhausted)?;
         Ok(GpuDeviceRecreationTicket {
+            lifecycle_id: self.lifecycle_id,
             request_id: state.latest_request_id,
         })
     }
@@ -649,6 +657,9 @@ impl GpuDeviceLifecycle {
             .state
             .lock()
             .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        if ticket.lifecycle_id != self.lifecycle_id {
+            return Err(GpuDeviceLifecycleError::ForeignRequestTicket);
+        }
         if ticket.request_id != state.latest_request_id {
             return Err(GpuDeviceLifecycleError::SupersededRequest {
                 request_id: ticket.request_id,
@@ -705,6 +716,14 @@ impl GpuDeviceLifecycle {
             owner.pending_retirements().unwrap_or(1) != 0 || Arc::strong_count(owner) > 1
         });
         Ok(state.retired.len())
+    }
+
+    /// The latest request identifier reserved by this lifecycle.
+    pub fn latest_request_id(&self) -> Result<u64, GpuDeviceLifecycleError> {
+        self.state
+            .lock()
+            .map(|state| state.latest_request_id)
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)
     }
 
     /// Number of invalidated generations still retained for deferred cleanup.
