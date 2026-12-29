@@ -9,9 +9,7 @@ use crate::{
     gpu_residency::{
         GpuResidentAllocation, GpuResidentCachePin, GpuResidentReadLease, ResidencyError,
     },
-    gpu_retirement::{
-        GpuDeviceGeneration, GpuDeviceOwner, RetirementQueueError, RetirementTicket,
-    },
+    gpu_retirement::{GpuDeviceGeneration, GpuDeviceOwner, RetirementQueueError, RetirementTicket},
     graph::CacheKey,
 };
 use std::{
