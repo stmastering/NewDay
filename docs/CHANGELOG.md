@@ -123,4 +123,12 @@
 - Added a fallback-adapter integration regression for coordinated asynchronous recreation and installed ticket sequencing.
 - Existing lifecycle-only factory remains available for externally serialized callers. Application runtime/UI wiring, generation-bound executor/cache reconstruction and real-hardware loss/recovery validation remain outstanding.
 - GPU fan-out remains disabled; native allocations are never migrated across device generations.
-- Exact-head CI is pending; this work is not merged.
+- Exact-head Windows CI #1420 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; merged in PR #53 as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`.
+
+
+## 2026-12-30 — Generation-bound GPU executor manager (working branch)
+
+- Added shared-owner constructors for `GpuLinearChainExecutor` so executor lifetime can follow the lifecycle-managed `Arc<GpuDeviceOwner>`.
+- Added `GpuExecutorGenerationManager` to replace the active executor/cache on device-generation changes and retire cached allocations through the old generation's retirement queue.
+- Added a regression test for invalidation, replacement, generation separation and explicit manager clearing.
+- Desktop runtime/event-loop wiring and end-to-end recovery under in-flight work remain outstanding. GPU fan-out remains disabled; no native allocations migrate across generations.
