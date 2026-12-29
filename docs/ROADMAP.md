@@ -353,3 +353,6 @@ No old GPU allocations are migrated to a replacement device. Callers must rerend
 The runtime is UI-independent. Each successful device generation gets a new executor/cache; no resident allocation or cache entry migrates across generations. Existing CPU fallback remains the one-shot recovery path while GPU is unavailable. GPU fan-out remains disabled.
 
 - [x] Scope recreation tickets to their issuing lifecycle controller and reject foreign tickets.
+
+- [x] Make recreation tickets controller-scoped and single-use; cancel failed attempts and reject duplicate/late publication.
+- [x] Drain executor-owned resident cache entries into their original device retirement queue when the executor's final reference drops.
