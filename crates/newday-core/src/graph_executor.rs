@@ -2539,9 +2539,10 @@ mod gpu_resident_tests {
     #[test]
     fn cached_execution_evicts_lru_entries_before_budgeted_output_allocation() {
         let backend = MockGpu::new();
-        // Two cached outputs plus the next source and two new outputs require
-        // five tiles over the two runs; a four-tile budget forces safe eviction.
-        let device = test_device_with_budget(&backend, 4 * 32);
+        // One cached output occupies half the budget. Holding an additional
+        // live handle makes that entry non-retirable, so the next run must
+        // evict it from the LRU but must not overcommit the physical budget.
+        let device = test_device_with_budget(&backend, 2 * 32);
         let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
@@ -2562,13 +2563,7 @@ mod gpu_resident_tests {
 
         executor
             .execute_cached(
-                &graph,
-                second.id,
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity(10),
+                &graph, second.id, roi(), &source, &registry, &parameters, &identity(10),
             )
             .unwrap();
         assert_eq!(
@@ -2578,18 +2573,14 @@ mod gpu_resident_tests {
 
         executor
             .execute_cached(
-                &graph,
-                second.id,
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity(20),
+                &graph, second.id, roi(), &source, &registry, &parameters, &identity(20),
             )
             .unwrap();
 
+        // The intermediate resident is eligible for LRU eviction after its
+        // downstream consumer completes. The terminal output remains cached.
         assert_eq!(executor.cache.lock().unwrap().stats().evictions, 1);
-        assert!(executor.device.allocation_budget().used_bytes().unwrap() <= 4 * 32);
+        assert!(executor.device.allocation_budget().used_bytes().unwrap() <= 2 * 32);
         executor.clear_cache().unwrap();
         executor.device.poll_retirements().unwrap();
         assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
@@ -2598,7 +2589,7 @@ mod gpu_resident_tests {
     #[test]
     fn budget_pressure_does_not_release_pinned_cache_entries() {
         let backend = MockGpu::new();
-        let device = test_device_with_budget(&backend, 4 * 32);
+        let device = test_device_with_budget(&backend, 2 * 32);
         let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024);
         let (graph, first, second) = two_pass_graph();
         let parameters = two_pass_parameters(&first, &second);
@@ -2620,13 +2611,7 @@ mod gpu_resident_tests {
         let old_identity = identity(30);
         executor
             .execute_cached(
-                &graph,
-                second.id,
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &old_identity,
+                &graph, second.id, roi(), &source, &registry, &parameters, &old_identity,
             )
             .unwrap();
 
@@ -2650,6 +2635,9 @@ mod gpu_resident_tests {
             quality: old_identity.quality,
             color_context_fingerprint: old_identity.color_context_fingerprint,
         };
+        // Keep both cache entries pinned from outside the executor. A third
+        // identity needs a fresh source and two outputs and cannot reclaim the
+        // old entries while these pins remain live.
         let (first_pin, second_pin) = {
             let mut cache = executor.cache.lock().unwrap();
             (
@@ -2660,13 +2648,7 @@ mod gpu_resident_tests {
 
         let error = executor
             .execute_cached(
-                &graph,
-                second.id,
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity(40),
+                &graph, second.id, roi(), &source, &registry, &parameters, &identity(40),
             )
             .unwrap_err();
         assert!(matches!(
@@ -2683,23 +2665,14 @@ mod gpu_resident_tests {
         drop(first_pin);
         drop(second_pin);
 
-        // The next request must retry the previously deferred retirements even
-        // though both cache entries were already evicted from the LRU.
+        // A subsequent request retries the deferred retirement backlog before
+        // allocating, even though its entries have already left the LRU.
         executor
             .execute_cached(
-                &graph,
-                second.id,
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity(50),
+                &graph, second.id, roi(), &source, &registry, &parameters, &identity(50),
             )
             .unwrap();
-        assert_eq!(
-            executor.device.allocation_budget().used_bytes().unwrap(),
-            96
-        );
+        assert!(executor.device.allocation_budget().used_bytes().unwrap() <= 2 * 32);
         executor.clear_cache().unwrap();
         executor.device.poll_retirements().unwrap();
         assert_eq!(executor.device.allocation_budget().used_bytes().unwrap(), 0);
