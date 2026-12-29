@@ -554,8 +554,8 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 
 ## Current continuation — async wgpu recreation through runtime coordinator (2026-12-30)
 
-- Working branch: `work/gpu-recreation-coordinator-wgpu-v1`, based on PR #51 head `4ccbcd7f259edf44989b8f533450730d6a78312d`.
-- PR #51 exact-head Windows CI #1396 (run ID `52618158512`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on commit `4ccbcd7f259edf44989b8f533450730d6a78312d`. PR #51 remains Draft and unmerged.
+- Working branch: `work/gpu-recreation-coordinator-wgpu-v1`, originally based on PR #51 head `4ccbcd7f259edf44989b8f533450730d6a78312d`; the coordinator foundation is now merged to `main` as `9983ecf517b85abd6d9bfa67fe93baa4ac6b96f5`.
+- PR #51 exact-head Windows CI #1396 (run ID `52618158512`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on commit `4ccbcd7f259edf44989b8f533450730d6a78312d`. PR #51 was marked ready and squash-merged as `9983ecf517b85abd6d9bfa67fe93baa4ac6b96f5`.
 - Added `WgpuBackend::request_into_runtime_async`: it issues a monotonic coordinator ticket before awaiting wgpu adapter/device creation, then installs the completed backend only if that ticket is still newest.
 - A later-issued request supersedes older pending requests even if the newer request itself fails; active owner remains unchanged on backend creation failure. Adapter/device creation remains outside locks.
 - The existing `request_into_lifecycle_async` remains for externally serialized callers. Concurrent recreation paths should use the new coordinator-aware entry point.
