@@ -485,3 +485,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Formatting corrections are committed on the working branch. A fresh exact-head pull_request run is required; no passing result is claimed until it completes.
 
 - Follow-up exact-head PR run #1279 (ID `52602925138`) also stopped at `cargo fmt --check`; remaining differences are formatting-only in `graph_executor.rs` (helper signature, one tile-count branch/extraction, and test source construction). No tests or downstream checks ran on that SHA. These final rustfmt adjustments are being applied before another exact-head run.
+
+- Exact-head PR run #1281 (ID `52603183545`) stopped at formatting with one remaining difference in the parity test source assignment at line 2696. No test/Clippy/GPU steps ran on that SHA. This final rustfmt line is corrected in the latest branch commit; require another exact-head run.
