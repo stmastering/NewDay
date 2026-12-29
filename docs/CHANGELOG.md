@@ -106,3 +106,11 @@
 - Added `GpuCacheRetirementQueue`, which retains evicted allocations when retirement is blocked by outstanding handles and retries them on explicit polls. Deferred allocations remain owned and budget-charged until accepted by the device retirement queue and native release is confirmed.
 - Added a regression test covering deferral while a cache-hit pin/read lease is live and successful retirement after both are dropped.
 - This does not yet integrate the cache with either graph executor, does not add GPU fan-out, and does not change CPU reference execution.
+
+## 2026-12-30 — GPU recreation request ordering (working branch)
+
+- Added a backend-neutral coordinator that issues monotonic tickets before asynchronous GPU backend creation.
+- Rejected stale backend candidates when a newer recreation request has already been issued, preventing out-of-order completion from replacing a newer device generation.
+- Preserved the active owner on backend-creation failure.
+- Added deterministic regression tests for request ordering, factory failure, and exactly-once factory invocation.
+- Clean branch: `work/gpu-recreation-coordinator-v2`. Full exact-head Windows CI is pending; this work is not merged.
