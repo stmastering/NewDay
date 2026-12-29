@@ -217,7 +217,7 @@ impl GpuRenderRuntime {
             .active
             .as_ref()
             .is_some_and(|active| active.is_valid());
-        if matches!(state.phase, GpuRenderRuntimePhase::Ready) && !active_device_valid {
+        if matches!(&state.phase, GpuRenderRuntimePhase::Ready) && !active_device_valid {
             state.phase = GpuRenderRuntimePhase::Unavailable;
         }
         Ok(GpuRenderRuntimeStatus {
