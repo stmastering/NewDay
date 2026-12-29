@@ -553,3 +553,6 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Remaining outside this PR: real integrated/discrete GPU loss/re-request testing and wiring the runtime into the future desktop application/event loop and visible UI state. GPU fan-out remains disabled.
 
 - Added lifecycle-instance identity to recreation tickets; cross-controller ticket reuse is rejected independently of request numbering. Added a regression test for foreign-ticket rejection.
+
+- Follow-up hardening: recreation tickets now carry a lifecycle-instance identity and a single-use terminal state (installed or cancelled). Foreign, duplicated and post-cancel tickets are rejected. Runtime failed requests cancel their ticket; a late failure is reported as superseded and cannot overwrite a newer success.
+- `GpuLinearChainExecutor` now shares an Arc-owned lifecycle owner; its final Drop drains remaining resident cache entries through the matching generation's retirement queue and polls cleanup. Old generation retirement therefore includes executor-cache allocations.
