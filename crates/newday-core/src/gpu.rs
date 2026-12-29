@@ -225,6 +225,7 @@ pub enum GpuError {
     },
     AdapterUnavailable,
     DeviceRequestFailed(String),
+    DeviceLost(String),
     Backend(String),
 }
 
@@ -240,6 +241,13 @@ impl std::error::Error for GpuError {}
 pub trait GpuBackend: Send + Sync {
     fn adapter_id(&self) -> AdapterId;
     fn capabilities(&self) -> GpuCapabilities;
+    /// Return a terminal device-loss error when this backend can detect one.
+    ///
+    /// Backends without asynchronous device-loss reporting may keep the default.
+    /// Callers must not reuse resources from a backend after this returns Some.
+    fn device_lost_error(&self) -> Option<GpuError> {
+        None
+    }
     fn allocate(&self, layout: GpuBufferLayout) -> Result<GpuBufferDescriptor, GpuError>;
     fn release(&self, buffer: GpuBufferId) -> Result<(), GpuError>;
     fn upload(
