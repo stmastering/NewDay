@@ -544,6 +544,126 @@ impl Drop for GpuDeviceOwner {
     }
 }
 
+/// Errors returned by the device lifecycle controller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuDeviceLifecycleError {
+    Backend(GpuError),
+    NoActiveDevice,
+    LockPoisoned,
+}
+
+impl std::fmt::Display for GpuDeviceLifecycleError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuDeviceLifecycleError {}
+
+struct DeviceLifecycleState {
+    active: Option<Arc<GpuDeviceOwner>>,
+    retired: Vec<Arc<GpuDeviceOwner>>,
+    recreation_count: u64,
+}
+
+/// Serializes replacement of GPU device generations without reusing resources
+/// from an earlier native device lifetime.
+///
+/// The controller is backend-agnostic: the caller supplies a factory that creates
+/// a fresh backend. A successful replacement receives a new owner, allocation
+/// budget, retirement queue and generation token. The previous owner is invalidated
+/// and retained until its outstanding allocations can be retired and all external
+/// references are released.
+pub struct GpuDeviceLifecycle {
+    state: Mutex<DeviceLifecycleState>,
+    allocation_budget_bytes: u64,
+}
+
+impl GpuDeviceLifecycle {
+    /// Create a controller without an active device.
+    pub fn new(allocation_budget_bytes: u64) -> Self {
+        Self {
+            state: Mutex::new(DeviceLifecycleState {
+                active: None,
+                retired: Vec::new(),
+                recreation_count: 0,
+            }),
+            allocation_budget_bytes,
+        }
+    }
+
+    /// Install the first backend or atomically replace the active device.
+    ///
+    /// The factory runs before the state lock is acquired. If backend creation
+    /// fails, the current generation stays active and untouched.
+    pub fn create_or_recreate<F>(
+        &self,
+        factory: F,
+    ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError>
+    where
+        F: FnOnce() -> Result<Arc<dyn GpuBackend>, GpuError>,
+    {
+        let backend = factory().map_err(GpuDeviceLifecycleError::Backend)?;
+        let replacement = Arc::new(GpuDeviceOwner::with_allocation_budget(
+            backend,
+            self.allocation_budget_bytes,
+        ));
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        if let Some(previous) = state.active.replace(Arc::clone(&replacement)) {
+            previous.invalidate();
+            state.retired.push(previous);
+            state.recreation_count = state.recreation_count.saturating_add(1);
+        }
+        Ok(replacement)
+    }
+
+    /// Return the currently active owner, if a device has been installed.
+    pub fn active_owner(&self) -> Result<Option<Arc<GpuDeviceOwner>>, GpuDeviceLifecycleError> {
+        self.state
+            .lock()
+            .map(|state| state.active.as_ref().map(Arc::clone))
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)
+    }
+
+    /// Retire all currently evicted/sealed resources for previous generations.
+    ///
+    /// Owners with outstanding external allocations remain retained in the
+    /// controller so their backend and retirement queue cannot be dropped early.
+    pub fn poll_retired_generations(
+        &self,
+    ) -> Result<usize, GpuDeviceLifecycleError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)?;
+        for owner in &state.retired {
+            let _ = owner.poll_retirements();
+        }
+        state.retired.retain(|owner| {
+            owner.pending_retirements().unwrap_or(1) != 0 || Arc::strong_count(owner) > 1
+        });
+        Ok(state.retired.len())
+    }
+
+    /// Number of invalidated generations still retained for deferred cleanup.
+    pub fn retired_generation_count(&self) -> Result<usize, GpuDeviceLifecycleError> {
+        self.state
+            .lock()
+            .map(|state| state.retired.len())
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)
+    }
+
+    pub fn recreation_count(&self) -> Result<u64, GpuDeviceLifecycleError> {
+        self.state
+            .lock()
+            .map(|state| state.recreation_count)
+            .map_err(|_| GpuDeviceLifecycleError::LockPoisoned)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
