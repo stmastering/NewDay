@@ -825,6 +825,80 @@ mod tests {
     }
 
     #[test]
+    fn lifecycle_factory_failure_preserves_active_generation() {
+        let backend = Arc::new(MockBackend::new());
+        let initial: Arc<dyn GpuBackend> = backend.clone();
+        let lifecycle = GpuDeviceLifecycle::new(1024);
+        let first = lifecycle.create_or_recreate(|| Ok(initial)).unwrap();
+        let first_generation = first.generation();
+
+        let error = lifecycle
+            .create_or_recreate(|| Err(GpuError::AdapterUnavailable))
+            .unwrap_err();
+
+        assert_eq!(
+            error,
+            GpuDeviceLifecycleError::Backend(GpuError::AdapterUnavailable)
+        );
+        let still_active = lifecycle.active_owner().unwrap().unwrap();
+        assert_eq!(still_active.generation(), first_generation);
+        assert!(still_active.is_valid());
+        assert_eq!(lifecycle.recreation_count().unwrap(), 0);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 0);
+    }
+
+    #[test]
+    fn lifecycle_replacement_invalidates_previous_generation_and_rejects_old_allocations() {
+        let old_backend = Arc::new(MockBackend::new());
+        let new_backend = Arc::new(MockBackend::new());
+        let old_trait: Arc<dyn GpuBackend> = old_backend.clone();
+        let new_trait: Arc<dyn GpuBackend> = new_backend.clone();
+        let lifecycle = GpuDeviceLifecycle::new(1024);
+        let old_owner = lifecycle.create_or_recreate(|| Ok(old_trait)).unwrap();
+        let old_allocation = allocation(&old_owner, &old_backend);
+        let old_generation = old_owner.generation();
+
+        let new_owner = lifecycle.create_or_recreate(|| Ok(new_trait)).unwrap();
+
+        assert_ne!(old_generation, new_owner.generation());
+        assert!(!old_owner.is_valid());
+        assert!(new_owner.is_valid());
+        assert_eq!(lifecycle.recreation_count().unwrap(), 1);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 1);
+
+        let old_allocation = match new_owner.retire(old_allocation) {
+            Ok(_) => panic!("replacement owner must reject an allocation from the old generation"),
+            Err((allocation, RetirementQueueError::DeviceMismatch)) => allocation,
+            Err((_, error)) => panic!("unexpected retirement error: {error}"),
+        };
+        let ticket = old_owner.retire(old_allocation).unwrap();
+        old_owner.poll_retirements().unwrap();
+        assert!(old_owner.is_retired(ticket).unwrap());
+    }
+
+    #[test]
+    fn lifecycle_retains_previous_owner_until_external_allocations_are_dropped() {
+        let first_backend = Arc::new(MockBackend::new());
+        let second_backend = Arc::new(MockBackend::new());
+        let first_trait: Arc<dyn GpuBackend> = first_backend.clone();
+        let second_trait: Arc<dyn GpuBackend> = second_backend;
+        let lifecycle = GpuDeviceLifecycle::new(1024);
+        let first_owner = lifecycle.create_or_recreate(|| Ok(first_trait)).unwrap();
+        let old_allocation = allocation(&first_owner, &first_backend);
+
+        let second_owner = lifecycle.create_or_recreate(|| Ok(second_trait)).unwrap();
+        drop(first_owner);
+
+        assert_eq!(lifecycle.poll_retired_generations().unwrap(), 1);
+        assert_eq!(lifecycle.active_owner().unwrap().unwrap().generation(), second_owner.generation());
+
+        drop(old_allocation);
+        assert_eq!(lifecycle.poll_retired_generations().unwrap(), 0);
+        assert_eq!(lifecycle.retired_generation_count().unwrap(), 0);
+        assert_eq!(first_backend.release_successes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn device_loss_invalidates_owner_and_releases_sealed_allocations() {
         let backend = Arc::new(MockBackend::new());
         let owner = device_owner(&backend);
