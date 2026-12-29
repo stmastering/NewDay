@@ -173,3 +173,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Compare every RGB sample with an absolute tolerance of 1e-6 and require exact alpha equality; verify source immutability and expected upload/dispatch/readback counts.
 - Windows CI #1154 passed on code head `19db1c8962493b9e328d91e1284a9e4c9d8fcf13`. The docs-inclusive final PR head still requires full CI.
 - This is mock-backend parity for the strict unary zero-halo path only. It does not validate real hardware, other operators, fan-out or arbitrary DAG execution.
+
+## Budget-aware cache eviction — working branch work/gpu-budget-aware-cache-eviction-v1
+
+- `GpuResidentCache::evict_oldest` is now an explicit deterministic LRU eviction API; returned allocations still require device-owner retirement.
+- `GpuLinearChainExecutor` checks the device allocation budget before source upload and output allocation. Under pressure it evicts cached entries, routes them through deferred retirement, polls accepted retirements and retries the backlog.
+- Added constrained-budget regressions covering LRU eviction between cached executions, pinned-entry protection, safe admission failure at the hard limit and automatic deferred-retirement retry on the next allocation request after pins are released.
+- The budget reservation remains the final admission authority. If pinned, leased or in-flight resources prevent enough memory from being released, execution fails safely instead of exceeding the configured limit.
+- Scope is limited to the strict unary zero-halo executor; this is not complete backend-wide VRAM management or device-loss recovery.

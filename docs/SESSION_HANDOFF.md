@@ -369,3 +369,12 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Scope is mock-backend unary zero-halo parity only. Keep GPU fan-out disabled.
 - Next roadmap task after PR #38: complete budget/cache/submission lifetime integration and deterministic safe eviction; then device-loss detection/recreation and deterministic CPU fallback. Only after these safety gates expand operator coverage and multi-branch execution.
 - RAW/DCP and color management remain the next image-quality track after GPU safety gates; do not treat raster ICC support as DCP support.
+
+## Current continuation — budget-aware GPU cache eviction (2026-12-29)
+
+- New isolated branch: `work/gpu-budget-aware-cache-eviction-v1`, based on `main` at `4a29dd93f6d4e134674c4ef26c4a933eb0393168`.
+- Added deterministic LRU eviction access and budget-aware admission in `GpuLinearChainExecutor` before source upload and each output allocation.
+- Evicted resources enter the device-owned retirement path; budget charges remain held until native release is confirmed. Pinned, leased or in-flight resources cannot be force-freed; if they block admission, execution returns a safe budget error.
+- Added constrained-budget regressions that force LRU eviction, prove pinned cache entries remain charged and block overcommit, and verify deferred retirement releases charges after pins are dropped.
+- Latest code head: `a26b8843bf45a37ee1dd66fb455350fd3f416722`; the next allocation request retries deferred retirements even when the LRU is empty. CI #1181 found rustfmt-only differences, corrected in this commit; fresh full Windows CI is pending; do not merge until the final docs-inclusive head passes formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- This is a bounded executor integration step, not a global VRAM manager. Remaining roadmap work includes broader allocation-path accounting, device-loss recovery/CPU fallback, then multi-branch runtime and parity. Keep GPU fan-out disabled.

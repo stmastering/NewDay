@@ -203,3 +203,15 @@ This parity fixture covers only the mock GPU backend and the strict unary zero-h
 - The parity fixture uses the mock GPU backend and covers only a two-pass exposure chain. It is not hardware parity, broad operator parity or proof of general DAG correctness.
 - Next GPU gates, in order: finish full exact-head validation; integrate allocation-budget accounting with cache pins and in-flight submissions across remaining backend paths; prove deterministic eviction never releases live/pinned/in-flight resources; add device-loss recovery and deterministic CPU fallback; then expand multi-branch runtime and parity.
 - GPU fan-out remains disabled. Do not mark the global VRAM manager or device-loss recovery complete based on the existing budget/cache primitives.
+
+## GPU budget-aware cache eviction — working branch work/gpu-budget-aware-cache-eviction-v1
+
+- [x] Expose deterministic least-recently-used eviction from the resident cache.
+- [x] Before source upload and each output allocation in the strict linear-chain executor, check the device-generation allocation budget.
+- [x] Under budget pressure, evict LRU cache entries and route them through device-owned retirement; retry deferred retirements and poll accepted releases before attempting allocation.
+- [x] Add a constrained-budget regression that requires eviction between repeated cached executions and verifies budget charges return to zero after cache clear and confirmed retirement.
+- [x] Add a pinned-entry regression proving eviction cannot release live cache-hit pins, admission fails safely at the hard limit, and deferred retirement succeeds after pins are dropped.
+- [ ] Pass the full Windows CI matrix on the exact final PR head and inspect every step. Initial run #1181 found rustfmt-only differences; these were corrected in `a26b8843bf45a37ee1dd66fb455350fd3f416722`, and a fresh exact-head run is required.
+- [ ] Review concurrent/pinned/in-flight behavior and retain safe failure when eviction cannot release enough physical memory.
+
+This is budget-aware admission for the strict unary zero-halo executor, not a complete backend-wide VRAM manager. Eviction removes cache ownership only; outstanding pins, leases and submissions continue to hold physical allocation charges. GPU fan-out remains disabled.
