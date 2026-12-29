@@ -102,8 +102,27 @@ impl GpuResidentCache {
         }
     }
 
-    /// Return a fresh cache pin for a hit. The returned pin keeps the native
-    /// allocation alive even if its entry is subsequently evicted.
+    /// Remove entries after the owning device generation has become invalid.
+    ///
+    /// Removed allocations are returned in deterministic LRU order. The caller
+    /// must transfer each allocation to the matching device retirement queue;
+    /// invalidation never silently drops allocation ownership.
+    pub fn invalidate_stale(
+        &mut self,
+        device: &GpuDeviceOwner,
+    ) -> Result<Vec<GpuResidentAllocation>, GpuResidentCacheError> {
+        if device.generation() != self.generation {
+            return Err(GpuResidentCacheError::WrongDeviceGeneration);
+        }
+        if device.is_valid() {
+            return Ok(Vec::new());
+        }
+        Ok(self.clear())
+    }
+
+    /// Return a fresh cache pin only while the owning device generation is active.
+    /// A loss-triggered miss leaves the stale entry owned by this cache; call
+    /// `invalidate_stale` to extract it for explicit retirement.
     pub fn get(
         &mut self,
         key: &CacheKey,
@@ -113,6 +132,10 @@ impl GpuResidentCache {
             self.misses = self.misses.saturating_add(1);
             return Ok(None);
         };
+        if !entry.allocation.device_activity().is_valid() {
+            self.misses = self.misses.saturating_add(1);
+            return Ok(None);
+        }
         let pin = entry
             .allocation
             .acquire_cache_pin()
@@ -124,11 +147,8 @@ impl GpuResidentCache {
         Ok(Some(pin))
     }
 
-    /// Return a cache pin and a read lease for a cache hit.
-    ///
-    /// Keep both values alive for the complete consumer lifetime. The read lease
-    /// is the explicit residency contract for GPU reads; the pin preserves cache
-    /// ownership if the entry is evicted while the consumer is active.
+    /// Return a cache pin and read lease for an active-generation cache hit.
+    /// Keep both values alive for the complete consumer lifetime.
     pub fn get_with_read_lease(
         &mut self,
         key: &CacheKey,
