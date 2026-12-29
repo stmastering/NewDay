@@ -1313,7 +1313,9 @@ impl GpuLinearChainExecutor {
                 .dispatch_into_prevalidated(&mut next, node, expected_parameters)
                 .map_err(GpuLinearChainError::Execution)?;
             if cancellation.is_cancelled() {
-                return Err(GpuLinearChainError::Execution(\n                    TileExecutionError::Cancelled,\n                ));
+                return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
             }
 
             if let Some(key) = key {
@@ -1345,7 +1347,9 @@ impl GpuLinearChainExecutor {
         }
 
         if cancellation.is_cancelled() {
-            return Err(GpuLinearChainError::Execution(\n                    TileExecutionError::Cancelled,\n                ));
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled,
+            ));
         }
         let result = resident
             .as_ref()
