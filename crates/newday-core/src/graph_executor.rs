@@ -2534,6 +2534,7 @@ mod gpu_resident_tests {
 
     struct ParityTileSource {
         tile: TileRgba32f,
+        calls: AtomicUsize,
     }
 
     impl TileSource for ParityTileSource {
@@ -2546,6 +2547,7 @@ mod gpu_resident_tests {
             if cancellation.is_cancelled() {
                 return Err(TileExecutionError::Cancelled);
             }
+            self.calls.fetch_add(1, Ordering::Relaxed);
             self.tile.crop_to(roi)
         }
     }
@@ -2621,6 +2623,7 @@ mod gpu_resident_tests {
             Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
             Arc::new(ParityTileSource {
                 tile: source.clone(),
+                calls: AtomicUsize::new(0),
             }),
             BTreeMap::from([("exposure".into(), cpu_operation as Arc<dyn TileOperation>)]),
         );
