@@ -15,7 +15,10 @@ use std::collections::{BTreeMap, VecDeque};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuResidentCacheError {
     WrongDeviceGeneration,
-    EntryTooLarge {\n        allocation_bytes: u64,\n        capacity_bytes: u64,\n    },
+    EntryTooLarge {
+        allocation_bytes: u64,
+        capacity_bytes: u64,
+    },
     Residency(ResidencyError),
 }
 
@@ -382,7 +385,10 @@ mod tests {
         let allocation = cache.remove(&key(1)).unwrap();
 
         let (allocation, error) = device.retire(allocation).unwrap_err();
-        assert!(matches!(\n            error,\n            crate::gpu_retirement::RetirementQueueError::Allocation(_)\n        ));
+        assert!(matches!(
+            error,
+            crate::gpu_retirement::RetirementQueueError::Allocation(_)
+        ));
         drop(hit);
         let ticket = device.retire(allocation).unwrap();
         device.poll_retirements().unwrap();
