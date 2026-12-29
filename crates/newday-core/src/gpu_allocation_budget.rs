@@ -125,8 +125,8 @@ impl GpuAllocationReservation {
     }
 }
 
-/// Must be stored alongside the native handle. Dropping without confirmed native
-/// release intentionally retains the reservation to avoid under-accounting.
+/// This charge stays with a native resource until confirmed release. Dropping
+/// without confirmation intentionally retains the reservation in the budget state.
 #[derive(Debug)]
 pub struct GpuResourceCharge {
     reservation: Option<GpuMemoryReservation>,
@@ -153,8 +153,8 @@ impl GpuResourceCharge {
 impl Drop for GpuResourceCharge {
     fn drop(&mut self) {
         // A charge without confirmed native release is intentionally retained.
-        // Forgetting only the reservation keeps the budget's Arc alive and avoids
-        // falsely advertising memory as available after an ambiguous release.
+        // Forgetting the reservation keeps the accounting charge in the shared
+        // budget state instead of advertising ambiguous native memory as free.
         if let Some(reservation) = self.reservation.take() {
             std::mem::forget(reservation);
         }
