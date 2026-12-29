@@ -167,11 +167,11 @@ mod tests {
 
     #[test]
     fn reserve_precedes_native_allocation_and_rejects_overcommit() {
-        let budget = GpuAllocationBudget::new(1024);
+        let budget = GpuAllocationBudget::new(256);
         let held = budget
             .reserve_layout(layout(), GpuAllocationKind::Upload)
             .unwrap();
-        assert_eq!(budget.used_bytes().unwrap(), 1024);
+        assert_eq!(budget.used_bytes().unwrap(), 256);
         assert!(matches!(
             budget.reserve_layout(layout(), GpuAllocationKind::Buffer),
             Err(GpuAllocationAdmissionError::Budget(
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn descriptor_errors_and_failed_growth_do_not_mutate_charge() {
-        let budget = GpuAllocationBudget::new(2048);
+        let budget = GpuAllocationBudget::new(512);
         let mut reservation = budget
             .reserve_layout(layout(), GpuAllocationKind::Buffer)
             .unwrap();
@@ -215,8 +215,8 @@ mod tests {
                 GpuMemoryBudgetError::CapacityExceeded { .. }
             ))
         ));
-        assert_eq!(reservation.reserved_bytes(), 1024);
-        assert_eq!(budget.used_bytes().unwrap(), 1024);
+        assert_eq!(reservation.reserved_bytes(), 256);
+        assert_eq!(budget.used_bytes().unwrap(), 256);
 
         let other = GpuBufferLayout::tight(2, 4, GpuPixelFormat::Rgba32Float).unwrap();
         assert_eq!(
@@ -233,14 +233,14 @@ mod tests {
             .reserve_layout(layout(), GpuAllocationKind::Buffer)
             .unwrap();
 
-        assert_eq!(old.used_bytes().unwrap(), 1024);
+        assert_eq!(old.used_bytes().unwrap(), 256);
         assert_eq!(new.used_bytes().unwrap(), 0);
         drop(held);
     }
 
     #[test]
     fn concurrent_admission_never_exceeds_device_limit() {
-        let budget = shared_allocation_budget(4096);
+        let budget = shared_allocation_budget(1024);
         let workers: Vec<_> = (0..8)
             .map(|_| {
                 let budget = Arc::clone(&budget);
@@ -257,6 +257,6 @@ mod tests {
             .collect();
 
         assert_eq!(held.len(), 4);
-        assert_eq!(budget.used_bytes().unwrap(), 4096);
+        assert_eq!(budget.used_bytes().unwrap(), 1024);
     }
 }
