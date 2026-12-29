@@ -392,17 +392,25 @@ mod tests {
 
     struct MockBackend {
         next_id: AtomicU64,
+        device_lost: std::sync::atomic::AtomicBool,
     }
 
     impl MockBackend {
         fn new() -> Self {
             Self {
                 next_id: AtomicU64::new(1),
+                device_lost: std::sync::atomic::AtomicBool::new(false),
             }
         }
     }
 
     impl GpuBackend for MockBackend {
+        fn device_lost_error(&self) -> Option<GpuError> {
+            self.device_lost
+                .load(Ordering::SeqCst)
+                .then(|| GpuError::DeviceLost("injected cache-test device loss".into()))
+        }
+
         fn adapter_id(&self) -> AdapterId {
             AdapterId(1)
         }
@@ -570,6 +578,27 @@ mod tests {
         assert!(cache.get(&key(1)).unwrap().is_some());
 
         backend.lose_device();
+        assert!(cache.get(&key(1)).unwrap().is_none());
+        assert_eq!(cache.stats().entries, 1);
+
+        let stale = cache.invalidate_stale(&device).unwrap();
+        assert_eq!(stale.len(), 1);
+        assert_eq!(cache.stats().entries, 0);
+        let ticket = device.retire(stale.into_iter().next().unwrap()).unwrap();
+        let poll = device.poll_retirements().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert!(device.is_retired(ticket).unwrap());
+    }
+
+    #[test]
+    fn lost_device_cache_hit_misses_and_invalidation_transfers_entries_for_retirement() {
+        let backend = Arc::new(MockBackend::new());
+        let device = GpuDeviceOwner::with_allocation_budget(backend.clone(), 1024);
+        let mut cache = GpuResidentCache::new(device.generation(), 16);
+        cache.insert(key(1), allocation(&device)).unwrap();
+        assert!(cache.get(&key(1)).unwrap().is_some());
+
+        backend.device_lost.store(true, Ordering::SeqCst);
         assert!(cache.get(&key(1)).unwrap().is_none());
         assert_eq!(cache.stats().entries, 1);
 
