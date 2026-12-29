@@ -578,6 +578,7 @@ mod tests {
         assert!(cache.get(&key(1)).unwrap().is_some());
 
         backend.device_lost.store(true, Ordering::SeqCst);
+        assert!(device.refresh_device_state().is_some());
         assert!(cache.get(&key(1)).unwrap().is_none());
         assert_eq!(cache.stats().entries, 1);
 
