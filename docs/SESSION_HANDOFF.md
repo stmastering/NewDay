@@ -478,3 +478,8 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Regression tests cover typed device-loss fallback, one CPU source invocation, no fallback on generic backend errors, and no fallback when the request is cancelled.
 - Exact-head full CI for this branch has not yet been created/completed. PR remains uncreated; do not merge until formatting, tests, Clippy, GPU feature check and GPU feature tests all pass.
 - Remaining after this stage: device recreation and old-generation lifecycle tests. GPU fan-out remains disabled.
+
+## PR #45 CI note (2026-12-29)
+
+- Initial exact-head pull_request run #1278 (ID `52602673219`) stopped at `cargo fmt --check`. The output identified rustfmt-only formatting differences in `graph_executor.rs`; Tests, Clippy and GPU checks were skipped by the workflow dependency gate.
+- Formatting corrections are committed on the working branch. A fresh exact-head pull_request run is required; no passing result is claimed until it completes.
