@@ -93,9 +93,13 @@ impl WgpuBackend {
         force_fallback_adapter: bool,
     ) -> Result<Arc<GpuDeviceOwner>, GpuDeviceLifecycleError> {
         let ticket = lifecycle.begin_recreation()?;
-        let backend: Arc<dyn GpuBackend> = Self::request_async(force_fallback_adapter)
-            .await
-            .map_err(GpuDeviceLifecycleError::Backend)?;
+        let backend: Arc<dyn GpuBackend> = match Self::request_async(force_fallback_adapter).await {
+            Ok(backend) => backend,
+            Err(error) => {
+                let _ = lifecycle.cancel_recreation(ticket);
+                return Err(GpuDeviceLifecycleError::Backend(error));
+            }
+        };
         lifecycle.install_backend(ticket, backend)
     }
 
