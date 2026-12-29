@@ -631,13 +631,6 @@ impl ResidentResource {
         }
     }
 
-    fn readback(self) -> Result<TileRgba32f, TileExecutionError> {
-        match self {
-            Self::Source(input) => input.readback(),
-            Self::Output(output) => output.readback(),
-        }
-    }
-
     fn readback_snapshot(&self) -> Result<TileRgba32f, TileExecutionError> {
         match self {
             Self::Source(input) => input.readback_snapshot(),
@@ -2303,6 +2296,61 @@ mod gpu_resident_tests {
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
     }
+
+    #[test]
+    fn cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [9; 32],
+            upstream_fingerprints: BTreeMap::from([(first.id, [8; 32]), (second.id, [7; 32])]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [6; 32],
+        };
+        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        let first_result = executor
+            .execute_cached(
+                &graph,
+                NodeId(3),
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+        let expected = 0.1 * 2.0_f32.powf(0.5) * 2.0;
+        assert!((first_result.pixels()[0][0] - expected).abs() < 1e-6);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 2);
+
+        let second_result = executor
+            .execute_cached(
+                &graph,
+                NodeId(3),
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+        assert_eq!(first_result, second_result);
+        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 2);
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -2900,58 +2948,5 @@ mod wgpu_residency_tests {
         }
     }
 
-    #[test]
-    fn cached_linear_chain_reuses_intermediates_without_reupload_or_dispatch() {
-        let backend = MockGpu::new();
-        let device = test_device(&backend);
-        let (graph, first, second) = two_pass_graph();
-        let parameters = two_pass_parameters(&first, &second);
-        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
-        let mut registry = GpuOperationRegistry::new();
-        registry.register(Arc::new(Exposure)).unwrap();
-        let identity = GpuLinearChainCacheIdentity {
-            source_fingerprint: [9; 32],
-            upstream_fingerprints: BTreeMap::from([(first.id, [8; 32]), (second.id, [7; 32])]),
-            quality: crate::graph::Quality::Preview,
-            color_context_fingerprint: [6; 32],
-        };
-        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
 
-        let first_result = executor
-            .execute_cached(
-                &graph,
-                NodeId(3),
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity,
-            )
-            .unwrap();
-        let expected = 0.1 * 2.0_f32.powf(0.5) * 2.0;
-        assert!((first_result.pixels()[0][0] - expected).abs() < 1e-6);
-        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
-        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
-        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
-        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
-        assert_eq!(backend.buffers.lock().unwrap().len(), 2);
-
-        let second_result = executor
-            .execute_cached(
-                &graph,
-                NodeId(3),
-                roi(),
-                &source,
-                &registry,
-                &parameters,
-                &identity,
-            )
-            .unwrap();
-        assert_eq!(first_result, second_result);
-        assert_eq!(backend.uploads.load(Ordering::Relaxed), 1);
-        assert_eq!(backend.allocations.load(Ordering::Relaxed), 2);
-        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
-        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 2);
-        assert_eq!(backend.buffers.lock().unwrap().len(), 2);
-    }
 }
