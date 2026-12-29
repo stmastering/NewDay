@@ -25,7 +25,7 @@ Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 - [x] Compile requested processing subgraphs into deterministic CPU/GPU schedules with explicit transfer boundaries and logical resource lifetimes (PR #8; planner only).
 - [x] Add low-level out-of-place RGBA32F dispatch and sequential resident output primitives (PR #8).
 - [x] Execute a validated unary RGBA32F graph chain entirely on GPU without intermediate host readback (PR #9; strict single-source, zero-halo scope).
-- [ ] Add GPU-resident intermediate cache and general graph fan-out; keep it disabled until device generation, cancellation-safe alias/output retention and multi-branch parity gates pass.
+- [x] Integrate the bounded GPU-resident intermediate cache into the strict unary zero-halo linear-chain executor (working branch `work/gpu-linear-cache-integration-v2`; GPU fan-out remains disabled).
 - [ ] Add global VRAM budget, safe eviction and cancellation-safe retirement.
 - [ ] Add device-loss recovery and deterministic CPU fallback.
 - [ ] Expand GPU operator coverage after shared CPU/GPU parity fixtures are established.
@@ -169,3 +169,16 @@ The new primitives do not change the execution boundary: `GraphTileExecutor` rem
 - [x] Add non-destructive resident snapshot readback for source tiles and intermediate outputs; preserve the allocation for later GPU consumers and verify with a mock-backend regression test (PR #36).
 - [ ] Integrate the existing bounded GPU resident cache into the strict linear-chain executor: complete cache identity, hit/miss/upload/insert, read leases retained across accepted submissions, and eviction through deferred retirement.
 - [ ] Verify deterministic output parity against the CPU reference path before expanding beyond unary zero-halo chains.
+
+
+## GPU linear-chain cache integration — working branch `work/gpu-linear-cache-integration-v2`
+
+- [x] Integrate the bounded `GpuResidentCache` into the strict unary zero-halo `GpuLinearChainExecutor` with canonical CPU-compatible cache identity.
+- [x] Retain cache pins and read leases across the full consumer interval and route eviction through deferred device-owned retirement.
+- [x] Use non-destructive terminal snapshot readback to preserve resident cache entries.
+- [x] Add a repeated-execution regression proving cached intermediates are reused without a second upload or dispatch.
+- [x] Pass full Windows CI run #1124 on exact head `38bf4ff8f67df435c667533082f7a6358cfe0fdf` (format, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [ ] Review complete implementation diff, synchronize documentation, open PR and run CI on the docs-inclusive exact head.
+- [ ] After merge, verify post-merge `main` CI before starting the next GPU milestone.
+
+This milestone covers only the strict unary zero-halo GPU linear-chain path. `GraphTileExecutor` remains CPU-backed; GPU fan-out, arbitrary DAG execution, device-loss recovery and comprehensive backend-wide VRAM management remain out of scope.
