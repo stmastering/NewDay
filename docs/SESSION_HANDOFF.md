@@ -499,3 +499,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Controller polls retirement queues for old generations and retains an owner while pending retirements or external Arc owners remain. Old allocation handles are never migrated or reused in the new generation.
 - This is lifecycle orchestration only, not a concrete wgpu adapter/device factory. Backend-specific creation, device re-request and real-hardware recovery validation remain separate.
 - Exact-head CI for this branch has not been run yet. PR #45 post-merge main CI run #52605999324 was running at this handoff update; re-check before claiming it passed. GPU fan-out remains disabled.
+
+
+## Current continuation — device recreation lifecycle controller (2026-12-29)
+
+- PR #45 merged as `08d45e37e0d356392c9e8aa3c25874dbb960697b`. Exact-head PR CI #1288 (ID `52604918971`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Post-merge main CI run #52605999324: formatting, workspace tests and Clippy passed; GPU feature check was running when this handoff was started. Re-check the final status before claiming complete.
+- Working branch: `work/gpu-device-recreation-lifecycle-v1`, based on the PR #45 merge commit.
+- Added backend-neutral `GpuDeviceLifecycle` with caller-provided backend factory. It only swaps the active owner after factory success; a failure preserves the current owner and generation.
+- Successful recreation creates a fresh owner with new generation, independent allocation budget and retirement queue. Previous owner is invalidated and retained until old allocations/external references are released and its retirement queue drains.
+- Added tests for factory failure preservation, successful generation replacement, rejection of stale allocations by the new owner, retirement through the old owner, and retention until external allocation handles are dropped.
+- Exact-head CI for this branch has not yet been run. No merge is claimed. Concrete wgpu device re-request/factory and real-hardware recovery validation remain future work; GPU fan-out remains disabled.
