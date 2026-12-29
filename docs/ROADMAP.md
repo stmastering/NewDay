@@ -307,8 +307,8 @@ The cache object remains bound to one immutable generation. A replacement device
 - [x] Add a one-shot GPU-to-CPU coordinator using the existing `GraphTileExecutor`.
 - [x] Validate CPU request identity against the GPU cache identity and require a single CPU tile for the original ROI.
 - [x] Test CPU fallback after injected device loss, CPU source invocation count, generic backend non-fallback and cancelled no-fallback.
-- [ ] Run exact-head full CI; address any test/Clippy/GPU regressions before merge.
-- [ ] Add explicit replacement-device creation and old-generation lifecycle tests.
+- [x] Run exact-head full CI; formatting, workspace tests, Clippy, GPU feature check and GPU feature tests passed in PR #45 CI #1288.
+- [x] Add explicit replacement-device creation and old-generation lifecycle tests (PR #46).
 
 CPU fallback is delegated to caller-registered CPU `TileOperation` implementations and CPU `TileSource`; there is no implicit GPU-parameter translation. The coordinator attempts GPU once and CPU once only for a typed terminal device-loss report. GPU fan-out remains disabled.
 
@@ -320,7 +320,8 @@ CPU fallback is delegated to caller-registered CPU `TileOperation` implementatio
 - [x] Invalidate and retain previous owner after successful replacement; each replacement receives a fresh generation, allocation budget and retirement queue.
 - [x] Verify that the new generation rejects old allocations while the old owner can still retire them.
 - [x] Retain the old generation until external allocation handles are dropped and retirement queues are drained.
-- [ ] Add concrete wgpu adapter/device re-request factory and platform-specific recovery policy.
+- [x] Add concrete asynchronous wgpu adapter/device re-request factory; install only after successful creation (PR #48).
+- [ ] Add application-level recovery policy and guard against out-of-order concurrent recreation requests.
 - [ ] Validate loss/recreate cycle on real GPU hardware and document backend/device-loss reasons surfaced by wgpu.
 
 The controller does not migrate native allocations. Cached GPU outputs are generation-bound and must be discarded; callers should rerender from CPU source using the one-shot CPU fallback until a replacement GPU generation is active. GPU fan-out remains disabled.
