@@ -675,6 +675,124 @@ impl Drop for GpuDeviceOwner {
 }
 
 #[cfg(test)]
+mod manager_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Backend {
+        adapter: crate::gpu::AdapterId,
+        released: AtomicUsize,
+    }
+
+    impl Backend {
+        fn new(adapter: u64) -> Arc<Self> {
+            Arc::new(Self {
+                adapter: crate::gpu::AdapterId(adapter),
+                released: AtomicUsize::new(0),
+            })
+        }
+    }
+
+    impl GpuBackend for Backend {
+        fn adapter_id(&self) -> crate::gpu::AdapterId { self.adapter }
+        fn capabilities(&self) -> crate::gpu::GpuCapabilities {
+            crate::gpu::GpuCapabilities {
+                max_buffer_size: 1 << 20,
+                max_storage_buffer_binding_size: 1 << 20,
+                max_workgroups_per_dimension: 65_535,
+                supports_f32_storage: true,
+            }
+        }
+        fn allocate(&self, layout: GpuBufferLayout) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            Ok(crate::gpu::GpuBufferDescriptor {
+                id: crate::gpu::GpuBufferId(1),
+                adapter: self.adapter,
+                layout,
+                allocation_bytes: layout.byte_len()?,
+            })
+        }
+        fn release(&self, _: crate::gpu::GpuBufferId) -> Result<(), GpuError> {
+            self.released.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        fn upload(&self, layout: GpuBufferLayout, _: &[u8]) -> Result<crate::gpu::GpuBufferDescriptor, GpuError> {
+            self.allocate(layout)
+        }
+        fn readback(&self, _: crate::gpu::GpuBufferId) -> Result<crate::gpu::GpuReadback, GpuError> {
+            Err(GpuError::Backend("unused readback".into()))
+        }
+        fn dispatch(&self, _: crate::gpu::GpuBufferId, _: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+            Err(GpuError::Backend("unused dispatch".into()))
+        }
+        fn dispatch_into(&self, _: crate::gpu::GpuBufferId, _: crate::gpu::GpuBufferId, _: GpuKernelParameters) -> Result<GpuSubmission, GpuError> {
+            Err(GpuError::Backend("unused dispatch".into()))
+        }
+        fn synchronize(&self, _: GpuSubmission) -> Result<(), GpuError> { Ok(()) }
+    }
+
+    fn resident(owner: &GpuDeviceOwner) -> GpuResidentAllocation {
+        let layout = GpuBufferLayout::tight(1, 1, crate::gpu::GpuPixelFormat::Rgba32Float).unwrap();
+        let mut reservation = owner.reserve_allocation(layout, GpuAllocationKind::Buffer).unwrap();
+        let descriptor = owner.backend().allocate(layout).unwrap();
+        reservation.reconcile_descriptor(&descriptor).unwrap();
+        owner.create_allocation(descriptor, reservation.into_resource_charge())
+    }
+
+    #[test]
+    fn replacement_owner_has_new_generation_and_old_allocations_retire_with_old_backend() {
+        let old_backend = Backend::new(1);
+        let old_trait: Arc<dyn GpuBackend> = old_backend.clone();
+        let manager = GpuDeviceManager::new(old_trait);
+        let old_owner = manager.active_owner().unwrap();
+        let old_generation = old_owner.generation();
+        let allocation = resident(&old_owner);
+        let ticket = old_owner.retire(allocation).unwrap();
+
+        let new_backend = Backend::new(2);
+        let new_trait: Arc<dyn GpuBackend> = new_backend.clone();
+        let new_generation = manager.install_backend(new_trait).unwrap();
+        let new_owner = manager.active_owner().unwrap();
+
+        assert_ne!(old_generation, new_generation);
+        assert_eq!(new_owner.generation(), new_generation);
+        assert_eq!(new_owner.adapter_id(), new_backend.adapter);
+        assert!(!old_owner.is_retired(ticket).unwrap());
+        assert_eq!(manager.retired_generation_count().unwrap(), 1);
+
+        let poll = manager.poll_retired().unwrap();
+        assert_eq!(poll.completed_allocations, 1);
+        assert_eq!(poll.drained_generations, 1);
+        assert_eq!(manager.retired_generation_count().unwrap(), 0);
+        assert_eq!(old_backend.released.load(Ordering::SeqCst), 1);
+        assert_eq!(new_backend.released.load(Ordering::SeqCst), 0);
+        assert!(!old_owner.is_valid());
+        assert!(new_owner.is_valid());
+    }
+
+    #[test]
+    fn manager_retains_retired_generation_until_pending_submission_completes() {
+        let backend = Backend::new(3);
+        let backend_trait: Arc<dyn GpuBackend> = backend.clone();
+        let manager = GpuDeviceManager::new(backend_trait);
+        let old_owner = manager.active_owner().unwrap();
+        let allocation = resident(&old_owner);
+        allocation.record_submission(GpuSubmission { sequence: 91 }).unwrap();
+        let ticket = old_owner.retire(allocation).unwrap();
+
+        let replacement = Backend::new(4);
+        let replacement_trait: Arc<dyn GpuBackend> = replacement;
+        manager.install_backend(replacement_trait).unwrap();
+
+        let poll = manager.poll_retired().unwrap();
+        assert_eq!(poll.pending_allocations, 1);
+        assert_eq!(poll.drained_generations, 0);
+        assert_eq!(manager.retired_generation_count().unwrap(), 1);
+        assert_eq!(backend.released.load(Ordering::SeqCst), 0);
+        assert!(!old_owner.is_retired(ticket).unwrap());
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::gpu::{
