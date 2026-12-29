@@ -364,9 +364,9 @@ mod tests {
         assert_eq!(cache.stats().entries, 2);
         assert_eq!(cache.stats().resident_bytes, 32);
         assert_eq!(cache.stats().evictions, 1);
-        assert_eq!(cache.get(&key(2)).unwrap(), None);
+        assert!(cache.get(&key(2)).unwrap().is_none());
 
-        let mut retired = evicted.into_iter().next().unwrap();
+        let retired = evicted.into_iter().next().unwrap();
         let ticket = device.retire(retired).unwrap();
         device.poll_retirements().unwrap();
         assert!(device.is_retired(ticket).unwrap());
