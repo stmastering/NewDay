@@ -495,6 +495,11 @@ pub(crate) struct RetirementOwner {
 }
 
 impl RetirementOwner {
+    /// Clear completion receipts after the owning backend reports terminal device loss.
+    pub(crate) fn abandon_submissions_after_device_loss(&self) -> Result<(), ResidencyError> {
+        self.inner.residency.abandon_submissions_after_device_loss()
+    }
+
     pub(crate) fn pending_submissions(&self) -> Result<Vec<GpuSubmission>, ResidencyError> {
         self.inner.residency.pending_submissions()
     }
@@ -805,6 +810,27 @@ impl GpuResidency {
         if *uses == 0 {
             state.quarantined_submissions.remove(&submission.sequence);
         }
+        Ok(())
+    }
+
+    /// Forget pending device work only after the backend has reported terminal device loss.
+    ///
+    /// The allocation must already be sealed for retirement. Device loss makes GPU
+    /// completion receipts unobtainable; it does not permit this path while readers
+    /// or cache pins can still access the allocation.
+    fn abandon_submissions_after_device_loss(&self) -> Result<(), ResidencyError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| ResidencyError::LockPoisoned)?;
+        if !state.retiring || state.retired {
+            return Err(ResidencyError::Retired);
+        }
+        if state.read_leases != 0 || state.cache_pins != 0 {
+            return Err(ResidencyError::InUse);
+        }
+        state.in_flight.clear();
+        state.quarantined_submissions.clear();
         Ok(())
     }
 
