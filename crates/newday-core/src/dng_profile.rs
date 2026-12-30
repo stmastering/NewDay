@@ -393,13 +393,22 @@ mod tests {
         assert_eq!(dng_color_plane_count(&[non_dng], true).unwrap(), None);
 
         let version = tag(DNG_VERSION_TAG, RawDngTagValue::Byte(vec![1, 6, 0, 0]));
-        assert_eq!(dng_color_plane_count(std::slice::from_ref(&version), true).unwrap(), Some(3));
-        assert_eq!(dng_color_plane_count(&[version.clone()], false).unwrap(), None);
+        assert_eq!(
+            dng_color_plane_count(std::slice::from_ref(&version), true).unwrap(),
+            Some(3)
+        );
+        assert_eq!(
+            dng_color_plane_count(&[version.clone()], false).unwrap(),
+            None
+        );
 
         for count in [3_usize, 4] {
             let tags = vec![
                 version.clone(),
-                tag(CFA_PLANE_COLOR_TAG, RawDngTagValue::Byte((0..count).map(|v| v as u8).collect())),
+                tag(
+                    CFA_PLANE_COLOR_TAG,
+                    RawDngTagValue::Byte((0..count).map(|v| v as u8).collect()),
+                ),
             ];
             assert_eq!(dng_color_plane_count(&tags, true).unwrap(), Some(count));
         }
@@ -415,7 +424,10 @@ mod tests {
         let wrong_length = tag(DNG_VERSION_TAG, RawDngTagValue::Byte(vec![1, 6, 0]));
         assert_eq!(
             dng_color_plane_count(&[wrong_length], true),
-            Err(DngProfileError::InvalidVectorLength { tag: DNG_VERSION_TAG, actual: 3 })
+            Err(DngProfileError::InvalidVectorLength {
+                tag: DNG_VERSION_TAG,
+                actual: 3
+            })
         );
         let first = tag(DNG_VERSION_TAG, RawDngTagValue::Byte(vec![1, 6, 0, 0]));
         let second = first.clone();
@@ -434,9 +446,17 @@ mod tests {
         ];
         tags.push(tag(
             COLOR_MATRIX_1,
-            RawDngTagValue::Rational(vec![RawRational { numerator: 1, denominator: 1 }; 12]),
+            RawDngTagValue::Rational(vec![
+                RawRational {
+                    numerator: 1,
+                    denominator: 1
+                };
+                12
+            ]),
         ));
-        let (profile, count) = DngProfileMetadata::from_dng_tags(&tags, true).unwrap().unwrap();
+        let (profile, count) = DngProfileMetadata::from_dng_tags(&tags, true)
+            .unwrap()
+            .unwrap();
         assert_eq!(count, 4);
         assert_eq!(profile.color_matrix_1.unwrap().len(), 12);
     }
