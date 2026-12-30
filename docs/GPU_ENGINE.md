@@ -358,3 +358,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Regression coverage verifies exactly one CPU fallback, one attempted GPU readback, both stale cache entries invalidated, and retirement through the original device owner.
 - Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`. Test-only coverage; production behavior unchanged. GPU fan-out remains disabled.
+
+## Automatic cache retirement on terminal device loss — working branch (2026-12-30)
+
+- The typed device-loss branch in `execute_with_cpu_fallback` now invalidates its generation-bound device owner and clears the executor cache before CPU rendering.
+- Cached allocations are transferred through the original owner's retirement queue; retirement polling and one deferred retry are performed. Outstanding external pins, leases and submissions remain protected by the existing queue and can remain deferred for later retry.
+- Dispatch-loss and final-readback-loss regressions now assert that cache entries and native mock buffers are retired by the fallback path itself; the tests no longer perform manual stale-cache cleanup.
+- Exact-head Windows CI is pending. This is a production lifecycle fix; GPU fan-out remains disabled.
