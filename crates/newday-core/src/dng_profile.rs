@@ -6,6 +6,7 @@
 
 use crate::raw::{RawDngTag, RawDngTagValue};
 
+pub const CFA_PLANE_COLOR_TAG: u16 = 50_710;
 const COLOR_MATRIX_1: u16 = 50_721;
 const COLOR_MATRIX_2: u16 = 50_722;
 const CAMERA_CALIBRATION_1: u16 = 50_723;
@@ -145,6 +146,32 @@ fn scalar(tag: u16, value: &RawDngTagValue) -> Result<f64, DngProfileError> {
     Ok(values[0])
 }
 
+/// Return the DNG ColorPlanes count from CFAPlaneColor (tag 50710).
+///
+/// DNG defines this field as BYTE with one entry per ColorPlane. The returned
+/// count is sourced from decoder-preserved RawMetadata::dng_tags, not inferred
+/// from matrix payload dimensions. The caller must handle the DNG-defined
+/// default when the tag is absent and distinguish non-DNG RAW metadata.
+pub fn cfa_plane_color_count(tags: &[RawDngTag]) -> Result<Option<usize>, DngProfileError> {
+    let mut found = None;
+    for entry in tags.iter().filter(|entry| entry.tag == CFA_PLANE_COLOR_TAG) {
+        if found.is_some() {
+            return Err(DngProfileError::DuplicateTag(CFA_PLANE_COLOR_TAG));
+        }
+        let RawDngTagValue::Byte(values) = &entry.value else {
+            return Err(DngProfileError::UnexpectedType(CFA_PLANE_COLOR_TAG));
+        };
+        if values.len() != 3 && values.len() != 4 {
+            return Err(DngProfileError::InvalidVectorLength {
+                tag: CFA_PLANE_COLOR_TAG,
+                actual: values.len(),
+            });
+        }
+        found = Some(values.len());
+    }
+    Ok(found)
+}
+
 impl DngProfileMetadata {
     /// Extract the DNG tags currently required to stage camera characterization.
     /// Unknown tags remain untouched in RawMetadata and are deliberately ignored.
@@ -262,6 +289,48 @@ mod tests {
 
     fn tag(tag: u16, value: RawDngTagValue) -> RawDngTag {
         RawDngTag { tag, value }
+    }
+
+    #[test]
+    fn reads_color_plane_count_from_cfa_plane_color_byte_count() {
+        for count in [3_usize, 4] {
+            let entry = tag(
+                CFA_PLANE_COLOR_TAG,
+                RawDngTagValue::Byte((0..count).map(|v| v as u8).collect()),
+            );
+            assert_eq!(cfa_plane_color_count(&[entry]).unwrap(), Some(count));
+        }
+        assert_eq!(cfa_plane_color_count(&[]).unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_invalid_cfa_plane_color_type_count_and_duplicates() {
+        let wrong_type = tag(CFA_PLANE_COLOR_TAG, RawDngTagValue::Short(vec![0, 1, 2]));
+        assert_eq!(
+            cfa_plane_color_count(&[wrong_type]),
+            Err(DngProfileError::UnexpectedType(CFA_PLANE_COLOR_TAG))
+        );
+
+        for count in [0_usize, 2, 5] {
+            let invalid = tag(
+                CFA_PLANE_COLOR_TAG,
+                RawDngTagValue::Byte((0..count).map(|v| v as u8).collect()),
+            );
+            assert_eq!(
+                cfa_plane_color_count(&[invalid]),
+                Err(DngProfileError::InvalidVectorLength {
+                    tag: CFA_PLANE_COLOR_TAG,
+                    actual: count
+                })
+            );
+        }
+
+        let first = tag(CFA_PLANE_COLOR_TAG, RawDngTagValue::Byte(vec![0, 1, 2]));
+        let second = tag(CFA_PLANE_COLOR_TAG, RawDngTagValue::Byte(vec![0, 1, 2, 3]));
+        assert_eq!(
+            cfa_plane_color_count(&[first, second]),
+            Err(DngProfileError::DuplicateTag(CFA_PLANE_COLOR_TAG))
+        );
     }
 
     #[test]
