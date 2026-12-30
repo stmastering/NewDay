@@ -1,5 +1,32 @@
 $ErrorActionPreference = "Stop"
 
+function Invoke-FixtureDownload {
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+
+    $maxAttempts = 5
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $Uri -OutFile $Destination -TimeoutSec 120 -Headers @{
+                "User-Agent" = "NewDay-raw-fixture-validator"
+            }
+            return
+        }
+        catch {
+            Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+            if ($attempt -eq $maxAttempts) {
+                throw "Fixture download failed after $maxAttempts attempts: $Uri. Last error: $($_.Exception.Message)"
+            }
+
+            $delaySeconds = [Math]::Min(60, [int](5 * [Math]::Pow(2, $attempt - 1)))
+            Write-Warning "Fixture download attempt $attempt/$maxAttempts failed; retrying in $delaySeconds seconds: $Uri"
+            Start-Sleep -Seconds $delaySeconds
+        }
+    }
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
 # GitHub Actions exposes RUNNER_TEMP as runner.temp. Fall back to TEMP for
 # local runs so the uploaded manifest and local fixture directory stay aligned.
@@ -26,7 +53,7 @@ foreach ($sample in $samples) {
         $encodedName = [uri]::EscapeDataString($sample.RemoteName)
         $url = "https://raw.pixls.us/getfile.php/$($sample.Id)/nice/$encodedName"
         Write-Host "Downloading $($sample.Name)"
-        Invoke-WebRequest -Uri $url -OutFile $destination
+        Invoke-FixtureDownload -Uri $url -Destination $destination
     }
 }
 
@@ -35,7 +62,7 @@ $dngUrl = "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/dow
 $dngExpectedSha256 = "05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e"
 if (-not (Test-Path $dngPath)) {
     Write-Host "Downloading Ricoh GR III DNG fixture (CC0)"
-    Invoke-WebRequest -Uri $dngUrl -OutFile $dngPath
+    Invoke-FixtureDownload -Uri $dngUrl -Destination $dngPath
 }
 $dngHash = (Get-FileHash -Algorithm SHA256 -Path $dngPath).Hash.ToLowerInvariant()
 if ($dngHash -ne $dngExpectedSha256) {
