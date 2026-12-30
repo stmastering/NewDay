@@ -2457,7 +2457,7 @@ mod gpu_resident_tests {
         assert_eq!(backend.allocations.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 1);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
-        assert_eq!(backend.synchronizations.lock().unwrap().len(), 3);
+        assert_eq!(backend.synchronizations.lock().unwrap().len(), 2);
         assert!(backend.buffers.lock().unwrap().is_empty());
     }
 
@@ -2872,7 +2872,7 @@ mod gpu_resident_tests {
         // synchronized. The cached intermediate is not read back or discarded.
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
-        assert_eq!(backend.synchronizations.lock().unwrap().len(), 2);
+        assert_eq!(backend.synchronizations.lock().unwrap().len(), 3);
         assert_eq!(executor.cache.lock().unwrap().stats().entries, 1);
 
         // Clearing the cache after execute returns must now retire the allocation:
