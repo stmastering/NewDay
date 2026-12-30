@@ -567,9 +567,10 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 
 ## Current continuation — generation-bound executor replacement (2026-12-30)
 
+- PR #54 merged into `main` as `5a2d6df10b3152328ff65d7ecdebf9143a75cfeb`; exact-head Windows CI #1443 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+
 - PR #53 is merged into `main` as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`; exact-head CI #1420 passed all five checks.
-- Working branch: `work/gpu-generation-executor-manager-v1`, based on the PR #53 merge commit.
 - Added shared-owner constructors to `GpuLinearChainExecutor` and `GpuExecutorGenerationManager`. The manager installs a new executor/cache for a valid owner, detaches the old executor and explicitly clears its cache through its own retirement queue.
 - Added a regression test for invalidated old generation, new executor activation and manager clearing.
-- Next: run exact-head CI; if clean, open a focused PR. Then integrate coordinator + executor manager in the future desktop runtime, add end-to-end in-flight recovery/CPU fallback tests, and validate on real integrated/discrete GPUs.
+- Next: integrate the coordinator and executor manager in the future desktop runtime, add end-to-end in-flight recovery/CPU fallback tests, and validate on real integrated/discrete GPUs.
 - Never reuse an executor/cache across generations; never migrate native allocations. GPU fan-out remains disabled.
