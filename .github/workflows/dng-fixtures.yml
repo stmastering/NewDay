@@ -1,0 +1,35 @@
+name: DNG profile fixture
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/dng-fixtures.yml"
+      - "scripts/validate-dng-fixture.ps1"
+      - "crates/newday-core/src/rawler_adapter.rs"
+      - "crates/newday-core/src/dng_profile.rs"
+      - "crates/newday-core/tests/rawler_fixtures.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-dng:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Validate real CC0 DNG profile fixture
+        shell: pwsh
+        run: ./scripts/validate-dng-fixture.ps1
+      - name: Upload DNG fixture manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dng-profile-fixture-manifest
+          path: ${{ runner.temp }}/newday-dng-cc0/SHA256SUMS.csv
+          if-no-files-found: ignore
+          retention-days: 30

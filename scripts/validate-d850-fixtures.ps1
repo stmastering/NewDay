@@ -30,6 +30,18 @@ foreach ($sample in $samples) {
     }
 }
 
+$dngPath = Join-Path $fixtureDir "Ricoh-GR-III.DNG"
+$dngUrl = "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Ricoh-GR-III.DNG"
+$dngExpectedSha256 = "05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e"
+if (-not (Test-Path $dngPath)) {
+    Write-Host "Downloading Ricoh GR III DNG fixture (CC0)"
+    Invoke-WebRequest -Uri $dngUrl -OutFile $dngPath
+}
+$dngHash = (Get-FileHash -Algorithm SHA256 -Path $dngPath).Hash.ToLowerInvariant()
+if ($dngHash -ne $dngExpectedSha256) {
+    throw "Ricoh DNG fixture SHA-256 mismatch: expected $dngExpectedSha256, got $dngHash"
+}
+
 $manifest = foreach ($sample in $samples) {
     $path = Join-Path $fixtureDir $sample.Name
     $hash = Get-FileHash -Algorithm SHA256 -Path $path
@@ -42,6 +54,14 @@ $manifest = foreach ($sample in $samples) {
         License = "CC0 (archive declaration; verify item metadata before redistribution)"
     }
 }
+$manifest += [PSCustomObject]@{
+    File = "Ricoh-GR-III.DNG"
+    ArchiveId = 3115
+    Bytes = (Get-Item $dngPath).Length
+    SHA256 = $dngHash
+    Source = $dngUrl
+    License = "CC0 1.0 (sample repository release; original raw.pixls.us item 3115)"
+}
 $manifestPath = Join-Path $fixtureDir "SHA256SUMS.csv"
 $manifest | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $manifestPath
 Write-Host "Fixture manifest: $manifestPath"
@@ -49,10 +69,12 @@ Write-Host "Fixture manifest: $manifestPath"
 Push-Location $repoRoot
 try {
     $env:NEWDAY_D850_FIXTURES = $fixtureDir
+    $env:NEWDAY_DNG_FIXTURE = $dngPath
     cargo test -p newday-core --features rawler-decoder --test rawler_fixtures -- --ignored --nocapture
-    if ($LASTEXITCODE -ne 0) { throw "D850 fixture validation failed with exit code $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "RAW fixture validation failed with exit code $LASTEXITCODE" }
 }
 finally {
     Remove-Item Env:NEWDAY_D850_FIXTURES -ErrorAction SilentlyContinue
+    Remove-Item Env:NEWDAY_DNG_FIXTURE -ErrorAction SilentlyContinue
     Pop-Location
 }

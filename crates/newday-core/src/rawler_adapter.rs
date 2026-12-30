@@ -7,8 +7,25 @@ use crate::raw::{
     CfaColor, CfaPattern, LevelMap, Orientation, RawColorMatrix, RawDecoder, RawDngTag,
     RawDngTagValue, RawError, RawFrame, RawMetadata, RawRational, RawRect, RawSignedRational,
 };
+use rawler::formats::tiff::reader::{GenericTiffReader, TiffReader};
 use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
+
+const DNG_VERSION_TAG: u16 = 50_706;
+const DNG_PROFILE_TAGS: [u16; 12] = [
+    50_710, // CFAPlaneColor
+    50_721, // ColorMatrix1
+    50_722, // ColorMatrix2
+    50_723, // CameraCalibration1
+    50_724, // CameraCalibration2
+    50_727, // AnalogBalance
+    50_728, // AsShotNeutral
+    50_730, // BaselineExposure
+    50_778, // CalibrationIlluminant1
+    50_779, // CalibrationIlluminant2
+    50_964, // ForwardMatrix1
+    50_965, // ForwardMatrix2
+];
 
 fn gcd(mut a: usize, mut b: usize) -> usize {
     while b != 0 {
@@ -82,6 +99,51 @@ fn expand_mosaic_levels(levels: &LevelMap, cfa: &CfaPattern) -> Result<LevelMap,
 pub struct RawlerDecoder;
 
 impl RawlerDecoder {
+    /// Rawler 0.8.0 currently constructs DNG RawImage values with an empty
+    /// dng_tags map. Read the small set of profile/plane tags directly from
+    /// the same TIFF container so the typed metadata contract is populated.
+    fn dng_tags_from_tiff(tiff: &GenericTiffReader) -> Option<Vec<RawDngTag>> {
+        let version = tiff.root_ifd().get_entry(DNG_VERSION_TAG)?;
+        let mut tags = vec![RawDngTag {
+            tag: DNG_VERSION_TAG,
+            value: Self::dng_tag_value(&version.value),
+        }];
+
+        for tag in DNG_PROFILE_TAGS {
+            if let Some(entry) = tiff
+                .find_ifds_with_tag(tag)
+                .into_iter()
+                .find_map(|ifd| ifd.get_entry(tag))
+            {
+                tags.push(RawDngTag {
+                    tag,
+                    value: Self::dng_tag_value(&entry.value),
+                });
+            }
+        }
+
+        tags.sort_by_key(|entry| entry.tag);
+        Some(tags)
+    }
+
+    fn read_dng_tags(path: &std::path::Path) -> Result<Vec<RawDngTag>, RawError> {
+        let is_dng_extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("dng"));
+        if !is_dng_extension {
+            return Ok(Vec::new());
+        }
+
+        let mut file = std::fs::File::open(path)
+            .map_err(|error| RawError::Decoder(format!("DNG metadata open failed: {error}")))?;
+        let tiff = GenericTiffReader::new(&mut file, 0, 0, None, &[])
+            .map_err(|error| RawError::Decoder(format!("DNG metadata parse failed: {error}")))?;
+        Self::dng_tags_from_tiff(&tiff).ok_or_else(|| {
+            RawError::Decoder("DNG container is missing root DNGVersion tag 50706".to_owned())
+        })
+    }
+
     fn dng_tag_value(value: &TiffValue) -> RawDngTagValue {
         match value {
             TiffValue::Byte(values) => RawDngTagValue::Byte(values.clone()),
@@ -227,15 +289,18 @@ impl RawDecoder for RawlerDecoder {
             })
             .collect::<Vec<_>>();
         color_matrices.sort_by_key(|matrix| matrix.illuminant);
-        let mut dng_tags = image
-            .dng_tags
-            .iter()
-            .map(|(tag, value)| RawDngTag {
-                tag: *tag,
-                value: Self::dng_tag_value(value),
-            })
-            .collect::<Vec<_>>();
-        dng_tags.sort_by_key(|tag| tag.tag);
+        // On-disk TIFF values are authoritative for modeled DNG tags; retain
+        // any additional decoder-provided tags outside the bounded extraction set.
+        let mut dng_tags = Self::read_dng_tags(path)?;
+        for (tag, value) in &image.dng_tags {
+            if !dng_tags.iter().any(|entry| entry.tag == *tag) {
+                dng_tags.push(RawDngTag {
+                    tag: *tag,
+                    value: Self::dng_tag_value(value),
+                });
+            }
+        }
+        dng_tags.sort_by_key(|entry| entry.tag);
         let samples = match image.data {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
@@ -385,6 +450,60 @@ mod tests {
                 raw_bytes: vec![0, 1, 2, 255],
             }
         );
+    }
+
+    #[test]
+    fn dng_tiff_profile_tags_reach_the_typed_metadata_parser() {
+        use crate::dng_profile::DngProfileMetadata;
+
+        let mut bytes = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
+        bytes.extend_from_slice(&4_u16.to_le_bytes());
+        fn append_entry(
+            bytes: &mut Vec<u8>,
+            tag: u16,
+            field_type: u16,
+            count: u32,
+            value: [u8; 4],
+        ) {
+            bytes.extend_from_slice(&tag.to_le_bytes());
+            bytes.extend_from_slice(&field_type.to_le_bytes());
+            bytes.extend_from_slice(&count.to_le_bytes());
+            bytes.extend_from_slice(&value);
+        }
+        append_entry(&mut bytes, DNG_VERSION_TAG, 1, 4, [1, 4, 0, 0]);
+        append_entry(&mut bytes, 50_710, 1, 3, [0, 1, 2, 0]);
+        append_entry(&mut bytes, 50_721, 5, 9, 62_u32.to_le_bytes());
+        append_entry(&mut bytes, 50_778, 3, 1, [17, 0, 0, 0]);
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        for _ in 0..9 {
+            bytes.extend_from_slice(&1_u32.to_le_bytes());
+            bytes.extend_from_slice(&1_u32.to_le_bytes());
+        }
+
+        let tiff = GenericTiffReader::new_with_buffer(bytes, 0, 0, None).unwrap();
+        let tags = RawlerDecoder::dng_tags_from_tiff(&tiff).unwrap();
+        let (profile, color_planes) = DngProfileMetadata::from_dng_tags(&tags, true)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(color_planes, 3);
+        assert_eq!(profile.calibration_illuminant_1, Some(17));
+        assert_eq!(profile.color_matrix_1.unwrap(), vec![1.0; 9]);
+        assert!(tags.windows(2).all(|pair| pair[0].tag < pair[1].tag));
+    }
+
+    #[test]
+    fn non_dng_tiff_without_dng_version_does_not_emit_profile_tags() {
+        let mut bytes = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&50_710_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&3_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0, 1, 2, 0]);
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+
+        let tiff = GenericTiffReader::new_with_buffer(bytes, 0, 0, None).unwrap();
+        assert!(RawlerDecoder::dng_tags_from_tiff(&tiff).is_none());
     }
 
     #[test]

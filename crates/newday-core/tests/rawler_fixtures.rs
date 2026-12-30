@@ -119,3 +119,69 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
         );
     }
 }
+
+#[test]
+#[ignore = "downloads CC0 Ricoh GR III DNG fixture; run scripts/validate-dng-fixture.ps1"]
+fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
+    use newday_core::dng_profile::DngProfileMetadata;
+
+    let path = std::env::var_os("NEWDAY_DNG_FIXTURE")
+        .map(PathBuf::from)
+        .expect("set NEWDAY_DNG_FIXTURE to the downloaded DNG file");
+    let frame = RawlerDecoder
+        .decode_sensor(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    frame
+        .validate()
+        .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
+
+    let metadata = &frame.metadata;
+    assert!(
+        metadata.cfa.is_some(),
+        "{}: expected a CFA DNG fixture",
+        path.display()
+    );
+    assert!(
+        metadata.dng_tags.iter().any(|tag| tag.tag == 50_706),
+        "{}: missing DNGVersion tag",
+        path.display()
+    );
+    assert!(
+        !metadata.dng_tags.iter().any(|tag| tag.tag == 50_710),
+        "{}: this pinned DNG 1.2 fixture should exercise the default CFA plane mapping",
+        path.display()
+    );
+
+    let (profile, color_planes) =
+        DngProfileMetadata::from_dng_tags(&metadata.dng_tags, metadata.cfa.is_some())
+            .unwrap_or_else(|error| panic!("{}: invalid DNG profile: {error}", path.display()))
+            .expect("DNG profile metadata must be recognized");
+    assert_eq!(
+        color_planes, 3,
+        "DNG 1.2 CFA default should resolve to three planes"
+    );
+    assert!(
+        profile.color_matrix_1.is_some() || profile.color_matrix_2.is_some(),
+        "{}: expected at least one camera ColorMatrix",
+        path.display()
+    );
+    assert!(
+        profile.calibration_illuminant_1.is_some() || profile.calibration_illuminant_2.is_some(),
+        "{}: expected a calibration illuminant",
+        path.display()
+    );
+
+    println!(
+        "{}: {}x{} CFA={} ColorPlanes={} tags={} matrix1={} matrix2={} illuminant1={:?} illuminant2={:?}",
+        path.file_name().unwrap_or_default().to_string_lossy(),
+        metadata.width,
+        metadata.height,
+        metadata.cfa.is_some(),
+        color_planes,
+        metadata.dng_tags.len(),
+        profile.color_matrix_1.as_ref().map_or(0, Vec::len),
+        profile.color_matrix_2.as_ref().map_or(0, Vec::len),
+        profile.calibration_illuminant_1,
+        profile.calibration_illuminant_2
+    );
+}
