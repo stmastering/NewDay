@@ -228,3 +228,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - PR #75 squash-merged as `e6bc70b925623115a029c8efd742d055110e5155`.
 - Exact-head Windows CI run `52800466471` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `8a8a66d342f7ca4748d27a1d3f5b5f19b55f875f`.
 - No separate `push` workflow run was returned for the merge commit; post-merge main-branch code CI is not claimed.
+
+
+## 2026-12-30 — DNG-aware ColorPlanes integration (in progress)
+
+- Added a guarded DNG ColorPlanes resolver that requires DNGVersion tag 50706 before interpreting DNG-specific metadata.
+- Uses the typed CFAPlaneColor BYTE count when present; applies the DNG default three-plane mapping only for an identified DNG CFA image when CFAPlaneColor is absent.
+- Added `DngProfileMetadata::from_dng_tags` to resolve the count, parse the profile and validate all matrix/vector dimensions in one operation.
+- Added tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane profile validation.
+- Exact-head CI is pending; real DNG fixture validation remains outstanding.
