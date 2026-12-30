@@ -427,21 +427,30 @@ mod tests {
             tag(
                 COLOR_MATRIX_1,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     9
                 ]),
             ),
             tag(
                 CAMERA_CALIBRATION_1,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     9
                 ]),
             ),
             tag(
                 ANALOG_BALANCE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     3
                 ]),
             ),
@@ -461,28 +470,40 @@ mod tests {
             tag(
                 COLOR_MATRIX_1,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     12
                 ]),
             ),
             tag(
                 CAMERA_CALIBRATION_1,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     16
                 ]),
             ),
             tag(
                 ANALOG_BALANCE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     4
                 ]),
             ),
             tag(
                 AS_SHOT_NEUTRAL,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     4
                 ]),
             ),
@@ -497,14 +518,20 @@ mod tests {
             tag(
                 CAMERA_CALIBRATION_1,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     9
                 ]),
             ),
             tag(
                 AS_SHOT_NEUTRAL,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 };
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
                     4
                 ]),
             ),
