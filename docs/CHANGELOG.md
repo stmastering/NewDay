@@ -158,3 +158,9 @@
 - Hardened CI base detection so missing/unavailable push base commits trigger full Rust validation.
 - Exact-head Windows CI #1485 (run `52726774165`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `cf0eeab883cde702329a066b89749dd99bd4730d`.
 - PR #59 squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
+
+## 2026-12-30 — cached GPU read-lease cancellation regression
+
+- Added test coverage for cancellation after a downstream GPU dispatch is accepted while an upstream cached allocation remains pinned and read-leased.
+- Verified submission synchronization, no additional readback, preserved cache contents, and successful retirement after the cancelled execution releases its lease and pin.
+- Exact-head CI pending; no production behavior changed.
