@@ -147,4 +147,4 @@
 
 - Added deterministic mock support for triggering terminal device loss on a selected GPU dispatch.
 - Added a regression for an intermediate GPU pass completing and entering cache before a later dispatch loses the device; CPU fallback is expected to render the original ROI exactly once.
-- The test checks stale cache extraction and retirement through the original device owner. This test-only change is unmerged and exact-head CI is pending.
+- The test checks stale cache extraction and retirement through the original device owner. The first full run exposed a mock counter mismatch (190 tests passed, the new test failed); the mock counter is corrected and the exact-head CI rerun is pending.
