@@ -208,3 +208,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added `DngProfileMetadata::validate_color_planes(n)` to cross-check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) values against a caller-supplied 3/4-plane camera color space.
 - Added tests for valid three-/four-plane profiles, inconsistent cross-field dimensions and unsupported plane counts.
 - Metadata-only API; no inference of ColorPlanes, ReductionMatrix parsing, interpolation, matrix composition, rendering or GPU behavior.
+
+
+## 2026-12-30 — DNG CFA plane-count source (PR #74)
+
+- Added `cfa_plane_color_count(dng_tags)` to derive a 3-/4-plane count from the BYTE count of DNG tag `CFAPlaneColor` (50710), whose count is defined as `ColorPlanes`.
+- Missing tag returns `None`; no default is guessed and no proprietary NEF plane count is inferred.
+- Added tests for 3-/4-plane payloads, wrong TIFF type, invalid counts and duplicate tags.
