@@ -46,6 +46,8 @@ Updated 2026-12-30. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798
 
 ## Image quality and application
 
+- [x] Add an explicit DNG profile dimension-validation gate for 3/4 ColorPlanes (PR #72; parser API only, caller-supplied count).
+- [ ] Wire ColorPlanes from real RAW/DNG metadata and verify parsed matrices against real-camera reference fixtures.
 - [ ] Complete DNG/DCP profile interpretation and dual-illuminant interpolation.
 - [ ] Integrate camera characterization into RAW decode/develop using a verified DCP-capable implementation; do not treat the generic raster ICC adapter as DCP support.
 - [ ] Add transform caching and broader ICC profile support.
@@ -438,3 +440,10 @@ Outstanding external pins, leases and submissions remain protected by deferred r
 - [ ] Implement profile hue/saturation maps and look tables; connect camera characterization to the scene-linear working-space boundary.
 
 This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. Post-merge `main` CI is being verified separately. Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
+
+
+## DNG profile dimension validation — PR #72 (in progress)
+
+- Adds `DngProfileMetadata::validate_color_planes(n)` to check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) fields against a caller-supplied DNG ColorPlanes count.
+- Supports the currently modeled 3- and 4-plane camera spaces. This does not infer ColorPlanes, parse ReductionMatrix tags, interpolate illuminants or apply any camera transform.
+- Next: connect the authoritative count from RAW/DNG metadata and validate real camera fixtures before implementing matrix composition.
