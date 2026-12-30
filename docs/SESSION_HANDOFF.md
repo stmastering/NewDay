@@ -631,10 +631,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - No production behavior changed. GPU fan-out remains disabled; do not introduce desktop UI recovery state before a desktop shell/event loop exists.
 - Next: inspect the next distinct GPU graph/cache lifecycle boundary for a concrete missing regression; avoid duplicating existing cancellation and device-loss coverage.
 
-## Current continuation — device loss during final readback (2026-12-30)
+## Latest merged work — PR #64 final-readback device-loss regression (2026-12-30)
 
-- Working branch: `work/gpu-loss-during-final-readback-v1`, based on `main` after PR #63.
-- Added `device_loss_during_final_readback_falls_back_and_retires_stale_cache` in `crates/newday-core/src/graph_executor.rs`.
-- Both GPU passes complete and populate the cache; the mock then reports typed terminal device loss during the final readback snapshot.
-- Assertions verify one CPU fallback render, exactly one attempted readback, two stale cache entries invalidated and retired through the original owner, and no remaining native buffers.
-- Test-only change. Do not merge until exact-head Windows CI passes formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests. GPU fan-out remains disabled.
+- PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`.
+- Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Added `device_loss_during_final_readback_falls_back_and_retires_stale_cache`: both GPU passes complete and populate cache, then the mock reports typed device loss during final output readback.
+- Verified one CPU fallback render, one attempted readback, both stale cache entries invalidated and retired through the original owner, and no remaining native buffers.
+- Test-only change; production behavior is unchanged. GPU fan-out remains disabled. Do not introduce desktop UI recovery state before a desktop shell/event loop exists.
+- Next: inspect the remaining GPU execution/cache lifecycle for a distinct, demonstrable correctness gap; prioritize production behavior only when backed by a reproducible defect and regression test.

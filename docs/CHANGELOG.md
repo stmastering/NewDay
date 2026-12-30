@@ -177,8 +177,9 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI #1528 (run `52756782216`) passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
 - PR #61 squash-merged as `cdc96e96de04682333675de156524f6255d780e7`. No production behavior changed.
 
-## 2026-12-30 — final-readback device-loss regression (working branch)
+## 2026-12-30 — PR #64 merged: final-readback device-loss regression
 
-- Added deterministic mock coverage for typed device loss during final GPU readback after successful cached graph passes.
-- Verified one-shot CPU fallback and retirement of both stale cached allocations through the original device owner.
-- Exact-head CI pending; no production behavior changed.
+- Added deterministic mock coverage for typed device loss during final GPU readback after both graph passes complete and populate the cache.
+- Verified exactly one CPU fallback render, one attempted readback, and invalidation/retirement of both stale cached allocations through their original device owner.
+- Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`. Test-only coverage; no production behavior changed.
