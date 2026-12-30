@@ -1044,10 +1044,7 @@ impl GpuLinearChainExecutor {
         Self::with_shared_cache_capacity(device, 256 * 1024 * 1024)
     }
 
-    pub fn with_shared_cache_capacity(
-        device: Arc<GpuDeviceOwner>,
-        capacity_bytes: u64,
-    ) -> Self {
+    pub fn with_shared_cache_capacity(device: Arc<GpuDeviceOwner>, capacity_bytes: u64) -> Self {
         let generation = device.generation();
         Self {
             device,
