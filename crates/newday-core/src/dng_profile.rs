@@ -99,6 +99,19 @@ fn matrix(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfileError>
     Ok(values)
 }
 
+fn square_matrix(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfileError> {
+    let values = numeric_values(tag, value)?;
+    // CameraCalibration is an N×N matrix (N = 3 or 4 camera channels),
+    // unlike ColorMatrix and ForwardMatrix, which are N×3 / 3×N.
+    if values.len() != 9 && values.len() != 16 {
+        return Err(DngProfileError::InvalidMatrixLength {
+            tag,
+            actual: values.len(),
+        });
+    }
+    Ok(values)
+}
+
 fn positive_vector(
     tag: u16,
     value: &RawDngTagValue,
@@ -148,10 +161,10 @@ impl DngProfileMetadata {
                 COLOR_MATRIX_1 => result.color_matrix_1 = Some(matrix(entry.tag, &entry.value)?),
                 COLOR_MATRIX_2 => result.color_matrix_2 = Some(matrix(entry.tag, &entry.value)?),
                 CAMERA_CALIBRATION_1 => {
-                    result.camera_calibration_1 = Some(matrix(entry.tag, &entry.value)?)
+                    result.camera_calibration_1 = Some(square_matrix(entry.tag, &entry.value)?)
                 }
                 CAMERA_CALIBRATION_2 => {
-                    result.camera_calibration_2 = Some(matrix(entry.tag, &entry.value)?)
+                    result.camera_calibration_2 = Some(square_matrix(entry.tag, &entry.value)?)
                 }
                 FORWARD_MATRIX_1 => {
                     result.forward_matrix_1 = Some(matrix(entry.tag, &entry.value)?)
@@ -276,6 +289,34 @@ mod tests {
             DngProfileMetadata::from_tags(&duplicate),
             Err(DngProfileError::DuplicateTag(CALIBRATION_ILLUMINANT_1))
         );
+    }
+
+    #[test]
+    fn camera_calibration_uses_square_three_or_four_channel_matrix_shape() {
+        let tags = vec![tag(
+            CAMERA_CALIBRATION_1,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 };
+                16
+            ]),
+        )];
+        let profile = DngProfileMetadata::from_tags(&tags).unwrap();
+        assert_eq!(profile.camera_calibration_1.unwrap().len(), 16);
+
+        let invalid = vec![tag(
+            CAMERA_CALIBRATION_1,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 };
+                12
+            ]),
+        )];
+        assert!(matches!(
+            DngProfileMetadata::from_tags(&invalid),
+            Err(DngProfileError::InvalidMatrixLength {
+                tag: CAMERA_CALIBRATION_1,
+                actual: 12
+            })
+        ));
     }
 
     #[test]
