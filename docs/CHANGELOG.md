@@ -141,3 +141,10 @@
 - Extended the GPU executor-generation test to populate the old generation's cache and retain an external read lease across replacement.
 - Verified that replacement clears the old cache without migrating allocations, the old retirement queue defers the leased allocation, and native budget usage returns to zero after the lease is released and retirement is polled.
 - Exact-head CI for this follow-up is pending.
+
+
+## 2026-12-30 — Device loss after cached intermediate (working branch)
+
+- Added deterministic mock support for triggering terminal device loss on a selected GPU dispatch.
+- Added a regression for an intermediate GPU pass completing and entering cache before a later dispatch loses the device; CPU fallback is expected to render the original ROI exactly once.
+- The test checks stale cache extraction and retirement through the original device owner. This test-only change is unmerged and exact-head CI is pending.
