@@ -373,3 +373,14 @@ The manager does not migrate native allocations. Old executor handles remain gen
 - [ ] Exact-head CI initially exposed a regression-test mock-counter mismatch; the mock was corrected to count only `dispatch_into` calls. Exact-head CI is pending again.
 
 This test targets the previously uncovered ordering: device loss after a successful cached intermediate, rather than at the first GPU dispatch. No production behavior is changed until the regression is validated. GPU fan-out remains disabled; no native allocations migrate across generations.
+
+
+## Device loss after cached GPU intermediate — PR #59 merged (2026-12-30)
+
+- [x] Add deterministic regression: first GPU pass completes and is cached; the second dispatch reports terminal device loss.
+- [x] Verify CPU fallback renders the original ROI exactly once and no stale GPU readback occurs.
+- [x] Verify stale cached allocation is retired through its original generation owner; no native allocation is migrated.
+- [x] Exact-head Windows CI #1485 (run `52726774165`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `cf0eeab883cde702329a066b89749dd99bd4730d`.
+- [x] PR #59 squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
+
+This adds regression coverage, not automatic application-level recovery. Desktop event-loop integration and real-hardware loss/recreation validation remain outstanding; GPU fan-out remains disabled.
