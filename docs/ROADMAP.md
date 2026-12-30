@@ -461,15 +461,13 @@ This stage interprets metadata only. It does not apply camera matrices, perform 
 The merge commit has no matching `push` workflow run returned by the Actions query; do not claim a separate post-merge main-branch code CI pass.
 
 
-## DNG-aware ColorPlanes integration — PR work in progress
+## DNG-aware ColorPlanes integration — merged PR #77; Rawler extraction fix in PR #78
 
-- [x] Add a DNG-aware resolution boundary requiring the four-byte `DNGVersion` tag (50706); non-DNG metadata returns `None`.
-- [x] Resolve `ColorPlanes` from the BYTE count of `CFAPlaneColor` (50710); when absent, apply the DNG default RGB plane mapping only for an identified DNG CFA image.
-- [x] Add `DngProfileMetadata::from_dng_tags(tags, has_cfa)` to parse and validate profile dimensions against the resolved count in one operation.
-- [x] Add tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion, and four-plane profile validation.
-- [ ] Pass exact-head Windows CI and review the docs-inclusive diff before merge.
-- [ ] Validate the path against real DNG fixtures; existing public fixture corpus is Nikon D850 NEF, not DNG. Keep proprietary NEF interpretation separate.
+- [x] PR #77 squash-merged as `3650ce92f630de57844cdd56ac678bbcbe34dca2`.
+- [x] Added `dng_color_plane_count(tags, has_cfa)`: requires a four-byte BYTE `DNGVersion` tag 50706 before interpreting DNG-specific metadata.
+- [x] Resolve `ColorPlanes` from the BYTE count of `CFAPlaneColor` (50710); apply the DNG default three-plane mapping only for an identified DNG CFA image when the optional tag is absent.
+- [x] Added `DngProfileMetadata::from_dng_tags` to resolve the count, parse profile tags and validate matrix/vector dimensions in one operation.
+- [x] Exact-head Windows CI run `52826086838` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `19f32d76ca94f5932177cba4c547cecb1e8fb0cf`.
+- [ ] Validate the actual decoder-to-profile path against real DNG fixtures before treating the integration as complete.
 
-PR #77 validation note: first exact-head run `52822953259` found only `cargo fmt --check` differences in newly added tests. Formatting was corrected in follow-up commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; the docs-inclusive updated head requires a fresh full CI run.
-
-PR #77 CI follow-up: after formatting was corrected, run `52823129762` passed formatting, isolated regression and workspace tests, then Clippy found one `cloned_ref_to_slice_refs` warning in a test. Replaced the cloned one-element slice with `std::slice::from_ref` in commit `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU checks were skipped after Clippy failed; a fresh full run is required.
+A source review found that Rawler 0.8.0's DNG decoder constructs `RawImage` with an empty `dng_tags` map. PR #78 (`work/dng-rawler-tag-extraction-v1`) addresses this by parsing the DNG TIFF IFD tree through Rawler's public `GenericTiffReader`, extracting the bounded profile/plane tags, and adding synthetic TIFF integration tests plus a CC0 Ricoh GR III DNG fixture test. PR #78 exact-head CI is pending; do not merge until the real DNG fixture and full Windows matrix pass. This remains metadata-only; no matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
