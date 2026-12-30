@@ -45,7 +45,7 @@ The core exposes `dng_profile::DngProfileMetadata::from_tags` to interpret a bou
 - CameraCalibration1/2 and ForwardMatrix1/2;
 - AnalogBalance, AsShotNeutral and BaselineExposure.
 
-Matrix coefficients are converted from exact TIFF rational/signed-rational values (or floating-point payloads) to finite f64 values. Matrix payloads must contain 9 or 12 coefficients, and vector payloads must contain 3 or 4 positive values. Zero rational denominators, duplicate tags, invalid types, invalid lengths and missing illuminants for supplied color matrices are rejected. Tag identifiers and DNG-defined matrix domains are retained; the parser does not infer a transform direction or apply a matrix.
+Matrix coefficients are converted from exact TIFF rational/signed-rational values (or floating-point payloads) to finite f64 values. ColorMatrix and ForwardMatrix payloads must contain 9 or 12 coefficients; square CameraCalibration payloads must contain 9 or 16. AnalogBalance and AsShotNeutral vectors must contain 3 or 4 positive values. Zero rational denominators, duplicate tags, invalid types, invalid lengths and missing illuminants for supplied color matrices are rejected. Tag identifiers and DNG-defined matrix domains are retained; the parser does not infer a transform direction or apply a matrix.
 
 This is a typed metadata boundary, not a complete DCP implementation. Next steps are to validate matrix dimensions against sensor channel count, implement DNG-defined dual-illuminant interpolation and matrix composition with reference fixtures, then add profile hue/saturation maps and look tables. No camera-to-working-space transform is currently applied.
 
