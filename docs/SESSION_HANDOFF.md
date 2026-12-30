@@ -664,3 +664,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Unit tests cover consistent three-/four-plane profiles, cross-field dimension mismatch and invalid plane counts.
 - The API does not infer ColorPlanes, parse ReductionMatrix, compose matrices, interpolate illuminants or change RAW/GPU execution.
 - Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata, validate on reference fixtures, then implement DNG transform math only with independently verified numeric fixtures. Post-merge `main` CI run `52799914807` remains in progress.
+
+
+## DNG CFA plane-count source — PR #75 (in progress)
+
+- Working branch: `work/dng-cfa-plane-count-v2`.
+- Added `cfa_plane_color_count(dng_tags)`: reads the BYTE count of DNG `CFAPlaneColor` tag 50710, the tag whose count is defined as `ColorPlanes`.
+- Returns `None` if the tag is absent. It does not infer a 3-plane default, because callers must first establish that the source is DNG and the DNG default applies; do not infer proprietary NEF metadata from a missing DNG tag.
+- Tests cover 3-/4-byte counts, wrong TIFF type, invalid counts and duplicate tags.
+- Next: wire into the DNG profile validation path with a DNG-aware default policy and validate against real DNG fixtures. Keep NEF handling separate pending authoritative decoder metadata.
