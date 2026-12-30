@@ -427,12 +427,14 @@ This is test-only regression coverage; production behavior is unchanged. GPU fan
 Outstanding external pins, leases and submissions remain protected by deferred retirement. GPU fan-out remains disabled.
 
 
-## DNG camera-profile metadata — initial typed extraction (working branch)
+## DNG camera-profile metadata — merged PR #69 (2026-12-30)
 
-- [x] Add a typed parser for ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2.
+- [x] PR #69 squash-merged as `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`.
+- [x] Typed extraction for ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2.
 - [x] Validate TIFF value types, rational denominators, matrix/vector dimensions (including square 3×3/4×4 CameraCalibration), finite/positive values, duplicate tags and required illuminant associations.
+- [x] Exact-head Windows CI #1578 (run `52783386404`) passed on `631a28f72a1ecf8d06dee6d61e19d164f3a3aae4`: formatting, isolated cached cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - [ ] Validate parsed DNG matrix dimensions against sensor channel count and add reference-fixture assertions for representative camera metadata.
 - [ ] Implement DNG-defined dual-illuminant interpolation and camera-matrix composition with independently verified numeric fixtures.
 - [ ] Implement profile hue/saturation maps and look tables; connect camera characterization to the scene-linear working-space boundary.
 
-This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
+This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. Post-merge `main` CI is being verified separately. Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
