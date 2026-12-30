@@ -407,3 +407,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - [x] Verified cancellation after downstream dispatch while the upstream cached allocation was pinned/read-leased; cache retirement completed after execution returned.
 
 This remains regression-test coverage only; no production behavior changed. GPU fan-out remains disabled.
+
+## Device loss during final GPU readback — working branch (2026-12-30)
+
+- [x] Add deterministic mock injection for terminal device loss during the final resident-output readback, after both graph passes have completed and been cached.
+- [x] Verify the typed device-loss error triggers exactly one CPU fallback render.
+- [x] Verify both stale cached allocations are invalidated and retired through their original device owner.
+- [ ] Exact-head CI pending: isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+
+This covers a distinct terminal-loss boundary after successful GPU dispatches, complementing the existing dispatch-loss regression. No production behavior changed; GPU fan-out remains disabled.
