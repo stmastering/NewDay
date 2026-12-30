@@ -459,3 +459,13 @@ This stage interprets metadata only. It does not apply camera matrices, perform 
 - [ ] Next: connect this helper at the DNG profile validation boundary and exercise it against real DNG fixtures; keep proprietary NEF camera-plane interpretation separate unless the decoder exposes an authoritative source.
 
 The merge commit has no matching `push` workflow run returned by the Actions query; do not claim a separate post-merge main-branch code CI pass.
+
+
+## DNG-aware ColorPlanes integration — PR work in progress
+
+- [x] Add a DNG-aware resolution boundary requiring the four-byte `DNGVersion` tag (50706); non-DNG metadata returns `None`.
+- [x] Resolve `ColorPlanes` from the BYTE count of `CFAPlaneColor` (50710); when absent, apply the DNG default RGB plane mapping only for an identified DNG CFA image.
+- [x] Add `DngProfileMetadata::from_dng_tags(tags, has_cfa)` to parse and validate profile dimensions against the resolved count in one operation.
+- [x] Add tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion, and four-plane profile validation.
+- [ ] Pass exact-head Windows CI and review the docs-inclusive diff before merge.
+- [ ] Validate the path against real DNG fixtures; existing public fixture corpus is Nikon D850 NEF, not DNG. Keep proprietary NEF interpretation separate.
