@@ -32,7 +32,70 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($base)) {
             $base = "${{ github.event.before }}"
           }
-          if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+$') {
+          if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+
+          git diff --name-only "$base" HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unable to determine changed paths; refusing to skip Rust validation."
+          }
+          $changed = @(git diff --name-only "$base" HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -eq 0) {
+            throw "Changed-path detection failed or returned no paths."
+          }
+
+          $docsOnly = $true
+          foreach ($path in $changed) {
+            if ($path -notmatch '^(docs/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md)$') {
+              $docsOnly = $false
+              break
+            }
+          }
+
+          "base_sha=$base" >> $env:GITHUB_OUTPUT
+          "run_rust=$($docsOnly -eq $false)" >> $env:GITHUB_OUTPUT
+
+      - name: Validate documentation diff
+        if: steps.scope.outputs.run_rust == 'false'
+        shell: pwsh
+        run: |
+          git diff --check "${{ steps.scope.outputs.base_sha }}...HEAD"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Documentation diff contains whitespace errors."
+          }
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.scope.outputs.run_rust == 'true'
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify formatting
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Tests
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo test --workspace --all-targets --all-features
+
+      - name: Clippy
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: GPU feature check
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo check -p newday-core --features gpu-wgpu
+
+      - name: GPU feature tests
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo test -p newday-core --features gpu-wgpu
+) {
+            "run_rust=true" >> $env:GITHUB_OUTPUT
+            "base_sha=" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          git cat-file -e "$base^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            # Some push events report an unavailable pre-push SHA (for example,
+            # when a branch was force-updated). Never skip validation in that case.
             "run_rust=true" >> $env:GITHUB_OUTPUT
             "base_sha=" >> $env:GITHUB_OUTPUT
             exit 0
