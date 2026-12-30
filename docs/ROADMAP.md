@@ -391,7 +391,7 @@ This adds regression coverage, not automatic application-level recovery. Desktop
 - [x] Add a deterministic regression that pre-populates a generation-bound cache entry, then starts a downstream GPU dispatch while holding the cached entry's pin and read lease.
 - [x] Cancel immediately after the downstream submission is accepted; verify the submission synchronizes, no additional readback occurs, and the cached intermediate remains valid.
 - [x] Clear the cache after the cancelled call returns and verify the allocation retires, proving the execution released its pin/read lease.
-- [ ] Exact-head CI pending. The first isolated command used `--exact` without the fully qualified test path and therefore ran zero tests; corrected to a substring filter so the regression actually executes. The full Windows test process also exited with `STATUS_STACK_BUFFER_OVERRUN`; the next run executes the workspace suite serially to test whether parallel test execution is involved.
+- [x] Exact-head Windows CI #1528 (run `52756782216`) passed formatting, the isolated cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`. The initial zero-test filter and Windows stack-overrun investigation are resolved; the suite is serialized in CI.
 
 This covers cancellation during downstream work while an upstream cached allocation is leased. It does not change device-loss recovery policy or enable GPU fan-out.
 
