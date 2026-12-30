@@ -445,17 +445,22 @@ mod tests {
 
         let mut bytes = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
         bytes.extend_from_slice(&4_u16.to_le_bytes());
-        let mut entry = |tag: u16, field_type: u16, count: u32, value: [u8; 4]| {
+        fn append_entry(
+            bytes: &mut Vec<u8>,
+            tag: u16,
+            field_type: u16,
+            count: u32,
+            value: [u8; 4],
+        ) {
             bytes.extend_from_slice(&tag.to_le_bytes());
             bytes.extend_from_slice(&field_type.to_le_bytes());
             bytes.extend_from_slice(&count.to_le_bytes());
             bytes.extend_from_slice(&value);
-        };
-        entry(DNG_VERSION_TAG, 1, 4, [1, 4, 0, 0]);
-        entry(50_710, 1, 3, [0, 1, 2, 0]);
-        entry(50_721, 5, 9, 62_u32.to_le_bytes());
-        entry(50_778, 3, 1, [17, 0, 0, 0]);
-        drop(entry);
+        }
+        append_entry(&mut bytes, DNG_VERSION_TAG, 1, 4, [1, 4, 0, 0]);
+        append_entry(&mut bytes, 50_710, 1, 3, [0, 1, 2, 0]);
+        append_entry(&mut bytes, 50_721, 5, 9, 62_u32.to_le_bytes());
+        append_entry(&mut bytes, 50_778, 3, 1, [17, 0, 0, 0]);
         bytes.extend_from_slice(&0_u32.to_le_bytes());
         for _ in 0..9 {
             bytes.extend_from_slice(&1_u32.to_le_bytes());
