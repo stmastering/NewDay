@@ -215,3 +215,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - PR #72 squash-merged as `840534b8b45a627c3ab7c2362a96edd3aa6f420d`.
 - Exact-head CI run `52788548004` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Post-merge `main` CI run `52799914807` was still running when this record was prepared; its result must be checked before declaring post-merge validation complete.
+
+
+## 2026-12-30 — DNG CFA plane-count source (PR #75)
+
+- Added `cfa_plane_color_count(dng_tags)` to derive a 3-/4-plane count from the BYTE count of DNG tag `CFAPlaneColor` (50710), whose count is defined as `ColorPlanes`.
+- Missing tag returns `None`; no default is guessed and no proprietary NEF plane count is inferred.
+- Added tests for 3-/4-plane payloads, wrong TIFF type, invalid counts and duplicate tags.
