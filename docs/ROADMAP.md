@@ -384,3 +384,13 @@ This test targets the previously uncovered ordering: device loss after a success
 - [x] PR #59 squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
 
 This adds regression coverage, not automatic application-level recovery. Desktop event-loop integration and real-hardware loss/recreation validation remain outstanding; GPU fan-out remains disabled.
+
+
+## Cancellation while consuming a cached GPU intermediate — working branch (2026-12-30)
+
+- [x] Add a deterministic regression that pre-populates a generation-bound cache entry, then starts a downstream GPU dispatch while holding the cached entry's pin and read lease.
+- [x] Cancel immediately after the downstream submission is accepted; verify the submission synchronizes, no additional readback occurs, and the cached intermediate remains valid.
+- [x] Clear the cache after the cancelled call returns and verify the allocation retires, proving the execution released its pin/read lease.
+- [ ] Exact-head CI pending. This is test-only coverage; no production behavior is changed.
+
+This covers cancellation during downstream work while an upstream cached allocation is leased. It does not change device-loss recovery policy or enable GPU fan-out.
