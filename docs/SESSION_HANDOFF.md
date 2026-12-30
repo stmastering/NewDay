@@ -606,3 +606,13 @@ CI note (2026-12-30): the scheduled mock device-loss trigger was corrected to re
 - PR #59 also hardens CI scope detection: when a push base SHA is absent or unavailable locally, full Rust validation runs instead of failing before tests.
 - This is deterministic mock coverage, not automatic desktop recovery or real-hardware loss/recreation validation. No desktop shell/event loop exists yet. GPU fan-out remains disabled; native allocations never migrate across generations.
 - Next: inspect the remaining in-flight graph cancellation/recovery boundary for a distinct uncovered case; do not add UI recovery state before a desktop runtime exists. Keep the main architecture and existing safety gates intact.
+
+
+## Current continuation — cancellation with cached GPU read lease (2026-12-30)
+
+- Working branch: `work/gpu-cancel-with-cached-read-lease-v1`, based on `main` at `4c984349527664d27c277443039a2d3a57d4a3d7`.
+- Added `cancellation_during_downstream_dispatch_releases_cached_read_lease` in `crates/newday-core/src/graph_executor.rs`.
+- Test first populates the cache for the first node, then executes the two-node chain so the cached upstream allocation is pinned/read-leased while the downstream dispatch is submitted.
+- The mock cancels after accepting the downstream dispatch. Assertions cover synchronization, no additional readback, preserved cache entry, and successful retirement after `execute_cancellable_cached` returns and the cache is cleared.
+- This is test-only coverage. Exact-head CI is pending; do not merge until formatting, workspace tests, Clippy, GPU feature check/tests and docs validation pass.
+- If CI fails, inspect the exact failing step/log and fix the test or fixture. Do not change production behavior unless a demonstrated defect requires it. Keep GPU fan-out disabled and preserve generation-bound resource ownership.
