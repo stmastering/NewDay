@@ -343,3 +343,10 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 ## Cancellation regression validation
 
 The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
+
+## Cached GPU read-lease cancellation regression — merged (2026-12-30)
+
+- PR #61 adds deterministic coverage for cancellation after downstream dispatch acceptance while an upstream cached allocation is held by a cache pin and read lease.
+- The test verifies synchronization, no additional readback, preserved cache entry, and retirement after the cancelled call releases its lease and pin.
+- Exact-head Windows CI #1528 (run `52756782216`) passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
+- PR #61 squash-merged as `cdc96e96de04682333675de156524f6255d780e7`. Test-only change; production behavior unchanged. GPU fan-out remains disabled.
