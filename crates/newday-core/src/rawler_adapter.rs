@@ -12,7 +12,7 @@ use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
 const DNG_VERSION_TAG: u16 = 50_706;
-const DNG_PROFILE_TAGS: [u16; 11] = [
+const DNG_PROFILE_TAGS: [u16; 12] = [
     50_710, // CFAPlaneColor
     50_721, // ColorMatrix1
     50_722, // ColorMatrix2
@@ -24,6 +24,7 @@ const DNG_PROFILE_TAGS: [u16; 11] = [
     50_778, // CalibrationIlluminant1
     50_779, // CalibrationIlluminant2
     50_964, // ForwardMatrix1
+    50_965, // ForwardMatrix2
 ];
 
 fn gcd(mut a: usize, mut b: usize) -> usize {
@@ -454,6 +455,7 @@ mod tests {
         entry(50_710, 1, 3, [0, 1, 2, 0]);
         entry(50_721, 5, 9, 62_u32.to_le_bytes());
         entry(50_778, 3, 1, [17, 0, 0, 0]);
+        drop(entry);
         bytes.extend_from_slice(&0_u32.to_le_bytes());
         for _ in 0..9 {
             bytes.extend_from_slice(&1_u32.to_le_bytes());
