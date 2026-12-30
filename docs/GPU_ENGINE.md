@@ -320,4 +320,4 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Added a deterministic mock switch to trigger terminal device loss on a selected `dispatch_into` call.
 - Added a regression in which the first pass completes and enters the generation-bound cache, the second pass reports `GpuError::DeviceLost`, and the one-shot CPU graph renders the original ROI.
 - The test also explicitly extracts stale cache entries and retires them through the original owner after loss, asserting that no cached native buffer remains.
-- This is test-only coverage at this stage; no production API or runtime behavior is changed. Exact-head CI is pending.
+- This is test-only coverage at this stage; no production API or runtime behavior is changed. The initial Rust run found that the mock used the aggregate dispatch counter instead of a dispatch-into-only counter; the mock is corrected, and exact-head CI is pending.
