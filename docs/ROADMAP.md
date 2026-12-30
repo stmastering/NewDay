@@ -469,3 +469,5 @@ The merge commit has no matching `push` workflow run returned by the Actions que
 - [x] Add tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion, and four-plane profile validation.
 - [ ] Pass exact-head Windows CI and review the docs-inclusive diff before merge.
 - [ ] Validate the path against real DNG fixtures; existing public fixture corpus is Nikon D850 NEF, not DNG. Keep proprietary NEF interpretation separate.
+
+PR #77 validation note: first exact-head run `52822953259` found only `cargo fmt --check` differences in newly added tests. Formatting was corrected in follow-up commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; the docs-inclusive updated head requires a fresh full CI run.
