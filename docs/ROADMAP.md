@@ -416,3 +416,12 @@ This remains regression-test coverage only; no production behavior changed. GPU 
 - [x] Verified exactly one CPU fallback render and retirement of both stale cached allocations through their original device owner.
 
 This is test-only regression coverage; production behavior is unchanged. GPU fan-out remains disabled.
+
+## Automatic stale-cache retirement on GPU loss — working branch (2026-12-30)
+
+- [x] Move stale-cache invalidation and retirement into the production CPU-fallback path for typed terminal GPU device loss.
+- [x] Retire cached intermediates through their original generation-bound owner and poll/retry deferred retirements before returning the CPU result.
+- [x] Update dispatch-loss and final-readback-loss regressions to verify cleanup happens automatically rather than manually in the tests.
+- [ ] Exact-head Windows CI pending: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+
+This closes a production lifecycle gap: successful CPU fallback must not leave the failed executor's stale cache resident until an external caller remembers to clear it. GPU fan-out remains disabled.
