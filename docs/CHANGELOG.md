@@ -222,3 +222,9 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added `cfa_plane_color_count(dng_tags)` to derive a 3-/4-plane count from the BYTE count of DNG tag `CFAPlaneColor` (50710), whose count is defined as `ColorPlanes`.
 - Missing tag returns `None`; no default is guessed and no proprietary NEF plane count is inferred.
 - Added tests for 3-/4-plane payloads, wrong TIFF type, invalid counts and duplicate tags.
+
+## 2026-12-30 — DNG CFA plane-count source merged
+
+- PR #75 squash-merged as `e6bc70b925623115a029c8efd742d055110e5155`.
+- Exact-head Windows CI run `52800466471` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `8a8a66d342f7ca4748d27a1d3f5b5f19b55f875f`.
+- No separate `push` workflow run was returned for the merge commit; post-merge main-branch code CI is not claimed.
