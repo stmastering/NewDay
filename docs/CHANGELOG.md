@@ -135,3 +135,9 @@
 - Added `GpuExecutorGenerationManager` to replace the active executor/cache on device-generation changes and retire cached allocations through the old generation's retirement queue.
 - Added a regression test for invalidation, replacement, generation separation and explicit manager clearing.
 - Desktop runtime/event-loop wiring and end-to-end recovery under in-flight work remain outstanding. GPU fan-out remains disabled; no native allocations migrate across generations.
+
+## 2026-12-30 — Generation-bound cache retirement regression
+
+- Extended the GPU executor-generation test to populate the old generation's cache and retain an external read lease across replacement.
+- Verified that replacement clears the old cache without migrating allocations, the old retirement queue defers the leased allocation, and native budget usage returns to zero after the lease is released and retirement is polled.
+- Exact-head CI for this follow-up is pending.

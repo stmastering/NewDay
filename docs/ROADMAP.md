@@ -360,6 +360,7 @@ This is an ordering primitive above the existing `GpuDeviceLifecycle`, not a rep
 - [x] Allow graph executors to share the lifecycle-managed device owner.
 - [x] Add a manager that constructs a new executor/cache for a new owner and clears the detached executor's cache through its original retirement queue.
 - [x] Add regression coverage proving an invalidated generation is not returned as active and a replacement generation gets a distinct executor.
+- [x] Extend the regression to populate the old generation's cache, hold an external read lease across replacement, and verify retirement completes only through the original owner after the lease is released.
 - [ ] Wire the manager into the eventual desktop runtime/event loop after coordinator installation and drive retirement polling from that loop.
 - [ ] Add end-to-end recovery tests that cover in-flight graph work, outstanding resident handles and CPU fallback during device replacement.
 

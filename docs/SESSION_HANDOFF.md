@@ -574,3 +574,12 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added a regression test for invalidated old generation, new executor activation and manager clearing.
 - Next: integrate the coordinator and executor manager in the future desktop runtime, add end-to-end in-flight recovery/CPU fallback tests, and validate on real integrated/discrete GPUs.
 - Never reuse an executor/cache across generations; never migrate native allocations. GPU fan-out remains disabled.
+
+## Current continuation — generation-bound cache retirement regression (2026-12-30)
+
+- Working branch: `work/gpu-generation-cache-retirement-test-v1`, based on `main` after PR #55.
+- Extended the generation-manager regression to populate the old executor cache before invalidating its owner and installing a replacement generation.
+- The test retains an external cache pin and read lease across replacement. The manager clears the old cache through the old executor; the leased allocation is deferred by the original retirement queue and released only after the external lease/pin are dropped and retirement is polled.
+- The replacement executor is verified to start with an empty cache. Native allocations are never migrated between generations.
+- Exact-head CI is pending. Do not merge until formatting, workspace tests, Clippy, GPU feature check and GPU feature tests pass on the exact head.
+- Next: if the regression passes, retain it as coverage for cache retirement across generation changes. Then move to end-to-end recovery tests for in-flight graph work and CPU fallback; desktop event-loop integration remains deferred until a shell exists.
