@@ -656,11 +656,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata and add real-camera reference-fixture assertions, then implement DNG-defined dual-illuminant interpolation and matrix composition against independently verified numeric fixtures. Keep GPU fan-out disabled.
 
 
-## DNG profile dimension validation — PR #72 (in progress)
+## DNG profile dimension validation — PR #72 (merged)
 
-- Working branch: `work/dng-color-plane-validation-v1`.
+- PR #72 merged as `840534b8b45a627c3ab7c2362a96edd3aa6f420d`; exact-head CI run `52788548004` passed the complete Rust/GPU matrix.
 - Added `DngProfileMetadata::validate_color_planes(n)` as a separate validation gate because `ColorPlanes` belongs to the enclosing RAW/DNG metadata, not to an individual matrix payload.
 - Checks all present ColorMatrix/ForwardMatrix arrays as 3×n, CameraCalibration as n×n, and AnalogBalance/AsShotNeutral as n-element vectors for n=3 or n=4.
 - Unit tests cover consistent three-/four-plane profiles, cross-field dimension mismatch and invalid plane counts.
 - The API does not infer ColorPlanes, parse ReductionMatrix, compose matrices, interpolate illuminants or change RAW/GPU execution.
-- Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata, validate on reference fixtures, then implement DNG transform math only with independently verified numeric fixtures.
+- Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata, validate on reference fixtures, then implement DNG transform math only with independently verified numeric fixtures. Post-merge `main` CI run `52799914807` remains in progress.
