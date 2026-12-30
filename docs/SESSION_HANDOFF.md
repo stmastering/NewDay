@@ -687,3 +687,5 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Added tests for non-DNG tag collisions, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane matrix validation.
 - This is metadata-only. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
 - Exact-head CI and documentation review are pending. Existing fixture corpus is Nikon D850 NEF, not DNG; obtain/validate actual DNG fixtures before claiming end-to-end fixture coverage.
+
+PR #77 CI correction: run `52822953259` failed at `cargo fmt --check` only; no compile/tests ran. Corrected the reported formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`. Re-run full CI on the updated docs-inclusive head before considering merge.
