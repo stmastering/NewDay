@@ -352,7 +352,10 @@ No old GPU allocations are migrated to a replacement device. Callers must rerend
 This is an ordering primitive above the existing `GpuDeviceLifecycle`, not a replacement for it. GPU fan-out remains disabled; old native allocations are never migrated.
 
 
-## Generation-bound GPU executor state — working branch (2026-12-30)
+## Generation-bound GPU executor state — merged PR #54 (2026-12-30)
+
+- [x] Merge generation-bound executor manager into `main` after exact-head CI #1443 passed on `5947a266605f955e074318e6e7815c352ab27a4e`.
+- Merge commit: `5a2d6df10b3152328ff65d7ecdebf9143a75cfeb`.
 
 - [x] Allow graph executors to share the lifecycle-managed device owner.
 - [x] Add a manager that constructs a new executor/cache for a new owner and clears the detached executor's cache through its original retirement queue.

@@ -304,7 +304,9 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - GPU fan-out remains disabled. No native allocations are migrated across generations.
 
 
-## Generation-bound graph executor replacement — working branch (2026-12-30)
+## Generation-bound graph executor replacement — merged PR #54 (2026-12-30)
+
+- Exact-head Windows CI #1443 passed all required checks; merged into `main` as `5a2d6df10b3152328ff65d7ecdebf9143a75cfeb`.
 
 - Changed `GpuLinearChainExecutor` to retain the lifecycle-managed owner through `Arc<GpuDeviceOwner>`, while preserving the existing owned-owner constructors for standalone callers.
 - Added `GpuExecutorGenerationManager`: it installs a new executor/cache for a valid shared owner, detaches the previous executor and clears its cache through the old generation's retirement queue.
