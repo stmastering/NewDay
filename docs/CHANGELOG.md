@@ -248,5 +248,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Post-merge combined fixture workflow failed before decoding because raw.pixls.us timed out while downloading the first Nikon D850 NEF.
 - Added bounded retries, exponential backoff, 120-second request timeouts, User-Agent and partial-file cleanup to both D850+DNG and focused DNG fixture download scripts.
-- Enabled the combined D850 NEF + Ricoh DNG fixture corpus on pull requests; focused DNG-only workflow remains manual to avoid duplicate downloads.
+- Kept the combined D850 NEF + Ricoh DNG fixture corpus on scheduled/manual dispatch because raw.pixls.us was unreachable across five attempts; external fixture hosting no longer gates code PRs or main pushes.
 - Exact-head Rust CI and combined fixture validation are pending. This is a test-fixture network reliability fix, not a decoder code change.
