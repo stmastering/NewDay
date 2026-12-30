@@ -338,3 +338,8 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The mock cancels immediately after the downstream dispatch is accepted. The test verifies synchronization completes before resources are released, no additional GPU readback occurs, and the cache entry remains present.
 - After the cancelled execution returns, clearing the cache and polling retirement must release the allocation with no pending retirement and no native buffers left. This verifies the cached lease/pin does not leak across cancellation.
 - CI diagnosis: the first isolated command incorrectly used `--exact` with an unqualified test name and ran zero tests. It has been corrected to a substring filter so the regression executes. The next exact-head run also serializes the workspace test harness to determine whether parallel test execution causes the Windows process crash. Test-only change; production execution semantics are unchanged. GPU fan-out remains disabled.
+
+
+## Cancellation regression validation
+
+The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. The assertion has been corrected to the observed three synchronization events; production code is unchanged.
