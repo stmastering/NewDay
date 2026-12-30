@@ -590,5 +590,5 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Working branch: `work/gpu-loss-after-cached-pass-v1`, based on current `main` after merged PR #56.
 - Extended the GPU mock to trigger device loss on a selected dispatch number.
 - Added a regression for first-pass success/cache insertion followed by second-pass terminal device loss, one-shot CPU fallback, and explicit stale-cache retirement through the original generation owner.
-- This branch currently contains test-only changes. Exact-head formatting, workspace tests, Clippy, GPU feature check/tests and docs validation are pending; do not merge until they pass.
+- This branch currently contains test-only changes. The first Rust run passed formatting and 190 tests but caught the new scenario using the aggregate dispatch counter; the mock now tracks `dispatch_into` calls independently. Exact-head CI must pass formatting, workspace tests, Clippy, GPU feature check/tests and docs validation before merge.
 - No production behavior has been changed. GPU fan-out remains disabled, and native allocations are never migrated between device generations.
