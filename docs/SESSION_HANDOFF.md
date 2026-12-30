@@ -592,3 +592,6 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 - Added a regression for first-pass success/cache insertion followed by second-pass terminal device loss, one-shot CPU fallback, and explicit stale-cache retirement through the original generation owner.
 - This branch currently contains test-only changes. The first Rust run passed formatting and 190 tests but caught the new scenario using the aggregate dispatch counter; the mock now tracks `dispatch_into` calls independently. Exact-head CI must pass formatting, workspace tests, Clippy, GPU feature check/tests and docs validation before merge.
 - No production behavior has been changed. GPU fan-out remains disabled, and native allocations are never migrated between device generations.
+
+
+CI note (2026-12-30): the scheduled mock device-loss trigger was corrected to remain armed until its target `dispatch_into` call. The test still requires a clean exact-head CI run before merge.
