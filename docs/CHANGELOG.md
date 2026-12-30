@@ -198,4 +198,4 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added `dng_profile::DngProfileMetadata` to extract DNG ColorMatrix, CameraCalibration and ForwardMatrix pairs, calibration illuminants, AnalogBalance, AsShotNeutral and BaselineExposure from preserved typed TIFF tags.
 - Added validation for tag types, duplicate IDs, rational denominators, matrix/vector lengths, finite values and required illuminant associations; CameraCalibration is validated as a square 3×3 or 4×4 matrix, distinct from ColorMatrix/ForwardMatrix shapes.
 - Metadata extraction only; camera-matrix composition, dual-illuminant interpolation, profile hue/saturation maps, look tables and camera-to-working-space conversion remain unimplemented.
-- Windows CI validation pending.
+- Exact-head Windows CI #1578 (run `52783386404`) passed on `631a28f72a1ecf8d06dee6d61e19d164f3a3aae4`; PR #69 squash-merged as `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`. Post-merge `main` CI run `52784630604` was queued at the last check.

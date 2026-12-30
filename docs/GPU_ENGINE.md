@@ -366,3 +366,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Dispatch-loss and final-readback-loss regressions verify automatic cleanup by production fallback code.
 - Exact-head Windows CI run `52767923657` passed on `3087385590e652f27bd6dc32c209c9bd3444af22`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - PR #66 squash-merged as `f04833195bdb614e9e8f93c6cdf940f6b0e115a4`. GPU fan-out remains disabled.
+
+
+## DNG camera-profile metadata — merged PR #69 (2026-12-30)
+
+- Typed extraction now preserves DNG ColorMatrix, CameraCalibration and ForwardMatrix pairs, calibration illuminants, AnalogBalance, AsShotNeutral and BaselineExposure in the RAW metadata layer.
+- Exact-head Windows CI #1578 / run `52783386404` passed on `631a28f72a1ecf8d06dee6d61e19d164f3a3aae4`; PR #69 squash-merged as `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`.
+- This is not a GPU feature and does not change GPU scheduling, allocation, cache or fallback behavior. DCP matrix composition/interpolation and profile rendering remain unimplemented; GPU fan-out remains disabled.
