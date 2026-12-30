@@ -648,4 +648,4 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Cleanup uses the original owner's retirement queue, polls it and retries deferred cache retirement once. Outstanding external pins, leases and submissions remain protected by the existing deferred-retirement mechanism.
 - Dispatch-loss and final-readback-loss regressions now verify automatic cleanup by production code.
 - GPU fan-out remains disabled. Do not introduce desktop UI recovery state before a desktop shell/event loop exists.
-- Next: inspect the remaining GPU execution/cache lifecycle for a distinct, reproducible correctness gap; avoid speculative production changes.
+- Next: inspect the RAW camera-characterization boundary (DNG matrices, calibration illuminants, profile hue/saturation maps and camera-to-working-space conversion) and define a testable, staged DCP implementation. Keep GPU fan-out disabled; do not begin desktop UI recovery state before a desktop shell/event loop exists.
