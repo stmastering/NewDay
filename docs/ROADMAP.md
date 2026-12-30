@@ -430,7 +430,7 @@ Outstanding external pins, leases and submissions remain protected by deferred r
 ## DNG camera-profile metadata — initial typed extraction (working branch)
 
 - [x] Add a typed parser for ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2.
-- [x] Validate TIFF value types, rational denominators, matrix/vector dimensions, finite/positive values, duplicate tags and required illuminant associations.
+- [x] Validate TIFF value types, rational denominators, matrix/vector dimensions (including square 3×3/4×4 CameraCalibration), finite/positive values, duplicate tags and required illuminant associations.
 - [ ] Validate parsed DNG matrix dimensions against sensor channel count and add reference-fixture assertions for representative camera metadata.
 - [ ] Implement DNG-defined dual-illuminant interpolation and camera-matrix composition with independently verified numeric fixtures.
 - [ ] Implement profile hue/saturation maps and look tables; connect camera characterization to the scene-linear working-space boundary.
