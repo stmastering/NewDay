@@ -112,10 +112,7 @@ fn square_matrix(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfil
     Ok(values)
 }
 
-fn positive_vector(
-    tag: u16,
-    value: &RawDngTagValue,
-) -> Result<Vec<f64>, DngProfileError> {
+fn positive_vector(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfileError> {
     let values = numeric_values(tag, value)?;
     if (values.len() != 3 && values.len() != 4) || values.iter().any(|v| *v <= 0.0) {
         return Err(DngProfileError::InvalidVectorLength {
@@ -216,7 +213,10 @@ mod tests {
                 COLOR_MATRIX_1,
                 RawDngTagValue::SignedRational(
                     (0..9)
-                        .map(|n| RawSignedRational { numerator: n + 1, denominator: 10 })
+                        .map(|n| RawSignedRational {
+                            numerator: n + 1,
+                            denominator: 10,
+                        })
                         .collect(),
                 ),
             ),
@@ -224,25 +224,38 @@ mod tests {
                 COLOR_MATRIX_2,
                 RawDngTagValue::Rational(
                     (0..9)
-                        .map(|n| RawRational { numerator: n + 2, denominator: 10 })
+                        .map(|n| RawRational {
+                            numerator: n + 2,
+                            denominator: 10,
+                        })
                         .collect(),
                 ),
             ),
             tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
             tag(CALIBRATION_ILLUMINANT_2, RawDngTagValue::Short(vec![21])),
-            tag(ANALOG_BALANCE, RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 },
-                RawRational { numerator: 2, denominator: 1 },
-                RawRational { numerator: 1, denominator: 1 },
-            ])),
-            tag(AS_SHOT_NEUTRAL, RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 2 },
-                RawRational { numerator: 1, denominator: 1 },
-                RawRational { numerator: 3, denominator: 2 },
-            ])),
-            tag(BASELINE_EXPOSURE, RawDngTagValue::SignedRational(vec![
-                RawSignedRational { numerator: -1, denominator: 3 },
-            ])),
+            tag(
+                ANALOG_BALANCE,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 1, denominator: 1 },
+                    RawRational { numerator: 2, denominator: 1 },
+                    RawRational { numerator: 1, denominator: 1 },
+                ]),
+            ),
+            tag(
+                AS_SHOT_NEUTRAL,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 1, denominator: 2 },
+                    RawRational { numerator: 1, denominator: 1 },
+                    RawRational { numerator: 3, denominator: 2 },
+                ]),
+            ),
+            tag(
+                BASELINE_EXPOSURE,
+                RawDngTagValue::SignedRational(vec![RawSignedRational {
+                    numerator: -1,
+                    denominator: 3,
+                }]),
+            ),
         ];
         let profile = DngProfileMetadata::from_tags(&tags).unwrap();
         assert_eq!(profile.calibration_illuminant_1, Some(17));
@@ -259,7 +272,10 @@ mod tests {
         let tags = vec![tag(
             COLOR_MATRIX_1,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 };
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                };
                 9
             ]),
         )];
@@ -274,12 +290,17 @@ mod tests {
         let bad = vec![tag(
             BASELINE_EXPOSURE,
             RawDngTagValue::SignedRational(vec![
-                RawSignedRational { numerator: 1, denominator: 0 },
+                RawSignedRational {
+                    numerator: 1,
+                    denominator: 0,
+                },
             ]),
         )];
         assert_eq!(
             DngProfileMetadata::from_tags(&bad),
-            Err(DngProfileError::InvalidRationalDenominator(BASELINE_EXPOSURE))
+            Err(DngProfileError::InvalidRationalDenominator(
+                BASELINE_EXPOSURE
+            ))
         );
         let duplicate = vec![
             tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
@@ -296,7 +317,10 @@ mod tests {
         let tags = vec![tag(
             CAMERA_CALIBRATION_1,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 };
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                };
                 16
             ]),
         )];
@@ -306,7 +330,10 @@ mod tests {
         let invalid = vec![tag(
             CAMERA_CALIBRATION_1,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 };
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                };
                 12
             ]),
         )];
@@ -324,14 +351,26 @@ mod tests {
         let tags = vec![tag(
             AS_SHOT_NEUTRAL,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 },
-                RawRational { numerator: 0, denominator: 1 },
-                RawRational { numerator: 1, denominator: 1 },
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                },
+                RawRational {
+                    numerator: 0,
+                    denominator: 1,
+                },
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                },
             ]),
         )];
         assert!(matches!(
             DngProfileMetadata::from_tags(&tags),
-            Err(DngProfileError::InvalidVectorLength { tag: AS_SHOT_NEUTRAL, .. })
+            Err(DngProfileError::InvalidVectorLength {
+                tag: AS_SHOT_NEUTRAL,
+                ..
+            })
         ));
     }
 }
