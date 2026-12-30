@@ -398,7 +398,7 @@ mod tests {
             Some(3)
         );
         assert_eq!(
-            dng_color_plane_count(&[version.clone()], false).unwrap(),
+            dng_color_plane_count(std::slice::from_ref(&version), false).unwrap(),
             None
         );
 
