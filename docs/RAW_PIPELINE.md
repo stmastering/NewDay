@@ -86,3 +86,8 @@ Not implemented: float DNG support; complete CFA color labels; DCP matrix compos
 
 
 The DNG profile follow-up exposes `cfa_plane_color_count(dng_tags)`, which reads the count of DNG `CFAPlaneColor` tag 50710 only when its payload is the specified BYTE type. DNG defines this tag's count as `ColorPlanes`; the helper returns `None` when the tag is absent rather than guessing a value. Callers must apply the standard default only when they have established that the input is DNG and the default is applicable. Non-DNG NEF metadata must not be assigned a plane count from this tag's absence.
+
+
+## DNG-aware ColorPlanes resolution — working branch work/dng-profile-color-plane-integration-v1
+
+The profile boundary now adds `DngProfileMetadata::from_dng_tags(tags, has_cfa)`. It first requires a valid four-byte `DNGVersion` tag (50706), so ordinary proprietary RAW metadata is not treated as DNG merely because a numeric tag is present. For DNG inputs, `CFAPlaneColor` (50710) supplies the plane count from its BYTE element count. If that optional tag is absent on a DNG CFA image, the DNG-defined default `0,1,2` resolves to three planes. If the source is not identified as DNG, or is a non-CFA DNG without `CFAPlaneColor`, the method returns `None` rather than guessing. A resolved count is passed directly to `validate_color_planes`; the method returns the validated profile and count together. This remains metadata-only and does not apply camera transforms.
