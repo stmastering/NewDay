@@ -45,6 +45,7 @@ pub enum DngProfileError {
     InvalidVectorLength { tag: u16, actual: usize },
     InvalidValue(u16),
     InvalidRationalDenominator(u16),
+    InvalidColorPlaneCount(usize),
 }
 
 impl std::fmt::Display for DngProfileError {
@@ -194,6 +195,63 @@ impl DngProfileMetadata {
             return Err(DngProfileError::InvalidValue(CALIBRATION_ILLUMINANT_1));
         }
         Ok(result)
+    }
+
+    /// Validate every present profile field against the DNG camera color-space
+    /// dimensionality (ColorPlanes). This is separate from parsing because the
+    /// count is defined by the containing RAW/DNG metadata, not by matrix length.
+    pub fn validate_color_planes(&self, color_planes: usize) -> Result<(), DngProfileError> {
+        if color_planes != 3 && color_planes != 4 {
+            return Err(DngProfileError::InvalidColorPlaneCount(color_planes));
+        }
+
+        let rectangular_len = 3 * color_planes;
+        for (tag, values) in [
+            (COLOR_MATRIX_1, &self.color_matrix_1),
+            (COLOR_MATRIX_2, &self.color_matrix_2),
+            (FORWARD_MATRIX_1, &self.forward_matrix_1),
+            (FORWARD_MATRIX_2, &self.forward_matrix_2),
+        ] {
+            if let Some(values) = values {
+                if values.len() != rectangular_len {
+                    return Err(DngProfileError::InvalidMatrixLength {
+                        tag,
+                        actual: values.len(),
+                    });
+                }
+            }
+        }
+
+        let square_len = color_planes * color_planes;
+        for (tag, values) in [
+            (CAMERA_CALIBRATION_1, &self.camera_calibration_1),
+            (CAMERA_CALIBRATION_2, &self.camera_calibration_2),
+        ] {
+            if let Some(values) = values {
+                if values.len() != square_len {
+                    return Err(DngProfileError::InvalidMatrixLength {
+                        tag,
+                        actual: values.len(),
+                    });
+                }
+            }
+        }
+
+        for (tag, values) in [
+            (ANALOG_BALANCE, &self.analog_balance),
+            (AS_SHOT_NEUTRAL, &self.as_shot_neutral),
+        ] {
+            if let Some(values) = values {
+                if values.len() != color_planes {
+                    return Err(DngProfileError::InvalidVectorLength {
+                        tag,
+                        actual: values.len(),
+                    });
+                }
+            }
+        }
+
+        Ok(())
     }
 }
 
@@ -360,6 +418,136 @@ mod tests {
                 actual: 12
             })
         ));
+    }
+
+    #[test]
+    fn validates_three_and_four_color_plane_dimensions_consistently() {
+        let three_plane_tags = vec![
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
+            tag(
+                COLOR_MATRIX_1,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    9
+                ]),
+            ),
+            tag(
+                CAMERA_CALIBRATION_1,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    9
+                ]),
+            ),
+            tag(
+                ANALOG_BALANCE,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    3
+                ]),
+            ),
+        ];
+        let three_plane = DngProfileMetadata::from_tags(&three_plane_tags).unwrap();
+        three_plane.validate_color_planes(3).unwrap();
+        assert!(matches!(
+            three_plane.validate_color_planes(4),
+            Err(DngProfileError::InvalidMatrixLength {
+                tag: COLOR_MATRIX_1,
+                actual: 9
+            })
+        ));
+
+        let four_plane_tags = vec![
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
+            tag(
+                COLOR_MATRIX_1,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    12
+                ]),
+            ),
+            tag(
+                CAMERA_CALIBRATION_1,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    16
+                ]),
+            ),
+            tag(
+                ANALOG_BALANCE,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    4
+                ]),
+            ),
+            tag(
+                AS_SHOT_NEUTRAL,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    4
+                ]),
+            ),
+        ];
+        let four_plane = DngProfileMetadata::from_tags(&four_plane_tags).unwrap();
+        four_plane.validate_color_planes(4).unwrap();
+    }
+
+    #[test]
+    fn rejects_inconsistent_profile_dimensions_and_invalid_color_plane_count() {
+        let tags = vec![
+            tag(
+                CAMERA_CALIBRATION_1,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    9
+                ]),
+            ),
+            tag(
+                AS_SHOT_NEUTRAL,
+                RawDngTagValue::Rational(vec![
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1
+                    };
+                    4
+                ]),
+            ),
+        ];
+        let profile = DngProfileMetadata::from_tags(&tags).unwrap();
+        assert!(matches!(
+            profile.validate_color_planes(3),
+            Err(DngProfileError::InvalidVectorLength {
+                tag: AS_SHOT_NEUTRAL,
+                actual: 4
+            })
+        ));
+        assert_eq!(
+            profile.validate_color_planes(2),
+            Err(DngProfileError::InvalidColorPlaneCount(2))
+        );
     }
 
     #[test]
