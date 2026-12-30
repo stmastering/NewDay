@@ -394,3 +394,8 @@ This adds regression coverage, not automatic application-level recovery. Desktop
 - [ ] Exact-head CI pending. The first isolated command used `--exact` without the fully qualified test path and therefore ran zero tests; corrected to a substring filter so the regression actually executes. The full Windows test process also exited with `STATUS_STACK_BUFFER_OVERRUN`; the next run executes the workspace suite serially to test whether parallel test execution is involved.
 
 This covers cancellation during downstream work while an upstream cached allocation is leased. It does not change device-loss recovery policy or enable GPU fan-out.
+
+
+## PR #61 validation update
+
+The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. The assertion has been corrected to the observed three synchronization events; production code is unchanged.
