@@ -376,3 +376,6 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 
 DNG profile dimension validation (PR #72) is a CPU-side metadata correctness gate only. It does not change GPU scheduling, allocation, cache residency, dispatch, fallback or fan-out policy.
+
+
+DNG `CFAPlaneColor` count extraction (PR #74) is CPU-side metadata parsing only; it does not affect GPU scheduling, allocation, cache residency, dispatch, fallback or fan-out.
