@@ -330,3 +330,11 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - The test explicitly invalidates/extracts the stale cache entry and sends it through the original owner's retirement queue; the native allocation is released and no resource is transferred to a replacement generation.
 - Exact-head Windows CI #1485 (run `52726774165`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `cf0eeab883cde702329a066b89749dd99bd4730d`. PR #59 merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
 - Scope: deterministic mock regression only. This does not provide automatic desktop recovery or real-hardware device-loss validation. GPU fan-out remains disabled.
+
+
+## Cancellation while consuming a cached GPU intermediate — working branch (2026-12-30)
+
+- Added a regression that first populates the cache for an upstream node, then executes a downstream node with the cached allocation held through a read lease and cache pin.
+- The mock cancels immediately after the downstream dispatch is accepted. The test verifies synchronization completes before resources are released, no additional GPU readback occurs, and the cache entry remains present.
+- After the cancelled execution returns, clearing the cache and polling retirement must release the allocation with no pending retirement and no native buffers left. This verifies the cached lease/pin does not leak across cancellation.
+- Exact-head CI is pending. Test-only change; production execution semantics are unchanged. GPU fan-out remains disabled.
