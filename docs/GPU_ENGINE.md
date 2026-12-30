@@ -352,8 +352,9 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI #1528 (run `52756782216`) passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
 - PR #61 squash-merged as `cdc96e96de04682333675de156524f6255d780e7`. Test-only change; production behavior unchanged. GPU fan-out remains disabled.
 
-## Device loss during final resident readback — working branch (2026-12-30)
+## Device loss during final resident readback — merged PR #64 (2026-12-30)
 
 - Added a mock backend mode that reports typed `GpuError::DeviceLost` during final output readback, after both GPU passes have completed and their intermediates are cached.
-- Added regression coverage that verifies exactly one CPU fallback, one attempted GPU readback, both stale cache entries invalidated, and retirement through the original device owner.
-- Exact-head CI is pending. This is test-only coverage; no production behavior changed. GPU fan-out remains disabled.
+- Regression coverage verifies exactly one CPU fallback, one attempted GPU readback, both stale cache entries invalidated, and retirement through the original device owner.
+- Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`. Test-only coverage; production behavior unchanged. GPU fan-out remains disabled.
