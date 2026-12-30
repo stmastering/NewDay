@@ -8,6 +8,7 @@ pub mod gpu_allocation_budget;
 pub mod gpu_budget;
 pub mod gpu_cache;
 pub mod gpu_runtime;
+pub mod dng_profile;
 
 pub mod color {
     /// Linear-light RGB in the sRGB primaries. Values are not clamped: scene data
