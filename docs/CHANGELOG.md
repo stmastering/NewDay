@@ -163,4 +163,4 @@
 
 - Added test coverage for cancellation after a downstream GPU dispatch is accepted while an upstream cached allocation remains pinned and read-leased.
 - Verified submission synchronization, no additional readback, preserved cache contents, and successful retirement after the cancelled execution releases its lease and pin.
-- Formatting passed, but Windows workspace tests terminated with `STATUS_STACK_BUFFER_OVERRUN` without a reported assertion failure. CI now runs this regression in isolation first to localize the crash; no production behavior changed.
+- Formatting passed, but Windows workspace tests terminated with `STATUS_STACK_BUFFER_OVERRUN` without a reported assertion failure. The first isolated command was incorrectly combined with `--exact` and ran zero tests; this was corrected to a substring filter. The workspace suite is temporarily run with one test thread to determine whether parallel execution triggers the Windows crash. No production behavior changed.
