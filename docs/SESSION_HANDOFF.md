@@ -689,3 +689,5 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Exact-head CI and documentation review are pending. Existing fixture corpus is Nikon D850 NEF, not DNG; obtain/validate actual DNG fixtures before claiming end-to-end fixture coverage.
 
 PR #77 CI correction: run `52822953259` failed at `cargo fmt --check` only; no compile/tests ran. Corrected the reported formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`. Re-run full CI on the updated docs-inclusive head before considering merge.
+
+PR #77 latest CI: run `52823129762` passed formatting, isolated cached cancellation regression and workspace tests; Clippy failed on one unnecessary clone in a test (`cloned_ref_to_slice_refs`). Fixed with `std::slice::from_ref` in `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU check/tests were skipped after the failure. Await a fresh full CI on the updated head.
