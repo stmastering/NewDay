@@ -307,12 +307,10 @@ mod tests {
     fn rejects_zero_rational_denominator_and_duplicate_tags() {
         let bad = vec![tag(
             BASELINE_EXPOSURE,
-            RawDngTagValue::SignedRational(vec![
-                RawSignedRational {
-                    numerator: 1,
-                    denominator: 0,
-                },
-            ]),
+            RawDngTagValue::SignedRational(vec![RawSignedRational {
+                numerator: 1,
+                denominator: 0,
+            }]),
         )];
         assert_eq!(
             DngProfileMetadata::from_tags(&bad),
