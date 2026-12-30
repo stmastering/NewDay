@@ -1,0 +1,296 @@
+//! Typed extraction of DNG camera-profile metadata.
+//!
+//! This module preserves DNG matrix domains and calibration illuminants without
+//! applying an unverified camera-to-working-space transform. Matrix interpolation,
+//! hue/saturation maps, look tables and rendering remain separate future stages.
+
+use crate::raw::{RawDngTag, RawDngTagValue};
+
+const COLOR_MATRIX_1: u16 = 50_721;
+const COLOR_MATRIX_2: u16 = 50_722;
+const CAMERA_CALIBRATION_1: u16 = 50_723;
+const CAMERA_CALIBRATION_2: u16 = 50_724;
+const ANALOG_BALANCE: u16 = 50_727;
+const AS_SHOT_NEUTRAL: u16 = 50_728;
+const BASELINE_EXPOSURE: u16 = 50_730;
+const CALIBRATION_ILLUMINANT_1: u16 = 50_778;
+const CALIBRATION_ILLUMINANT_2: u16 = 50_779;
+const FORWARD_MATRIX_1: u16 = 50_964;
+const FORWARD_MATRIX_2: u16 = 50_965;
+
+/// DNG profile fields decoded from their original typed TIFF tag payloads.
+///
+/// Matrix coefficients remain row-major as exposed by the DNG tag. The caller
+/// must not assume a matrix direction beyond the tag's DNG-defined semantics.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DngProfileMetadata {
+    pub color_matrix_1: Option<Vec<f64>>,
+    pub color_matrix_2: Option<Vec<f64>>,
+    pub camera_calibration_1: Option<Vec<f64>>,
+    pub camera_calibration_2: Option<Vec<f64>>,
+    pub forward_matrix_1: Option<Vec<f64>>,
+    pub forward_matrix_2: Option<Vec<f64>>,
+    pub analog_balance: Option<Vec<f64>>,
+    pub as_shot_neutral: Option<Vec<f64>>,
+    pub baseline_exposure: Option<f64>,
+    pub calibration_illuminant_1: Option<u16>,
+    pub calibration_illuminant_2: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DngProfileError {
+    DuplicateTag(u16),
+    UnexpectedType(u16),
+    InvalidMatrixLength { tag: u16, actual: usize },
+    InvalidVectorLength { tag: u16, actual: usize },
+    InvalidValue(u16),
+    InvalidRationalDenominator(u16),
+}
+
+impl std::fmt::Display for DngProfileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for DngProfileError {}
+
+fn numeric_values(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfileError> {
+    let values = match value {
+        RawDngTagValue::Rational(values) => values
+            .iter()
+            .map(|v| {
+                if v.denominator == 0 {
+                    Err(DngProfileError::InvalidRationalDenominator(tag))
+                } else {
+                    Ok(f64::from(v.numerator) / f64::from(v.denominator))
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        RawDngTagValue::SignedRational(values) => values
+            .iter()
+            .map(|v| {
+                if v.denominator == 0 {
+                    Err(DngProfileError::InvalidRationalDenominator(tag))
+                } else {
+                    Ok(f64::from(v.numerator) / f64::from(v.denominator))
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        RawDngTagValue::Float(values) => values.iter().map(|v| f64::from(*v)).collect(),
+        RawDngTagValue::Double(values) => values.clone(),
+        _ => return Err(DngProfileError::UnexpectedType(tag)),
+    };
+    if values.iter().any(|v| !v.is_finite()) {
+        return Err(DngProfileError::InvalidValue(tag));
+    }
+    Ok(values)
+}
+
+fn matrix(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfileError> {
+    let values = numeric_values(tag, value)?;
+    // DNG camera spaces commonly have three or four native channels.
+    if values.len() != 9 && values.len() != 12 {
+        return Err(DngProfileError::InvalidMatrixLength {
+            tag,
+            actual: values.len(),
+        });
+    }
+    Ok(values)
+}
+
+fn positive_vector(
+    tag: u16,
+    value: &RawDngTagValue,
+) -> Result<Vec<f64>, DngProfileError> {
+    let values = numeric_values(tag, value)?;
+    if (values.len() != 3 && values.len() != 4) || values.iter().any(|v| *v <= 0.0) {
+        return Err(DngProfileError::InvalidVectorLength {
+            tag,
+            actual: values.len(),
+        });
+    }
+    Ok(values)
+}
+
+fn illuminant(tag: u16, value: &RawDngTagValue) -> Result<u16, DngProfileError> {
+    match value {
+        RawDngTagValue::Short(values) if values.len() == 1 => Ok(values[0]),
+        RawDngTagValue::Long(values) if values.len() == 1 => {
+            u16::try_from(values[0]).map_err(|_| DngProfileError::InvalidValue(tag))
+        }
+        _ => Err(DngProfileError::UnexpectedType(tag)),
+    }
+}
+
+fn scalar(tag: u16, value: &RawDngTagValue) -> Result<f64, DngProfileError> {
+    let values = numeric_values(tag, value)?;
+    if values.len() != 1 {
+        return Err(DngProfileError::InvalidVectorLength {
+            tag,
+            actual: values.len(),
+        });
+    }
+    Ok(values[0])
+}
+
+impl DngProfileMetadata {
+    /// Extract the DNG tags currently required to stage camera characterization.
+    /// Unknown tags remain untouched in RawMetadata and are deliberately ignored.
+    pub fn from_tags(tags: &[RawDngTag]) -> Result<Self, DngProfileError> {
+        let mut result = Self::default();
+        let mut seen = std::collections::BTreeSet::new();
+        for entry in tags {
+            if !seen.insert(entry.tag) {
+                return Err(DngProfileError::DuplicateTag(entry.tag));
+            }
+            match entry.tag {
+                COLOR_MATRIX_1 => result.color_matrix_1 = Some(matrix(entry.tag, &entry.value)?),
+                COLOR_MATRIX_2 => result.color_matrix_2 = Some(matrix(entry.tag, &entry.value)?),
+                CAMERA_CALIBRATION_1 => {
+                    result.camera_calibration_1 = Some(matrix(entry.tag, &entry.value)?)
+                }
+                CAMERA_CALIBRATION_2 => {
+                    result.camera_calibration_2 = Some(matrix(entry.tag, &entry.value)?)
+                }
+                FORWARD_MATRIX_1 => {
+                    result.forward_matrix_1 = Some(matrix(entry.tag, &entry.value)?)
+                }
+                FORWARD_MATRIX_2 => {
+                    result.forward_matrix_2 = Some(matrix(entry.tag, &entry.value)?)
+                }
+                ANALOG_BALANCE => {
+                    result.analog_balance = Some(positive_vector(entry.tag, &entry.value)?)
+                }
+                AS_SHOT_NEUTRAL => {
+                    result.as_shot_neutral = Some(positive_vector(entry.tag, &entry.value)?)
+                }
+                BASELINE_EXPOSURE => {
+                    result.baseline_exposure = Some(scalar(entry.tag, &entry.value)?)
+                }
+                CALIBRATION_ILLUMINANT_1 => {
+                    result.calibration_illuminant_1 = Some(illuminant(entry.tag, &entry.value)?)
+                }
+                CALIBRATION_ILLUMINANT_2 => {
+                    result.calibration_illuminant_2 = Some(illuminant(entry.tag, &entry.value)?)
+                }
+                _ => {}
+            }
+        }
+        if result.color_matrix_2.is_some() && result.calibration_illuminant_2.is_none() {
+            return Err(DngProfileError::InvalidValue(CALIBRATION_ILLUMINANT_2));
+        }
+        if result.color_matrix_1.is_some() && result.calibration_illuminant_1.is_none() {
+            return Err(DngProfileError::InvalidValue(CALIBRATION_ILLUMINANT_1));
+        }
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::raw::{RawRational, RawSignedRational};
+
+    fn tag(tag: u16, value: RawDngTagValue) -> RawDngTag {
+        RawDngTag { tag, value }
+    }
+
+    #[test]
+    fn extracts_dual_illuminant_matrices_and_calibration_data() {
+        let tags = vec![
+            tag(
+                COLOR_MATRIX_1,
+                RawDngTagValue::SignedRational(
+                    (0..9)
+                        .map(|n| RawSignedRational { numerator: n + 1, denominator: 10 })
+                        .collect(),
+                ),
+            ),
+            tag(
+                COLOR_MATRIX_2,
+                RawDngTagValue::Rational(
+                    (0..9)
+                        .map(|n| RawRational { numerator: n + 2, denominator: 10 })
+                        .collect(),
+                ),
+            ),
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
+            tag(CALIBRATION_ILLUMINANT_2, RawDngTagValue::Short(vec![21])),
+            tag(ANALOG_BALANCE, RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 },
+                RawRational { numerator: 2, denominator: 1 },
+                RawRational { numerator: 1, denominator: 1 },
+            ])),
+            tag(AS_SHOT_NEUTRAL, RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 2 },
+                RawRational { numerator: 1, denominator: 1 },
+                RawRational { numerator: 3, denominator: 2 },
+            ])),
+            tag(BASELINE_EXPOSURE, RawDngTagValue::SignedRational(vec![
+                RawSignedRational { numerator: -1, denominator: 3 },
+            ])),
+        ];
+        let profile = DngProfileMetadata::from_tags(&tags).unwrap();
+        assert_eq!(profile.calibration_illuminant_1, Some(17));
+        assert_eq!(profile.calibration_illuminant_2, Some(21));
+        assert_eq!(profile.color_matrix_1.as_ref().unwrap().len(), 9);
+        assert_eq!(profile.color_matrix_2.as_ref().unwrap()[0], 0.2);
+        assert_eq!(profile.analog_balance.as_ref().unwrap()[1], 2.0);
+        assert_eq!(profile.as_shot_neutral.as_ref().unwrap()[2], 1.5);
+        assert!((profile.baseline_exposure.unwrap() + 1.0 / 3.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn rejects_matrix_without_required_illuminant() {
+        let tags = vec![tag(
+            COLOR_MATRIX_1,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 };
+                9
+            ]),
+        )];
+        assert_eq!(
+            DngProfileMetadata::from_tags(&tags),
+            Err(DngProfileError::InvalidValue(CALIBRATION_ILLUMINANT_1))
+        );
+    }
+
+    #[test]
+    fn rejects_zero_rational_denominator_and_duplicate_tags() {
+        let bad = vec![tag(
+            BASELINE_EXPOSURE,
+            RawDngTagValue::SignedRational(vec![
+                RawSignedRational { numerator: 1, denominator: 0 },
+            ]),
+        )];
+        assert_eq!(
+            DngProfileMetadata::from_tags(&bad),
+            Err(DngProfileError::InvalidRationalDenominator(BASELINE_EXPOSURE))
+        );
+        let duplicate = vec![
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![21])),
+        ];
+        assert_eq!(
+            DngProfileMetadata::from_tags(&duplicate),
+            Err(DngProfileError::DuplicateTag(CALIBRATION_ILLUMINANT_1))
+        );
+    }
+
+    #[test]
+    fn rejects_non_positive_white_balance_vectors() {
+        let tags = vec![tag(
+            AS_SHOT_NEUTRAL,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 },
+                RawRational { numerator: 0, denominator: 1 },
+                RawRational { numerator: 1, denominator: 1 },
+            ]),
+        )];
+        assert!(matches!(
+            DngProfileMetadata::from_tags(&tags),
+            Err(DngProfileError::InvalidVectorLength { tag: AS_SHOT_NEUTRAL, .. })
+        ));
+    }
+}
