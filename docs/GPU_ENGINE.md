@@ -359,9 +359,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`. Test-only coverage; production behavior unchanged. GPU fan-out remains disabled.
 
-## Automatic cache retirement on terminal device loss — working branch (2026-12-30)
+## Automatic cache retirement on terminal device loss — merged PR #66 (2026-12-30)
 
-- The typed device-loss branch in `execute_with_cpu_fallback` now invalidates its generation-bound device owner and clears the executor cache before CPU rendering.
-- Cached allocations are transferred through the original owner's retirement queue; retirement polling and one deferred retry are performed. Outstanding external pins, leases and submissions remain protected by the existing queue and can remain deferred for later retry.
-- Dispatch-loss and final-readback-loss regressions now assert that cache entries and native mock buffers are retired by the fallback path itself; the tests no longer perform manual stale-cache cleanup.
-- Exact-head Windows CI is pending. This is a production lifecycle fix; GPU fan-out remains disabled.
+- `execute_with_cpu_fallback` now invalidates the failed generation-bound owner and clears the executor cache when typed terminal device loss triggers CPU fallback.
+- Cached allocations are retired through the original owner's queue. The path polls retirement and retries deferred cache retirement once; external pins, leases and submissions remain protected by the existing deferred-retirement mechanism.
+- Dispatch-loss and final-readback-loss regressions verify automatic cleanup by production fallback code.
+- Exact-head Windows CI run `52767923657` passed on `3087385590e652f27bd6dc32c209c9bd3444af22`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- PR #66 squash-merged as `f04833195bdb614e9e8f93c6cdf940f6b0e115a4`. GPU fan-out remains disabled.
