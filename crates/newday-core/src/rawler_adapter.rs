@@ -289,7 +289,16 @@ impl RawDecoder for RawlerDecoder {
             })
             .collect::<Vec<_>>();
         color_matrices.sort_by_key(|matrix| matrix.illuminant);
-        let dng_tags = Self::read_dng_tags(path)?;
+        let mut dng_tags = Self::read_dng_tags(path)?;
+        for (tag, value) in &image.dng_tags {
+            if !dng_tags.iter().any(|entry| entry.tag == *tag) {
+                dng_tags.push(RawDngTag {
+                    tag: *tag,
+                    value: Self::dng_tag_value(value),
+                });
+            }
+        }
+        dng_tags.sort_by_key(|entry| entry.tag);
         let samples = match image.data {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
