@@ -230,14 +230,16 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - No separate `push` workflow run was returned for the merge commit; post-merge main-branch code CI is not claimed.
 
 
-## 2026-12-30 — DNG-aware ColorPlanes integration (in progress)
+## 2026-12-30 — DNG-aware ColorPlanes integration merged (PR #77)
 
-- Added a guarded DNG ColorPlanes resolver that requires DNGVersion tag 50706 before interpreting DNG-specific metadata.
-- Uses the typed CFAPlaneColor BYTE count when present; applies the DNG default three-plane mapping only for an identified DNG CFA image when CFAPlaneColor is absent.
-- Added `DngProfileMetadata::from_dng_tags` to resolve the count, parse the profile and validate all matrix/vector dimensions in one operation.
-- Added tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane profile validation.
-- Exact-head CI is pending; real DNG fixture validation remains outstanding.
+- Added the guarded DNG profile entry point requiring DNGVersion tag 50706 and resolving ColorPlanes from CFAPlaneColor tag 50710 or the DNG-defined CFA default.
+- Added `DngProfileMetadata::from_dng_tags` to parse and validate profile dimensions at one boundary.
+- Exact-head Windows CI run `52826086838` passed the full formatting, regression, workspace, Clippy and GPU feature matrix on `19f32d76ca94f5932177cba4c547cecb1e8fb0cf`.
+- PR #77 squash-merged as `3650ce92f630de57844cdd56ac678bbcbe34dca2`.
 
-PR #77 validation correction: initial run `52822953259` found rustfmt-only differences in tests. Corrected formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; no code test or compile result is inferred from the skipped steps. Fresh exact-head CI is required.
+## 2026-12-30 — Rawler DNG tag extraction correction (PR #78, validation pending)
 
-PR #77 CI follow-up: run `52823129762` passed formatting, isolated regression and workspace tests, but Clippy found one unnecessary cloned reference in a test. Corrected in `5d482b900dc60a53109ffb9ff48a9e706030e87c`; GPU checks were skipped on that run. Fresh exact-head CI remains required.
+- Found that Rawler 0.8.0's DNG decoder constructs `RawImage` with an empty `dng_tags` map; the prior adapter copy therefore did not expose actual DNG profile tags.
+- Added a DNG-only TIFF IFD-tree read using Rawler's public `GenericTiffReader`, extracting the bounded DNGVersion, CFAPlaneColor and camera-profile tag set while preserving typed TIFF values.
+- Added synthetic TIFF-to-profile integration coverage and an opt-in real Ricoh GR III DNG fixture test. The CC0 fixture is fetched outside Git history and verified against a pinned SHA-256.
+- Exact-head Windows CI and real DNG fixture validation are pending. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
