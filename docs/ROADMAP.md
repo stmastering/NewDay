@@ -439,7 +439,7 @@ Outstanding external pins, leases and submissions remain protected by deferred r
 - [ ] Implement DNG-defined dual-illuminant interpolation and camera-matrix composition with independently verified numeric fixtures.
 - [ ] Implement profile hue/saturation maps and look tables; connect camera characterization to the scene-linear working-space boundary.
 
-This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. Post-merge `main` CI is being verified separately. Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
+This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. PR #69 post-merge `main` CI passed in run `52784630604`; PR #70 documentation sync merged as `4e914743dc8cb5f2e56d1a96acf7b0dab027c46d`, and PR #71 corrected the final CI record (main run `52788079140` passed). Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
 
 
 ## DNG profile dimension validation — PR #72 (in progress)
