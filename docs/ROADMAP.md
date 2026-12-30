@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-29. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798d`.
+Updated 2026-12-30. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798d`.
 
 ## Core foundation
 
@@ -425,3 +425,14 @@ This is test-only regression coverage; production behavior is unchanged. GPU fan
 - [x] Dispatch-loss and final-readback-loss regressions verify automatic cleanup by production code; stale cache entries and mock native buffers are gone after fallback.
 
 Outstanding external pins, leases and submissions remain protected by deferred retirement. GPU fan-out remains disabled.
+
+
+## DNG camera-profile metadata — initial typed extraction (working branch)
+
+- [x] Add a typed parser for ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2.
+- [x] Validate TIFF value types, rational denominators, matrix/vector dimensions (including square 3×3/4×4 CameraCalibration), finite/positive values, duplicate tags and required illuminant associations.
+- [ ] Validate parsed DNG matrix dimensions against sensor channel count and add reference-fixture assertions for representative camera metadata.
+- [ ] Implement DNG-defined dual-illuminant interpolation and camera-matrix composition with independently verified numeric fixtures.
+- [ ] Implement profile hue/saturation maps and look tables; connect camera characterization to the scene-linear working-space boundary.
+
+This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.

@@ -192,3 +192,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI run `52767923657` passed on `3087385590e652f27bd6dc32c209c9bd3444af22`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - PR #66 squash-merged as `f04833195bdb614e9e8f93c6cdf940f6b0e115a4`.
 - GPU fan-out remains disabled.
+
+## 2026-12-30 — Initial typed DNG camera-profile metadata
+
+- Added `dng_profile::DngProfileMetadata` to extract DNG ColorMatrix, CameraCalibration and ForwardMatrix pairs, calibration illuminants, AnalogBalance, AsShotNeutral and BaselineExposure from preserved typed TIFF tags.
+- Added validation for tag types, duplicate IDs, rational denominators, matrix/vector lengths, finite values and required illuminant associations; CameraCalibration is validated as a square 3×3 or 4×4 matrix, distinct from ColorMatrix/ForwardMatrix shapes.
+- Metadata extraction only; camera-matrix composition, dual-illuminant interpolation, profile hue/saturation maps, look tables and camera-to-working-space conversion remain unimplemented.
+- Windows CI validation pending.

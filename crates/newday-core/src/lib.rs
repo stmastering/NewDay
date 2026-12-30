@@ -4,6 +4,7 @@
 //! provides a sensor-only RAW adapter. CPU contracts remain deterministic and
 //! testable independently of the desktop shell and GPU backend.
 
+pub mod dng_profile;
 pub mod gpu_allocation_budget;
 pub mod gpu_budget;
 pub mod gpu_cache;

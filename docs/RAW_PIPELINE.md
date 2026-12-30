@@ -32,10 +32,22 @@ Known limitations are explicit:
 
 - Float DNG buffers return `UnsupportedSampleFormat`; they are not coerced to integers.
 - CFA colors other than red, green (including Fuji green) and blue are represented as `Extra`; richer sensor color labels are not yet retained.
-- All DNG/TIFF tag entries exposed by Rawler are retained by numeric tag ID and typed payload. Integer/floating values remain typed, rationals retain exact numerator/denominator pairs, ASCII retains parsed strings plus source bytes, and undefined/unknown values retain their byte payloads. The adapter does not yet interpret profile hue/sat maps, look tables, calibration semantics or other tags as a complete DCP; the transferred matrices are data, not a fully calibrated camera profile.
+- All DNG/TIFF tag entries exposed by Rawler are retained by numeric tag ID and typed payload. Integer/floating values remain typed, rationals retain exact numerator/denominator pairs, ASCII retains parsed strings plus source bytes, and undefined/unknown values retain their byte payloads. `dng_profile::DngProfileMetadata` now extracts ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2 with strict type, dimension, finiteness and rational-denominator checks. This is semantic metadata extraction only: it does not yet implement DCP matrix composition/interpolation, profile hue/sat maps, look tables or camera-to-working-space conversion.
 - The adapter does not yet expose decoder warnings or a verified statement about optical-black margin inclusion/cropping semantics.
 
 The core validates dimensions, bit depth, interleaved sample count, repeating CFA geometry, spatial black/white level maps, white-balance values, active/recommended areas and masked sensor areas. Level maps retain their own repeating width, height and component count. The core also provides an unclipped black-subtracted/white-normalized float conversion.
+
+## Typed DNG camera-profile metadata (initial stage)
+
+The core exposes `dng_profile::DngProfileMetadata::from_tags` to interpret a bounded set of DNG tags while preserving the original tag payloads in `RawMetadata`. The current parser extracts:
+
+- ColorMatrix1/2 and their CalibrationIlluminant1/2 identifiers;
+- CameraCalibration1/2 and ForwardMatrix1/2;
+- AnalogBalance, AsShotNeutral and BaselineExposure.
+
+Matrix coefficients are converted from exact TIFF rational/signed-rational values (or floating-point payloads) to finite f64 values. ColorMatrix and ForwardMatrix payloads must contain 9 or 12 coefficients; square CameraCalibration payloads must contain 9 or 16. AnalogBalance and AsShotNeutral vectors must contain 3 or 4 positive values. Zero rational denominators, duplicate tags, invalid types, invalid lengths and missing illuminants for supplied color matrices are rejected. Tag identifiers and DNG-defined matrix domains are retained; the parser does not infer a transform direction or apply a matrix.
+
+This is a typed metadata boundary, not a complete DCP implementation. Next steps are to validate matrix dimensions against sensor channel count, implement DNG-defined dual-illuminant interpolation and matrix composition with reference fixtures, then add profile hue/saturation maps and look tables. No camera-to-working-space transform is currently applied.
 
 ## Nikon D850 validation matrix
 
@@ -70,4 +82,4 @@ Implemented: RAW decoder trait; optional rawler 0.8.0 adapter; repeating CFA mod
 
 Implemented demosaic modes: conservative bilinear interpolation and Malvar-He-Cutler (MHC) 5×5 linear filters for all four standard 2×2 Bayer phases, after unclipped black/white normalization. MHC uses a two-pixel interior halo and falls back to bilinear at the outer two pixel rows/columns. The optional RCD mode uses Luis Sanz Rodríguez's GPL-3.0-only RCD 2.3 implementation through a separate C/Rust crate; it accepts scene-linear float mosaics, preserves values above 1.0, and retains bilinear edge pixels outside its four-pixel support. Enable it with the `rawtherapee-rcd` Cargo feature. No demosaic mode applies white balance, camera matrices or tone mapping. RCD provenance and modifications are recorded in `crates/newday-rcd/UPSTREAM.md` and `docs/THIRD_PARTY.md`. MHC is a gradient-corrected linear filter, not an edge-adaptive AHD method. Reference: Malvar, He and Cutler, “High-quality linear interpolation for demosaicing of Bayer-patterned color images”, ICASSP 2004, DOI: 10.1109/ICASSP.2004.1326587 (https://doi.org/10.1109/ICASSP.2004.1326587).
 
-Not implemented: float DNG support; complete CFA color labels; semantic DNG profile/DCP interpretation; camera-matrix interpolation; AHD/AMaZE/LMMSE Bayer demosaic; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
+Not implemented: float DNG support; complete CFA color labels; DCP matrix composition and dual-illuminant interpolation; profile hue/saturation maps and look tables; camera-matrix application into the working space; AHD/AMaZE/LMMSE Bayer demosaic; X-Trans/other CFA demosaic; rendered RAW pipeline; priority-aware tile scheduler.
