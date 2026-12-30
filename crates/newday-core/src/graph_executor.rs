@@ -2991,9 +2991,8 @@ mod gpu_resident_tests {
         assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
-        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 1);
 
-        // Device-loss fallback now invalidates and retires stale cache entries itself.
+        // Device-loss fallback invalidates and retires stale cache entries itself.
         assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 0);
         assert_eq!(gpu_executor.retirement.pending_count().unwrap(), 0);
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
@@ -3071,7 +3070,6 @@ mod gpu_resident_tests {
         assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
-        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 2);
 
         // Both cached intermediates are retired by the fallback path itself.
         assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 0);
