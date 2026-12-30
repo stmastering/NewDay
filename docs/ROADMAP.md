@@ -450,8 +450,12 @@ This stage interprets metadata only. It does not apply camera matrices, perform 
 - Next: connect the authoritative count from RAW/DNG metadata and validate real camera fixtures before implementing matrix composition. Post-merge `main` CI run `52799914807` is still running; do not mark the merge's main-branch CI complete until it passes.
 
 
-## DNG CFA plane-count source — PR #75 (in progress)
+## DNG CFA plane-count source — PR #75 (merged 2026-12-30)
 
-- Adds extraction of `ColorPlanes` from DNG `CFAPlaneColor` tag 50710, using its typed BYTE payload count (3 or 4).
-- Missing tag returns `None`; the helper does not guess defaults or treat absence in proprietary NEF metadata as evidence of a three-plane camera space.
-- Next: connect this helper at the DNG profile validation boundary and exercise it against real DNG fixtures; keep proprietary NEF camera-plane interpretation separate unless the decoder exposes an authoritative source.
+- [x] PR #75 squash-merged as `e6bc70b925623115a029c8efd742d055110e5155`.
+- [x] Added `cfa_plane_color_count(dng_tags)` to derive a 3-/4-plane count from the BYTE count of DNG tag `CFAPlaneColor` (50710), whose count is defined as `ColorPlanes`.
+- [x] Missing tag returns `None`; the helper does not guess defaults or treat absence in proprietary NEF metadata as evidence of a three-plane camera space.
+- [x] Exact-head Windows CI run `52800466471` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `8a8a66d342f7ca4748d27a1d3f5b5f19b55f875f`.
+- [ ] Next: connect this helper at the DNG profile validation boundary and exercise it against real DNG fixtures; keep proprietary NEF camera-plane interpretation separate unless the decoder exposes an authoritative source.
+
+The merge commit has no matching `push` workflow run returned by the Actions query; do not claim a separate post-merge main-branch code CI pass.
