@@ -289,6 +289,8 @@ impl RawDecoder for RawlerDecoder {
             })
             .collect::<Vec<_>>();
         color_matrices.sort_by_key(|matrix| matrix.illuminant);
+        // On-disk TIFF values are authoritative for modeled DNG tags; retain
+        // any additional decoder-provided tags outside the bounded extraction set.
         let mut dng_tags = Self::read_dng_tags(path)?;
         for (tag, value) in &image.dng_tags {
             if !dng_tags.iter().any(|entry| entry.tag == *tag) {
