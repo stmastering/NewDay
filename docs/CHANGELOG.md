@@ -196,6 +196,6 @@ The isolated regression now runs and exposed a test expectation error: the backe
 ## 2026-12-30 — Initial typed DNG camera-profile metadata
 
 - Added `dng_profile::DngProfileMetadata` to extract DNG ColorMatrix, CameraCalibration and ForwardMatrix pairs, calibration illuminants, AnalogBalance, AsShotNeutral and BaselineExposure from preserved typed TIFF tags.
-- Added validation for tag types, duplicate IDs, rational denominators, matrix/vector lengths, finite values and required illuminant associations.
+- Added validation for tag types, duplicate IDs, rational denominators, matrix/vector lengths, finite values and required illuminant associations; CameraCalibration is validated as a square 3×3 or 4×4 matrix, distinct from ColorMatrix/ForwardMatrix shapes.
 - Metadata extraction only; camera-matrix composition, dual-illuminant interpolation, profile hue/saturation maps, look tables and camera-to-working-space conversion remain unimplemented.
 - Windows CI validation pending.
