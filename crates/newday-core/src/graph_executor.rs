@@ -1023,7 +1023,7 @@ pub struct GpuLinearChainCacheIdentity {
 }
 
 pub struct GpuLinearChainExecutor {
-    device: GpuDeviceOwner,
+    device: Arc<GpuDeviceOwner>,
     cache: Mutex<GpuResidentCache>,
     retirement: GpuCacheRetirementQueue,
 }
@@ -1035,6 +1035,16 @@ impl GpuLinearChainExecutor {
     }
 
     pub fn with_cache_capacity(device: GpuDeviceOwner, capacity_bytes: u64) -> Self {
+        Self::with_shared_cache_capacity(Arc::new(device), capacity_bytes)
+    }
+
+    /// Construct an executor that shares the lifecycle-managed device owner.
+    /// The owner remains alive until this executor and its resident resources retire.
+    pub fn from_shared(device: Arc<GpuDeviceOwner>) -> Self {
+        Self::with_shared_cache_capacity(device, 256 * 1024 * 1024)
+    }
+
+    pub fn with_shared_cache_capacity(device: Arc<GpuDeviceOwner>, capacity_bytes: u64) -> Self {
         let generation = device.generation();
         Self {
             device,
@@ -1570,6 +1580,100 @@ impl GpuLinearChainError {
 pub enum GpuFallbackSource {
     Gpu,
     CpuAfterDeviceLoss,
+}
+
+/// Owns the currently usable GPU executor and replaces it at device-generation
+/// boundaries. Every executor is constructed with the exact shared owner returned
+/// by the lifecycle coordinator; caches are never reused across generations.
+pub struct GpuExecutorGenerationManager {
+    capacity_bytes: u64,
+    active: Mutex<Option<Arc<GpuLinearChainExecutor>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuExecutorGenerationError {
+    LockPoisoned,
+    InvalidOwner,
+    PreviousCacheRetirement(String),
+}
+
+impl fmt::Display for GpuExecutorGenerationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuExecutorGenerationError {}
+
+impl GpuExecutorGenerationManager {
+    pub fn new(capacity_bytes: u64) -> Self {
+        Self {
+            capacity_bytes,
+            active: Mutex::new(None),
+        }
+    }
+
+    /// Install a fresh executor for a successfully installed device owner.
+    ///
+    /// The previous executor is detached first, then its cache entries are sent
+    /// through that executor's generation-bound retirement queue. Existing
+    /// external executor handles remain bound to the invalidated old owner and
+    /// cannot submit work to the replacement device.
+    ///
+    /// The owner is validated while holding the manager lock so an owner that
+    /// was invalidated before replacement cannot become the visible executor.
+    pub fn install(
+        &self,
+        owner: Arc<GpuDeviceOwner>,
+    ) -> Result<Arc<GpuLinearChainExecutor>, GpuExecutorGenerationError> {
+        let mut active = self
+            .active
+            .lock()
+            .map_err(|_| GpuExecutorGenerationError::LockPoisoned)?;
+        if !owner.is_valid() {
+            return Err(GpuExecutorGenerationError::InvalidOwner);
+        }
+        let replacement = Arc::new(GpuLinearChainExecutor::with_shared_cache_capacity(
+            owner,
+            self.capacity_bytes,
+        ));
+        let previous = active.replace(Arc::clone(&replacement));
+        drop(active);
+        if let Some(previous) = previous {
+            previous.clear_cache().map_err(|error| {
+                GpuExecutorGenerationError::PreviousCacheRetirement(error.to_string())
+            })?;
+        }
+        Ok(replacement)
+    }
+
+    /// Return the active executor only while its device generation remains valid.
+    pub fn active(
+        &self,
+    ) -> Result<Option<Arc<GpuLinearChainExecutor>>, GpuExecutorGenerationError> {
+        let active = self
+            .active
+            .lock()
+            .map_err(|_| GpuExecutorGenerationError::LockPoisoned)?
+            .as_ref()
+            .map(Arc::clone);
+        Ok(active.filter(|executor| executor.device.is_valid()))
+    }
+
+    /// Detach the active executor and explicitly retire its cached allocations.
+    pub fn clear(&self) -> Result<(), GpuExecutorGenerationError> {
+        let previous = self
+            .active
+            .lock()
+            .map_err(|_| GpuExecutorGenerationError::LockPoisoned)?
+            .take();
+        if let Some(previous) = previous {
+            previous.clear_cache().map_err(|error| {
+                GpuExecutorGenerationError::PreviousCacheRetirement(error.to_string())
+            })?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -3129,6 +3233,34 @@ mod gpu_resident_tests {
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 2);
         assert_eq!(backend.buffers.lock().unwrap().len(), 2);
+    }
+    #[test]
+    fn generation_manager_replaces_executor_and_never_reuses_old_generation() {
+        let manager = GpuExecutorGenerationManager::new(1024 * 1024);
+        let first_backend = MockGpu::new();
+        let first_owner = Arc::new(test_device(&first_backend));
+        let first_executor = manager.install(Arc::clone(&first_owner)).unwrap();
+
+        first_owner.invalidate();
+        assert!(manager.active().unwrap().is_none());
+
+        let second_backend = MockGpu::new();
+        let second_owner = Arc::new(test_device(&second_backend));
+        let second_executor = manager.install(Arc::clone(&second_owner)).unwrap();
+
+        assert!(!first_executor.device.is_valid());
+        assert!(second_executor.device.is_valid());
+        assert!(Arc::ptr_eq(
+            &manager.active().unwrap().unwrap(),
+            &second_executor
+        ));
+        assert_ne!(
+            first_executor.device.generation(),
+            second_executor.device.generation()
+        );
+
+        manager.clear().unwrap();
+        assert!(manager.active().unwrap().is_none());
     }
 }
 #[cfg(test)]

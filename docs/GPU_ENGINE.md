@@ -300,5 +300,14 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Adapter/device creation remains outside coordinator/lifecycle locks. Failed creation leaves the active owner unchanged and invalidates older pending candidates by keeping its request as the newest issued ticket.
 - The existing `request_into_lifecycle_async` remains available for callers that already serialize recreation themselves; concurrent application recovery should use the runtime-coordinated entry point.
 - Added a fallback-adapter integration regression that performs two coordinated async wgpu creations and verifies the installed request sequence, generation replacement and old-owner invalidation.
-- The coordinator still does not rebuild graph executor/cache instances or provide UI recovery state. Existing `GpuLinearChainExecutor` instances remain bound to their original owner generation and must not be reused after replacement; construct a new executor/cache for the new owner and explicitly drain the old generation.
+- `GpuExecutorGenerationManager` now provides generation-bound executor replacement: it creates a fresh `GpuLinearChainExecutor` and cache from the exact shared owner, detaches the previous executor and sends its cached allocations through that generation's retirement queue. It does not provide UI recovery state.
 - GPU fan-out remains disabled. No native allocations are migrated across generations.
+
+
+## Generation-bound graph executor replacement — working branch (2026-12-30)
+
+- Changed `GpuLinearChainExecutor` to retain the lifecycle-managed owner through `Arc<GpuDeviceOwner>`, while preserving the existing owned-owner constructors for standalone callers.
+- Added `GpuExecutorGenerationManager`: it installs a new executor/cache for a valid shared owner, detaches the previous executor and clears its cache through the old generation's retirement queue.
+- Existing external handles to a replaced executor remain bound to the old owner. Once that owner is invalidated, they cannot submit work to the replacement device; cached native allocations are never transferred across generations.
+- Added a regression test for invalidating the old owner, installing a second generation, checking that the manager exposes only the new executor, and clearing the active executor.
+- This is reusable core lifecycle plumbing, not yet wired automatically into a desktop app event loop. The app must call the manager after a successful coordinator installation and poll lifecycle retirement.
