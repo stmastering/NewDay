@@ -1917,13 +1917,16 @@ mod gpu_resident_tests {
         ) -> Result<GpuSubmission, GpuError> {
             self.dispatches.fetch_add(1, Ordering::Relaxed);
             let dispatch_into_call = self.dispatch_into_calls.fetch_add(1, Ordering::Relaxed) + 1;
+            let lose_on_number = {
+                let mut configured = self.lose_on_dispatch_into_number.lock().unwrap();
+                if configured.is_some_and(|number| number == dispatch_into_call) {
+                    configured.take().is_some()
+                } else {
+                    false
+                }
+            };
             if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap())
-                || self
-                    .lose_on_dispatch_into_number
-                    .lock()
-                    .unwrap()
-                    .take()
-                    .is_some_and(|number| number == dispatch_into_call)
+                || lose_on_number
             {
                 self.device_lost.store(true, Ordering::SeqCst);
                 return Err(GpuError::DeviceLost("injected mock device loss".into()));
