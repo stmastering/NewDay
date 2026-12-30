@@ -2992,7 +2992,6 @@ mod gpu_resident_tests {
         assert!(gpu_executor.device.refresh_device_state().is_some());
     }
 
-
     #[test]
     fn device_loss_during_final_readback_falls_back_and_retires_stale_cache() {
         let backend = MockGpu::new();
