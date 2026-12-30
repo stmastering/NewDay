@@ -201,3 +201,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI #1578 (run `52783386404`) passed on `631a28f72a1ecf8d06dee6d61e19d164f3a3aae4`; PR #69 squash-merged as `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`.
 - Post-merge `main` CI run `52784630604` completed successfully on `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
 - PR #70 documentation synchronization squash-merged as `4e914743dc8cb5f2e56d1a96acf7b0dab027c46d`; documentation-only main CI run `52787838999` completed successfully (documentation diff validation passed; Rust checks correctly skipped).
+
+
+## 2026-12-30 — DNG profile dimensional validation (PR #72)
+
+- Added `DngProfileMetadata::validate_color_planes(n)` to cross-check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) values against a caller-supplied 3/4-plane camera color space.
+- Added tests for valid three-/four-plane profiles, inconsistent cross-field dimensions and unsupported plane counts.
+- Metadata-only API; no inference of ColorPlanes, ReductionMatrix parsing, interpolation, matrix composition, rendering or GPU behavior.
