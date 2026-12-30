@@ -382,3 +382,6 @@ DNG `CFAPlaneColor` count extraction (PR #75) is CPU-side metadata parsing only;
 
 
 DNG-aware ColorPlanes resolution is a CPU-side metadata validation step (`DngProfileMetadata::from_dng_tags`). It requires DNGVersion before applying DNG defaults and does not affect GPU scheduling, allocations, cache residency, dispatch, fallback or fan-out.
+## DNG profile metadata follow-up — PR #78
+
+The Rawler DNG tag extraction correction is CPU-side container metadata work only. It reparses the DNG TIFF IFD tree to recover the bounded profile/ColorPlanes tags that Rawler 0.8.0 currently leaves out of `RawImage::dng_tags`. It does not alter GPU scheduling, allocation, cache residency, dispatch, device-loss fallback or fan-out. GPU fan-out remains disabled.
