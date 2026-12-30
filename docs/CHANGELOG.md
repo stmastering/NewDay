@@ -126,7 +126,10 @@
 - Exact-head Windows CI #1420 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests; merged in PR #53 as `407b06ca7d02bbe2c0e7825962ccef11541dc30f`.
 
 
-## 2026-12-30 — Generation-bound GPU executor manager (working branch)
+## 2026-12-30 — Generation-bound GPU executor manager (merged PR #54)
+
+- Exact-head Windows CI #1443 passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `5947a266605f955e074318e6e7815c352ab27a4e`.
+- Squash-merged into `main` as `5a2d6df10b3152328ff65d7ecdebf9143a75cfeb`.
 
 - Added shared-owner constructors for `GpuLinearChainExecutor` so executor lifetime can follow the lifecycle-managed `Arc<GpuDeviceOwner>`.
 - Added `GpuExecutorGenerationManager` to replace the active executor/cache on device-generation changes and retire cached allocations through the old generation's retirement queue.
