@@ -237,3 +237,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added `DngProfileMetadata::from_dng_tags` to resolve the count, parse the profile and validate all matrix/vector dimensions in one operation.
 - Added tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane profile validation.
 - Exact-head CI is pending; real DNG fixture validation remains outstanding.
+
+PR #77 validation correction: initial run `52822953259` found rustfmt-only differences in tests. Corrected formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; no code test or compile result is inferred from the skipped steps. Fresh exact-head CI is required.
