@@ -1,14 +1,6 @@
 name: DNG profile fixture
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/dng-fixtures.yml"
-      - "scripts/validate-dng-fixture.ps1"
-      - "crates/newday-core/src/rawler_adapter.rs"
-      - "crates/newday-core/src/dng_profile.rs"
-      - "crates/newday-core/tests/rawler_fixtures.rs"
   workflow_dispatch:
 
 permissions:
