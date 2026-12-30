@@ -3234,6 +3234,34 @@ mod gpu_resident_tests {
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 2);
         assert_eq!(backend.buffers.lock().unwrap().len(), 2);
     }
+    #[test]
+    fn generation_manager_replaces_executor_and_never_reuses_old_generation() {
+        let manager = GpuExecutorGenerationManager::new(1024 * 1024);
+        let first_backend = MockGpu::new();
+        let first_owner = Arc::new(test_device(&first_backend));
+        let first_executor = manager.install(Arc::clone(&first_owner)).unwrap();
+
+        first_owner.invalidate();
+        assert!(manager.active().unwrap().is_none());
+
+        let second_backend = MockGpu::new();
+        let second_owner = Arc::new(test_device(&second_backend));
+        let second_executor = manager.install(Arc::clone(&second_owner)).unwrap();
+
+        assert!(!first_executor.device.is_valid());
+        assert!(second_executor.device.is_valid());
+        assert!(Arc::ptr_eq(
+            &manager.active().unwrap().unwrap(),
+            &second_executor
+        ));
+        assert_ne!(
+            first_executor.device.generation(),
+            second_executor.device.generation()
+        );
+
+        manager.clear().unwrap();
+        assert!(manager.active().unwrap().is_none());
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -3831,32 +3859,4 @@ mod wgpu_residency_tests {
         }
     }
 
-    #[test]
-    fn generation_manager_replaces_executor_and_never_reuses_old_generation() {
-        let manager = GpuExecutorGenerationManager::new(1024 * 1024);
-        let first_backend = MockGpu::new();
-        let first_owner = Arc::new(test_device(&first_backend));
-        let first_executor = manager.install(Arc::clone(&first_owner)).unwrap();
-
-        first_owner.invalidate();
-        assert!(manager.active().unwrap().is_none());
-
-        let second_backend = MockGpu::new();
-        let second_owner = Arc::new(test_device(&second_backend));
-        let second_executor = manager.install(Arc::clone(&second_owner)).unwrap();
-
-        assert!(!first_executor.device.is_valid());
-        assert!(second_executor.device.is_valid());
-        assert!(Arc::ptr_eq(
-            &manager.active().unwrap().unwrap(),
-            &second_executor
-        ));
-        assert_ne!(
-            first_executor.device.generation(),
-            second_executor.device.generation()
-        );
-
-        manager.clear().unwrap();
-        assert!(manager.active().unwrap().is_none());
-    }
 }
