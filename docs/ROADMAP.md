@@ -448,3 +448,10 @@ This stage interprets metadata only. It does not apply camera matrices, perform 
 - Adds `DngProfileMetadata::validate_color_planes(n)` to check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) fields against a caller-supplied DNG ColorPlanes count.
 - Supports the currently modeled 3- and 4-plane camera spaces. This does not infer ColorPlanes, parse ReductionMatrix tags, interpolate illuminants or apply any camera transform.
 - Next: connect the authoritative count from RAW/DNG metadata and validate real camera fixtures before implementing matrix composition. Post-merge `main` CI run `52799914807` is still running; do not mark the merge's main-branch CI complete until it passes.
+
+
+## DNG CFA plane-count source — PR #75 (in progress)
+
+- Adds extraction of `ColorPlanes` from DNG `CFAPlaneColor` tag 50710, using its typed BYTE payload count (3 or 4).
+- Missing tag returns `None`; the helper does not guess defaults or treat absence in proprietary NEF metadata as evidence of a three-plane camera space.
+- Next: connect this helper at the DNG profile validation boundary and exercise it against real DNG fixtures; keep proprietary NEF camera-plane interpretation separate unless the decoder exposes an authoritative source.
