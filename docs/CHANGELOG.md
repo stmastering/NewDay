@@ -208,3 +208,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added `DngProfileMetadata::validate_color_planes(n)` to cross-check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) values against a caller-supplied 3/4-plane camera color space.
 - Added tests for valid three-/four-plane profiles, inconsistent cross-field dimensions and unsupported plane counts.
 - Metadata-only API; no inference of ColorPlanes, ReductionMatrix parsing, interpolation, matrix composition, rendering or GPU behavior.
+
+
+## 2026-12-30 — DNG profile dimension validation merged
+
+- PR #72 squash-merged as `840534b8b45a627c3ab7c2362a96edd3aa6f420d`.
+- Exact-head CI run `52788548004` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Post-merge `main` CI run `52799914807` was still running when this record was prepared; its result must be checked before declaring post-merge validation complete.
