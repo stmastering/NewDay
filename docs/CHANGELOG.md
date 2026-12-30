@@ -237,9 +237,16 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head Windows CI run `52826086838` passed the full formatting, regression, workspace, Clippy and GPU feature matrix on `19f32d76ca94f5932177cba4c547cecb1e8fb0cf`.
 - PR #77 squash-merged as `3650ce92f630de57844cdd56ac678bbcbe34dca2`.
 
-## 2026-12-30 — Rawler DNG tag extraction correction (PR #78, validation pending)
+## 2026-12-30 — Rawler DNG tag extraction correction (PR #78, merged)
 
 - Found that Rawler 0.8.0's DNG decoder constructs `RawImage` with an empty `dng_tags` map; the prior adapter copy therefore did not expose actual DNG profile tags.
 - Added a DNG-only TIFF IFD-tree read using Rawler's public `GenericTiffReader`, extracting the bounded DNGVersion, CFAPlaneColor and camera-profile tag set while preserving typed TIFF values.
 - Added synthetic TIFF-to-profile integration coverage and an opt-in real Ricoh GR III DNG fixture test. The CC0 fixture is fetched outside Git history and verified against a pinned SHA-256. The DNG 1.2 sample omits optional CFAPlaneColor, so the real-fixture test exercises the DNG default three-plane mapping.
-- Real CC0 Ricoh GR III DNG fixture workflow run `52832439324` passed: CFA present, CFAPlaneColor absent, DNG default resolved to three planes, both nine-coefficient ColorMatrices and illuminants 17/21 extracted. Exact-head Windows Rust/GPU run `52832439262` passed formatting, isolated cancellation regression, 182 workspace tests, Clippy, GPU feature check and GPU feature tests. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
+- Real CC0 Ricoh GR III DNG fixture workflow run `52832439324` passed: CFA present, CFAPlaneColor absent, DNG default resolved to three planes, both nine-coefficient ColorMatrices and illuminants 17/21 extracted. Exact-head Windows Rust/GPU run `52832439262` passed formatting, isolated cancellation regression, 182 workspace tests, Clippy, GPU feature check and GPU feature tests. PR #78 squash-merged as `ef50baa45acc348925d306c691fd50c05aa2b46c`. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
+
+## 2026-12-30 — RAW fixture download retry (PR #79, validation pending)
+
+- Post-merge combined fixture workflow failed before decoding because raw.pixls.us timed out while downloading the first Nikon D850 NEF.
+- Added bounded retries, exponential backoff, 120-second request timeouts, User-Agent and partial-file cleanup to both D850+DNG and focused DNG fixture download scripts.
+- Enabled the combined D850 NEF + Ricoh DNG fixture corpus on pull requests; focused DNG-only workflow remains manual to avoid duplicate downloads.
+- Exact-head Rust CI and combined fixture validation are pending. This is a test-fixture network reliability fix, not a decoder code change.
