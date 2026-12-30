@@ -3321,7 +3321,14 @@ mod gpu_resident_tests {
         assert_eq!(retried.deferred, 0);
         assert_eq!(retried.submitted.len(), 1);
         first_executor.device.poll_retirements().unwrap();
-        assert_eq!(first_executor.device.allocation_budget().used_bytes().unwrap(), 0);
+        assert_eq!(
+            first_executor
+                .device
+                .allocation_budget()
+                .used_bytes()
+                .unwrap(),
+            0
+        );
         assert!(second_executor.device.is_valid());
 
         manager.clear().unwrap();
