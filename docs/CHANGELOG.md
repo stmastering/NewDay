@@ -241,5 +241,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Found that Rawler 0.8.0's DNG decoder constructs `RawImage` with an empty `dng_tags` map; the prior adapter copy therefore did not expose actual DNG profile tags.
 - Added a DNG-only TIFF IFD-tree read using Rawler's public `GenericTiffReader`, extracting the bounded DNGVersion, CFAPlaneColor and camera-profile tag set while preserving typed TIFF values.
-- Added synthetic TIFF-to-profile integration coverage and an opt-in real Ricoh GR III DNG fixture test. The CC0 fixture is fetched outside Git history and verified against a pinned SHA-256.
+- Added synthetic TIFF-to-profile integration coverage and an opt-in real Ricoh GR III DNG fixture test. The CC0 fixture is fetched outside Git history and verified against a pinned SHA-256. The DNG 1.2 sample omits optional CFAPlaneColor, so the real-fixture test exercises the DNG default three-plane mapping.
 - Exact-head Windows CI and real DNG fixture validation are pending. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
