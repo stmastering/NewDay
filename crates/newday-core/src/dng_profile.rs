@@ -236,17 +236,35 @@ mod tests {
             tag(
                 ANALOG_BALANCE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 1 },
-                    RawRational { numerator: 2, denominator: 1 },
-                    RawRational { numerator: 1, denominator: 1 },
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 2,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1,
+                    },
                 ]),
             ),
             tag(
                 AS_SHOT_NEUTRAL,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 2 },
-                    RawRational { numerator: 1, denominator: 1 },
-                    RawRational { numerator: 3, denominator: 2 },
+                    RawRational {
+                        numerator: 1,
+                        denominator: 2,
+                    },
+                    RawRational {
+                        numerator: 1,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 3,
+                        denominator: 2,
+                    },
                 ]),
             ),
             tag(
