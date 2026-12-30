@@ -1735,6 +1735,8 @@ mod gpu_resident_tests {
         device_lost: AtomicBool,
         fail_dispatch_into: Mutex<bool>,
         lose_on_dispatch_into: Mutex<bool>,
+        dispatch_into_calls: AtomicUsize,
+        lose_on_dispatch_into_number: Mutex<Option<usize>>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
         cancel_after_dispatch: Mutex<Option<crate::scheduler::CancellationToken>>,
@@ -1755,6 +1757,8 @@ mod gpu_resident_tests {
                 device_lost: AtomicBool::new(false),
                 fail_dispatch_into: Mutex::new(false),
                 lose_on_dispatch_into: Mutex::new(false),
+                dispatch_into_calls: AtomicUsize::new(0),
+                lose_on_dispatch_into_number: Mutex::new(None),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
                 cancel_after_dispatch: Mutex::new(None),
@@ -1776,6 +1780,10 @@ mod gpu_resident_tests {
 
         fn lose_device_on_next_dispatch_into(&self) {
             *self.lose_on_dispatch_into.lock().unwrap() = true;
+        }
+
+        fn lose_device_on_dispatch_into_number(&self, number: usize) {
+            *self.lose_on_dispatch_into_number.lock().unwrap() = Some(number);
         }
 
         fn fail_next_allocate(&self) {
@@ -1908,7 +1916,16 @@ mod gpu_resident_tests {
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
             self.dispatches.fetch_add(1, Ordering::Relaxed);
-            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap()) {
+            let dispatch_into_call = self.dispatch_into_calls.fetch_add(1, Ordering::Relaxed) + 1;
+            let lose_on_number = {
+                let mut configured = self.lose_on_dispatch_into_number.lock().unwrap();
+                if configured.is_some_and(|number| number == dispatch_into_call) {
+                    configured.take().is_some()
+                } else {
+                    false
+                }
+            };
+            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap()) || lose_on_number {
                 self.device_lost.store(true, Ordering::SeqCst);
                 return Err(GpuError::DeviceLost("injected mock device loss".into()));
             }
@@ -2792,6 +2809,101 @@ mod gpu_resident_tests {
             source, source_before,
             "GPU execution must not mutate the CPU source tile"
         );
+    }
+
+    #[test]
+    fn device_loss_after_first_cached_pass_falls_back_and_retires_stale_cache() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [49; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [47; 32]),
+                (first.id, [48; 32]),
+                (second.id, [50; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [51; 32],
+        };
+        let cpu_source = Arc::new(ParityTileSource {
+            tile: source.clone(),
+            calls: AtomicUsize::new(0),
+        });
+        let cpu_executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1024 * 1024))),
+            cpu_source.clone(),
+            BTreeMap::from([(
+                "exposure".into(),
+                Arc::new(CpuExposureReference {
+                    stops: BTreeMap::from([(first.id, 0.5), (second.id, 1.0)]),
+                }) as Arc<dyn TileOperation>,
+            )]),
+        );
+        let cpu_request = GraphTileRequest {
+            output: second.id,
+            image_width: roi().width,
+            image_height: roi().height,
+            roi: roi(),
+            tile_width: roi().width,
+            tile_height: roi().height,
+            quality: identity.quality,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: identity.source_fingerprint,
+            color_context_fingerprint: identity.color_context_fingerprint,
+            upstream_fingerprints: identity.upstream_fingerprints.clone(),
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        // Dispatch #1 completes and is cached. Dispatch #2 then reports terminal
+        // device loss; the CPU graph must render the original ROI exactly once.
+        backend.lose_device_on_dispatch_into_number(2);
+        let gpu_executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+        let result = gpu_executor
+            .execute_with_cpu_fallback(
+                Arc::new(graph),
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                &cpu_executor,
+                cpu_request,
+                crate::scheduler::CancellationToken::default(),
+            )
+            .unwrap();
+
+        assert_eq!(result.source, GpuFallbackSource::CpuAfterDeviceLoss);
+        assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
+        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 1);
+
+        // Explicit stale-cache invalidation transfers the cached intermediate to
+        // the original owner's retirement queue; the lost device cannot be reused.
+        let stale = gpu_executor
+            .cache
+            .lock()
+            .unwrap()
+            .invalidate_stale(&gpu_executor.device)
+            .unwrap();
+        assert_eq!(stale.len(), 1);
+        for allocation in stale {
+            gpu_executor
+                .retirement
+                .retire_or_defer(&gpu_executor.device, allocation)
+                .unwrap();
+        }
+        gpu_executor.device.poll_retirements().unwrap();
+        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 0);
+        assert_eq!(gpu_executor.retirement.pending_count().unwrap(), 0);
+        assert_eq!(backend.buffers.lock().unwrap().len(), 0);
+        assert!(gpu_executor.device.refresh_device_state().is_some());
     }
 
     #[test]

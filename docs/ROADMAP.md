@@ -365,3 +365,11 @@ This is an ordering primitive above the existing `GpuDeviceLifecycle`, not a rep
 - [ ] Add end-to-end recovery tests that cover in-flight graph work, outstanding resident handles and CPU fallback during device replacement.
 
 The manager does not migrate native allocations. Old executor handles remain generation-bound and become unusable when their owner is invalidated. GPU fan-out remains disabled.
+
+## Device-loss after an intermediate cached pass — working branch (2026-12-30)
+
+- [x] Add deterministic mock coverage where the first GPU graph pass completes and is cached, then the second dispatch reports terminal device loss.
+- [x] Verify one-shot CPU fallback renders the original ROI from the CPU source, performs no stale GPU readback, and stale cache ownership is explicitly transferred to the original generation's retirement queue.
+- [ ] Exact-head CI initially exposed a regression-test mock-counter mismatch; the mock was corrected to count only `dispatch_into` calls. Exact-head CI is pending again.
+
+This test targets the previously uncovered ordering: device loss after a successful cached intermediate, rather than at the first GPU dispatch. No production behavior is changed until the regression is validated. GPU fan-out remains disabled; no native allocations migrate across generations.

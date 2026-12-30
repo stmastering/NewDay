@@ -38,10 +38,13 @@ jobs:
             exit 0
           }
 
-          git diff --name-only "$base" HEAD
+          git cat-file -e "$base^{commit}" 2>$null
           if ($LASTEXITCODE -ne 0) {
-            throw "Unable to determine changed paths; refusing to skip Rust validation."
+            "run_rust=true" >> $env:GITHUB_OUTPUT
+            "base_sha=" >> $env:GITHUB_OUTPUT
+            exit 0
           }
+
           $changed = @(git diff --name-only "$base" HEAD)
           if ($LASTEXITCODE -ne 0 -or $changed.Count -eq 0) {
             throw "Changed-path detection failed or returned no paths."
