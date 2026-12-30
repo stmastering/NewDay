@@ -595,3 +595,14 @@ Next engineering gate after merge: add explicit deterministic CPU-reference pari
 
 
 CI note (2026-12-30): the scheduled mock device-loss trigger was corrected to remain armed until its target `dispatch_into` call. The test still requires a clean exact-head CI run before merge.
+
+
+## Latest verified continuation — PR #59 merged (2026-12-30)
+
+- PR #59: https://github.com/stmastering/NewDay/pull/59 — squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
+- Final PR head: `cf0eeab883cde702329a066b89749dd99bd4730d`.
+- Exact-head Windows CI #1485, run ID `52726774165`, passed: formatting, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Regression: GPU dispatch #1 completes and is cached; dispatch #2 reports terminal device loss; CPU fallback renders the original ROI exactly once; stale cache is explicitly invalidated and retired through the original generation owner; no stale readback occurs.
+- PR #59 also hardens CI scope detection: when a push base SHA is absent or unavailable locally, full Rust validation runs instead of failing before tests.
+- This is deterministic mock coverage, not automatic desktop recovery or real-hardware loss/recreation validation. No desktop shell/event loop exists yet. GPU fan-out remains disabled; native allocations never migrate across generations.
+- Next: inspect the remaining in-flight graph cancellation/recovery boundary for a distinct uncovered case; do not add UI recovery state before a desktop runtime exists. Keep the main architecture and existing safety gates intact.

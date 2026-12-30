@@ -148,3 +148,13 @@
 - Added deterministic mock support for triggering terminal device loss on a selected GPU dispatch.
 - Added a regression for an intermediate GPU pass completing and entering cache before a later dispatch loses the device; CPU fallback is expected to render the original ROI exactly once.
 - The test checks stale cache extraction and retirement through the original device owner. The first full run exposed a mock counter mismatch (190 tests passed, the new test failed); the mock counter is corrected and the exact-head CI rerun is pending.
+
+
+## 2026-12-30 — PR #59 merged: cached-pass device-loss regression
+
+- Added deterministic selected-dispatch device-loss injection to the GPU mock backend.
+- Added regression coverage for a cached first pass followed by terminal device loss on the next dispatch: CPU fallback renders the original ROI exactly once and no stale GPU readback occurs.
+- Verified explicit stale-cache invalidation and retirement through the original generation owner; native allocations are not migrated.
+- Hardened CI base detection so missing/unavailable push base commits trigger full Rust validation.
+- Exact-head Windows CI #1485 (run `52726774165`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `cf0eeab883cde702329a066b89749dd99bd4730d`.
+- PR #59 squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.

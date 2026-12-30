@@ -321,3 +321,12 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Added a regression in which the first pass completes and enters the generation-bound cache, the second pass reports `GpuError::DeviceLost`, and the one-shot CPU graph renders the original ROI.
 - The test also explicitly extracts stale cache entries and retires them through the original owner after loss, asserting that no cached native buffer remains.
 - This is test-only coverage at this stage; no production API or runtime behavior is changed. The initial Rust run found that the mock used the aggregate dispatch counter instead of a dispatch-into-only counter; the mock is corrected, and exact-head CI is pending.
+
+
+## Device loss after a cached intermediate — PR #59 merged (2026-12-30)
+
+- The mock backend can deterministically report terminal device loss on a selected `dispatch_into` call.
+- Regression coverage proves that a successful first pass can enter the generation-bound cache before a later pass loses the device; CPU fallback then renders the original ROI exactly once, with no stale GPU readback.
+- The test explicitly invalidates/extracts the stale cache entry and sends it through the original owner's retirement queue; the native allocation is released and no resource is transferred to a replacement generation.
+- Exact-head Windows CI #1485 (run `52726774165`) passed formatting, workspace tests, Clippy, GPU feature check and GPU feature tests on `cf0eeab883cde702329a066b89749dd99bd4730d`. PR #59 merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
+- Scope: deterministic mock regression only. This does not provide automatic desktop recovery or real-hardware device-loss validation. GPU fan-out remains disabled.
