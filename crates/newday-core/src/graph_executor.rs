@@ -3235,11 +3235,57 @@ mod gpu_resident_tests {
         assert_eq!(backend.buffers.lock().unwrap().len(), 2);
     }
     #[test]
-    fn generation_manager_replaces_executor_and_never_reuses_old_generation() {
+    fn generation_manager_retires_cached_allocations_through_their_original_owner() {
         let manager = GpuExecutorGenerationManager::new(1024 * 1024);
         let first_backend = MockGpu::new();
         let first_owner = Arc::new(test_device(&first_backend));
         let first_executor = manager.install(Arc::clone(&first_owner)).unwrap();
+
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source = TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7]; 2]).unwrap();
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [71; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [72; 32]),
+                (first.id, [73; 32]),
+                (second.id, [74; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [75; 32],
+        };
+
+        first_executor
+            .execute_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+        let final_key = CacheKey {
+            source_fingerprint: identity.source_fingerprint,
+            node: second.id,
+            upstream_fingerprint: identity.upstream_fingerprints[&second.id],
+            parameter_fingerprint: second.parameter_fingerprint,
+            algorithm_version: second.algorithm_version,
+            roi: roi(),
+            quality: identity.quality,
+            color_context_fingerprint: identity.color_context_fingerprint,
+        };
+        let (external_pin, external_lease) = first_executor
+            .cache
+            .lock()
+            .unwrap()
+            .get_with_read_lease(&final_key)
+            .unwrap()
+            .unwrap();
+        assert_eq!(first_executor.cache.lock().unwrap().stats().entries, 2);
 
         first_owner.invalidate();
         assert!(manager.active().unwrap().is_none());
@@ -3258,6 +3304,25 @@ mod gpu_resident_tests {
             first_executor.device.generation(),
             second_executor.device.generation()
         );
+        assert_eq!(first_executor.cache.lock().unwrap().stats().entries, 0);
+        assert_eq!(second_executor.cache.lock().unwrap().stats().entries, 0);
+        assert_eq!(first_executor.retirement.pending_count().unwrap(), 1);
+
+        // The outstanding consumer lease prevents native release after the old
+        // cache is detached. Once it is dropped, the old queue can retire the
+        // allocation; the replacement generation remains independent.
+        first_executor.device.poll_retirements().unwrap();
+        drop(external_lease);
+        drop(external_pin);
+        let retried = first_executor
+            .retirement
+            .retry_pending(&first_executor.device)
+            .unwrap();
+        assert_eq!(retried.deferred, 0);
+        assert_eq!(retried.submitted.len(), 1);
+        first_executor.device.poll_retirements().unwrap();
+        assert_eq!(first_executor.device.allocation_budget().used_bytes().unwrap(), 0);
+        assert!(second_executor.device.is_valid());
 
         manager.clear().unwrap();
         assert!(manager.active().unwrap().is_none());
