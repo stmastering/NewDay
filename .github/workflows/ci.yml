@@ -79,9 +79,13 @@ jobs:
         if: steps.scope.outputs.run_rust == 'true'
         run: cargo fmt --all -- --check
 
+      - name: Isolated cached cancellation regression
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo test -p newday-core --lib cancellation_during_downstream_dispatch_releases_cached_read_lease -- --nocapture
+
       - name: Tests
         if: steps.scope.outputs.run_rust == 'true'
-        run: cargo test --workspace --all-targets --all-features
+        run: cargo test --workspace --all-targets --all-features -- --test-threads=1
 
       - name: Clippy
         if: steps.scope.outputs.run_rust == 'true'

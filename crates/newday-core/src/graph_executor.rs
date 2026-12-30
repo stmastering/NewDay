@@ -2812,6 +2812,80 @@ mod gpu_resident_tests {
     }
 
     #[test]
+    fn cancellation_during_downstream_dispatch_releases_cached_read_lease() {
+        let backend = MockGpu::new();
+        let device = test_device(&backend);
+        let (graph, first, second) = two_pass_graph();
+        let parameters = two_pass_parameters(&first, &second);
+        let source =
+            TileRgba32f::new(roi(), vec![[0.1, 0.2, 0.3, 0.7], [0.25, 0.5, 1.0, 0.3]]).unwrap();
+        let identity = GpuLinearChainCacheIdentity {
+            source_fingerprint: [59; 32],
+            upstream_fingerprints: BTreeMap::from([
+                (NodeId(1), [57; 32]),
+                (first.id, [58; 32]),
+                (second.id, [60; 32]),
+            ]),
+            quality: crate::graph::Quality::Preview,
+            color_context_fingerprint: [61; 32],
+        };
+        let mut registry = GpuOperationRegistry::new();
+        registry.register(Arc::new(Exposure)).unwrap();
+        let executor = GpuLinearChainExecutor::with_cache_capacity(device, 1024 * 1024);
+
+        // Populate the cache with the first node so the full chain acquires a
+        // cache pin and read lease before dispatching its downstream node.
+        // The cancellation below is injected only after downstream submission.
+        executor
+            .execute_cached(
+                &graph,
+                first.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+            )
+            .unwrap();
+        assert_eq!(executor.cache.lock().unwrap().stats().entries, 1);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+
+        let cancellation = crate::scheduler::CancellationToken::default();
+        backend.cancel_after_next_dispatch(cancellation.clone());
+        assert_eq!(
+            executor.execute_cancellable_cached(
+                &graph,
+                second.id,
+                roi(),
+                &source,
+                &registry,
+                &parameters,
+                &identity,
+                cancellation,
+            ),
+            Err(GpuLinearChainError::Execution(
+                TileExecutionError::Cancelled
+            ))
+        );
+
+        // Cancellation is observed after the accepted downstream submission has
+        // synchronized. The cached intermediate is not read back or discarded.
+        assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
+        assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
+        // Includes synchronization of the cached upstream read and accepted downstream work.
+        assert_eq!(backend.synchronizations.lock().unwrap().len(), 3);
+        assert_eq!(executor.cache.lock().unwrap().stats().entries, 1);
+
+        // Clearing the cache after execute returns must now retire the allocation:
+        // no read lease or cache pin may remain held by the cancelled execution.
+        executor.clear_cache().unwrap();
+        executor.device.poll_retirements().unwrap();
+        assert_eq!(executor.cache.lock().unwrap().stats().entries, 0);
+        assert_eq!(executor.retirement.pending_count().unwrap(), 0);
+        assert!(backend.buffers.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn device_loss_after_first_cached_pass_falls_back_and_retires_stale_cache() {
         let backend = MockGpu::new();
         let device = test_device(&backend);

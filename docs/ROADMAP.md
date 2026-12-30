@@ -384,3 +384,18 @@ This test targets the previously uncovered ordering: device loss after a success
 - [x] PR #59 squash-merged as `e609c52c1e6a21009f67a7dc3008121d3e68bb57`.
 
 This adds regression coverage, not automatic application-level recovery. Desktop event-loop integration and real-hardware loss/recreation validation remain outstanding; GPU fan-out remains disabled.
+
+
+## Cancellation while consuming a cached GPU intermediate — working branch (2026-12-30)
+
+- [x] Add a deterministic regression that pre-populates a generation-bound cache entry, then starts a downstream GPU dispatch while holding the cached entry's pin and read lease.
+- [x] Cancel immediately after the downstream submission is accepted; verify the submission synchronizes, no additional readback occurs, and the cached intermediate remains valid.
+- [x] Clear the cache after the cancelled call returns and verify the allocation retires, proving the execution released its pin/read lease.
+- [ ] Exact-head CI pending. The first isolated command used `--exact` without the fully qualified test path and therefore ran zero tests; corrected to a substring filter so the regression actually executes. The full Windows test process also exited with `STATUS_STACK_BUFFER_OVERRUN`; the next run executes the workspace suite serially to test whether parallel test execution is involved.
+
+This covers cancellation during downstream work while an upstream cached allocation is leased. It does not change device-loss recovery policy or enable GPU fan-out.
+
+
+## PR #61 validation update
+
+The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
