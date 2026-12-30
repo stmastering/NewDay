@@ -399,3 +399,11 @@ This covers cancellation during downstream work while an upstream cached allocat
 ## PR #61 validation update
 
 The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
+
+## Cached GPU cancellation regression — merged (2026-12-30)
+
+- [x] PR #61 merged as `cdc96e96de04682333675de156524f6255d780e7`.
+- [x] Exact-head Windows CI #1528 (run `52756782216`) passed formatting, the isolated cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
+- [x] Verified cancellation after downstream dispatch while the upstream cached allocation was pinned/read-leased; cache retirement completed after execution returned.
+
+This remains regression-test coverage only; no production behavior changed. GPU fan-out remains disabled.
