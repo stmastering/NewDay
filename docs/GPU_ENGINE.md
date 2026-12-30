@@ -311,5 +311,6 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Changed `GpuLinearChainExecutor` to retain the lifecycle-managed owner through `Arc<GpuDeviceOwner>`, while preserving the existing owned-owner constructors for standalone callers.
 - Added `GpuExecutorGenerationManager`: it installs a new executor/cache for a valid shared owner, detaches the previous executor and clears its cache through the old generation's retirement queue.
 - Existing external handles to a replaced executor remain bound to the old owner. Once that owner is invalidated, they cannot submit work to the replacement device; cached native allocations are never transferred across generations.
-- Added a regression test for invalidating the old owner, installing a second generation, checking that the manager exposes only the new executor, and clearing the active executor.
+- Added regression coverage for invalidating the old owner, installing a second generation, and proving cached allocations remain bound to the old owner. An external read lease defers retirement until released; the replacement executor starts with an empty cache.
+- Exact-head CI for this follow-up is pending; no passing result is claimed yet.
 - This is reusable core lifecycle plumbing, not yet wired automatically into a desktop app event loop. The app must call the manager after a successful coordinator installation and poll lifecycle retirement.
