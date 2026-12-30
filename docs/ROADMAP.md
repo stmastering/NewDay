@@ -471,3 +471,5 @@ The merge commit has no matching `push` workflow run returned by the Actions que
 - [ ] Validate the path against real DNG fixtures; existing public fixture corpus is Nikon D850 NEF, not DNG. Keep proprietary NEF interpretation separate.
 
 PR #77 validation note: first exact-head run `52822953259` found only `cargo fmt --check` differences in newly added tests. Formatting was corrected in follow-up commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; the docs-inclusive updated head requires a fresh full CI run.
+
+PR #77 CI follow-up: after formatting was corrected, run `52823129762` passed formatting, isolated regression and workspace tests, then Clippy found one `cloned_ref_to_slice_refs` warning in a test. Replaced the cloned one-element slice with `std::slice::from_ref` in commit `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU checks were skipped after Clippy failed; a fresh full run is required.
