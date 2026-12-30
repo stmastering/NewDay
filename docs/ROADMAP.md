@@ -442,8 +442,9 @@ Outstanding external pins, leases and submissions remain protected by deferred r
 This stage interprets metadata only. It does not apply camera matrices, perform interpolation or claim complete DCP support. PR #69 post-merge `main` CI passed in run `52784630604`; PR #70 documentation sync merged as `4e914743dc8cb5f2e56d1a96acf7b0dab027c46d`, and PR #71 corrected the final CI record (main run `52788079140` passed). Keep the existing RAW sensor boundary and demosaic outputs unchanged until the numerical transform is independently validated.
 
 
-## DNG profile dimension validation — PR #72 (in progress)
+## DNG profile dimension validation — PR #72 (merged)
 
+- PR #72 merged as `840534b8b45a627c3ab7c2362a96edd3aa6f420d`; exact-head CI run `52788548004` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - Adds `DngProfileMetadata::validate_color_planes(n)` to check all present ColorMatrix/ForwardMatrix (3×n), CameraCalibration (n×n), AnalogBalance and AsShotNeutral (n) fields against a caller-supplied DNG ColorPlanes count.
 - Supports the currently modeled 3- and 4-plane camera spaces. This does not infer ColorPlanes, parse ReductionMatrix tags, interpolate illuminants or apply any camera transform.
-- Next: connect the authoritative count from RAW/DNG metadata and validate real camera fixtures before implementing matrix composition.
+- Next: connect the authoritative count from RAW/DNG metadata and validate real camera fixtures before implementing matrix composition. Post-merge `main` CI run `52799914807` is still running; do not mark the merge's main-branch CI complete until it passes.
