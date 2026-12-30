@@ -423,6 +423,7 @@ mod tests {
     #[test]
     fn validates_three_and_four_color_plane_dimensions_consistently() {
         let three_plane_tags = vec![
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
             tag(
                 COLOR_MATRIX_1,
                 RawDngTagValue::Rational(vec![
@@ -456,6 +457,7 @@ mod tests {
         ));
 
         let four_plane_tags = vec![
+            tag(CALIBRATION_ILLUMINANT_1, RawDngTagValue::Short(vec![17])),
             tag(
                 COLOR_MATRIX_1,
                 RawDngTagValue::Rational(vec![
