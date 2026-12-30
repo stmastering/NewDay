@@ -691,16 +691,17 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 
 - PR: https://github.com/stmastering/NewDay/pull/78
 - Branch: `work/dng-rawler-tag-extraction-v1`.
-- Current code head before documentation sync: `6621d14d49f63804601089d2dd27ddc9219f0633`; docs commits advance this head.
+- Latest code/test commit: `58206547147382400175a3eeb1cdd7d4f3bd5730`; the following documentation commits advance the PR head.
 - Source review of Rawler 0.8.0 found that `DngDecoder::raw_image` calls `RawImage::new_with_data`, whose constructor initializes `dng_tags` to an empty map. The existing NewDay adapter's copy from `image.dng_tags` therefore cannot deliver actual DNG tags.
 - PR #78 parses the DNG TIFF IFD tree separately with Rawler's public `GenericTiffReader`, requires `DNGVersion` in the root IFD, and extracts the currently modeled profile/plane tags from the parsed IFD tree. The extraction is bounded, not a claim to preserve every TIFF tag. Proprietary RAW files do not enter this DNG-only path.
 - Added a synthetic TIFF-to-`DngProfileMetadata` integration test and a real CC0 Ricoh GR III DNG fixture test. The fixture is downloaded outside Git history and SHA-256 pinned to `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e`. It contains DNGVersion and CFA metadata but omits optional CFAPlaneColor; the test verifies the DNG default three-plane resolution plus camera ColorMatrix and calibration-illuminant extraction.
-- Exact-head Windows CI is pending. Do not merge until the synthetic integration test, real DNG fixture test, existing D850 NEF corpus, formatting, Clippy, workspace tests and GPU feature checks all pass.
+- Real DNG fixture workflow run `52831963099` passed on the pinned CC0 Ricoh GR III DNG: 6112×4064, CFA present, optional CFAPlaneColor absent, default ColorPlanes=3, eight extracted tags, ColorMatrix1/2 each nine coefficients, illuminants 17/21. The first fixture attempt failed only because the test incorrectly required optional CFAPlaneColor; the test now explicitly covers the default-plane case.
+- Exact-head full Rust/GPU matrix is still pending. Do not merge until the synthetic integration test, the corrected real DNG fixture test, formatting, Clippy, workspace tests and GPU feature checks pass. The established D850 NEF fixture corpus remains covered by the existing scheduled/main-push validator.
 - Metadata-only: no matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
 
 ### Next steps
 
 1. Poll PR #78 exact-head CI and inspect any failure before modifying code.
-2. Confirm the Ricoh GR III DNG fixture is successfully decoded by Rawler and that actual tags flow through `RawlerDecoder` into `DngProfileMetadata`.
-3. If the fixture fails, isolate TIFF IFD scope/type assumptions; do not weaken validation or invent defaults.
-4. Only after real DNG fixture validation, begin DNG matrix composition/interpolation with independent numerical reference fixtures. Keep GPU fan-out disabled.
+2. Complete exact-head Windows Rust/GPU CI and inspect Clippy/test output; update docs with final result.
+3. Keep the fixture pinned and outside Git; do not weaken validation or invent defaults if another camera's IFD layout differs.
+4. Only after PR #78 is merged, begin DNG matrix composition/interpolation with independent numerical reference fixtures. Keep GPU fan-out disabled.
