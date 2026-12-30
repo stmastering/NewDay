@@ -608,18 +608,18 @@ CI note (2026-12-30): the scheduled mock device-loss trigger was corrected to re
 - Next: inspect the remaining in-flight graph cancellation/recovery boundary for a distinct uncovered case; do not add UI recovery state before a desktop runtime exists. Keep the main architecture and existing safety gates intact.
 
 
-## Current continuation — cancellation with cached GPU read lease (2026-12-30)
+## Completed continuation — cancellation with cached GPU read lease (PR #61, 2026-12-30)
 
-- Working branch: `work/gpu-cancel-with-cached-read-lease-v1`, based on `main` at `4c984349527664d27c277443039a2d3a57d4a3d7`.
+- Working branch `work/gpu-cancel-with-cached-read-lease-v1` was squash-merged into `main` as `cdc96e96de04682333675de156524f6255d780e7`.
 - Added `cancellation_during_downstream_dispatch_releases_cached_read_lease` in `crates/newday-core/src/graph_executor.rs`.
 - Test first populates the cache for the first node, then executes the two-node chain so the cached upstream allocation is pinned/read-leased while the downstream dispatch is submitted.
 - The mock cancels after accepting the downstream dispatch. Assertions cover synchronization, no additional readback, preserved cache entry, and successful retirement after `execute_cancellable_cached` returns and the cache is cleared.
 - This is test-only coverage. Formatting passed, but two full workspace test attempts terminated with Windows `STATUS_STACK_BUFFER_OVERRUN` while the test harness was running; no Rust assertion failure was reported. The initial isolated command used `--exact` with an unqualified test name and therefore ran zero tests; this was confirmed from its output (`0 passed; 160 filtered out`). The command is corrected to use a substring filter, ensuring the regression actually runs. The full-suite crash remains `STATUS_STACK_BUFFER_OVERRUN`; the next run serializes the workspace test harness to check whether parallel execution is involved.
-- Do not merge until the isolated test and the full exact-head checks (workspace tests, Clippy, GPU feature check/tests) pass. The workspace test command is temporarily serialized (`--test-threads=1`) for diagnosis. The isolated test ran and showed the expected synchronization count was wrong (expected 2, actual 3); the resulting assertion panic poisoned a mock mutex during unwinding and led to a secondary Windows stack-overrun termination. The assertion is corrected to 3; production code is unchanged. No production behavior has been changed.
+- Exact-head Windows CI #1528 passed all required checks after the synchronization-count assertions were corrected. The workspace suite is serialized in CI (`--test-threads=1`); production code is unchanged.
 - If CI fails, inspect the exact failing step/log and fix the test or fixture. Do not change production behavior unless a demonstrated defect requires it. Keep GPU fan-out disabled and preserve generation-bound resource ownership.
 
 
-## PR #61 latest CI diagnosis
+## PR #61 CI diagnosis history (resolved)
 
 The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
 
