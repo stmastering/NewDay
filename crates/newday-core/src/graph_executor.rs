@@ -2835,6 +2835,7 @@ mod gpu_resident_tests {
 
         // Populate the cache with the first node so the full chain acquires a
         // cache pin and read lease before dispatching its downstream node.
+        // The cancellation below is injected only after downstream submission.
         executor
             .execute_cached(
                 &graph,
