@@ -630,3 +630,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Regression confirms cancellation after accepted downstream dispatch synchronizes, performs no extra readback, preserves the cached entry, and releases its pin/read lease so cache retirement completes after the call returns.
 - No production behavior changed. GPU fan-out remains disabled; do not introduce desktop UI recovery state before a desktop shell/event loop exists.
 - Next: inspect the next distinct GPU graph/cache lifecycle boundary for a concrete missing regression; avoid duplicating existing cancellation and device-loss coverage.
+
+## Current continuation — device loss during final readback (2026-12-30)
+
+- Working branch: `work/gpu-loss-during-final-readback-v1`, based on `main` after PR #63.
+- Added `device_loss_during_final_readback_falls_back_and_retires_stale_cache` in `crates/newday-core/src/graph_executor.rs`.
+- Both GPU passes complete and populate the cache; the mock then reports typed terminal device loss during the final readback snapshot.
+- Assertions verify one CPU fallback render, exactly one attempted readback, two stale cache entries invalidated and retired through the original owner, and no remaining native buffers.
+- Test-only change. Do not merge until exact-head Windows CI passes formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests. GPU fan-out remains disabled.
