@@ -678,16 +678,29 @@ The isolated regression now runs and exposed a test expectation error: the backe
 The Actions query returned no `push` workflow run for the merge commit, so only the exact-head PR CI is confirmed.
 
 
-## Current work — DNG-aware ColorPlanes integration
+## Latest DNG profile work — PR #77 merged; PR #78 fixes real tag extraction
 
-- Branch: `work/dng-profile-color-plane-integration-v1`.
-- Added `dng_color_plane_count(tags, has_cfa)`: requires a four-byte BYTE `DNGVersion` tag 50706 before interpreting DNG-specific metadata. Non-DNG inputs return `None`.
-- Uses `CFAPlaneColor` tag 50710 BYTE element count when present. If absent, the DNG default RGB mapping is applied only for an identified DNG CFA image; non-CFA DNG and non-DNG sources without the tag return `None`.
-- Added `DngProfileMetadata::from_dng_tags(tags, has_cfa)` to parse profile tags, resolve the count and call `validate_color_planes` as one guarded operation.
-- Added tests for non-DNG tag collisions, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane matrix validation.
-- This is metadata-only. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
-- Exact-head CI and documentation review are pending. Existing fixture corpus is Nikon D850 NEF, not DNG; obtain/validate actual DNG fixtures before claiming end-to-end fixture coverage.
+### PR #77 — DNG-aware ColorPlanes integration (merged)
 
-PR #77 CI correction: run `52822953259` failed at `cargo fmt --check` only; no compile/tests ran. Corrected the reported formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`. Re-run full CI on the updated docs-inclusive head before considering merge.
+- PR #77 squash-merged into `main` as `3650ce92f630de57844cdd56ac678bbcbe34dca2`.
+- Exact-head Windows CI run `52826086838` passed on `19f32d76ca94f5932177cba4c547cecb1e8fb0cf`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- `dng_color_plane_count(tags, has_cfa)` requires a four-byte BYTE `DNGVersion` tag 50706. It uses the BYTE count of `CFAPlaneColor` 50710 when present and applies the DNG default RGB mapping only for identified DNG CFA data when the optional tag is absent.
+- `DngProfileMetadata::from_dng_tags` resolves ColorPlanes, parses the supported profile fields and validates all present dimensions together.
 
-PR #77 latest CI: run `52823129762` passed formatting, isolated cached cancellation regression and workspace tests; Clippy failed on one unnecessary clone in a test (`cloned_ref_to_slice_refs`). Fixed with `std::slice::from_ref` in `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU check/tests were skipped after the failure. Await a fresh full CI on the updated head.
+### PR #78 — Rawler DNG tag extraction correction (open)
+
+- PR: https://github.com/stmastering/NewDay/pull/78
+- Branch: `work/dng-rawler-tag-extraction-v1`.
+- Current code head before documentation sync: `6621d14d49f63804601089d2dd27ddc9219f0633`; docs commits advance this head.
+- Source review of Rawler 0.8.0 found that `DngDecoder::raw_image` calls `RawImage::new_with_data`, whose constructor initializes `dng_tags` to an empty map. The existing NewDay adapter's copy from `image.dng_tags` therefore cannot deliver actual DNG tags.
+- PR #78 parses the DNG TIFF IFD tree separately with Rawler's public `GenericTiffReader`, requires `DNGVersion` in the root IFD, and extracts the currently modeled profile/plane tags from the parsed IFD tree. The extraction is bounded, not a claim to preserve every TIFF tag. Proprietary RAW files do not enter this DNG-only path.
+- Added a synthetic TIFF-to-`DngProfileMetadata` integration test and a real CC0 Ricoh GR III DNG fixture test. The fixture is downloaded outside Git history, SHA-256 pinned to `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e`, and checked for DNGVersion, CFAPlaneColor, ColorPlanes, ColorMatrix and calibration illuminant.
+- Exact-head Windows CI is pending. Do not merge until the synthetic integration test, real DNG fixture test, existing D850 NEF corpus, formatting, Clippy, workspace tests and GPU feature checks all pass.
+- Metadata-only: no matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
+
+### Next steps
+
+1. Poll PR #78 exact-head CI and inspect any failure before modifying code.
+2. Confirm the Ricoh GR III DNG fixture is successfully decoded by Rawler and that actual tags flow through `RawlerDecoder` into `DngProfileMetadata`.
+3. If the fixture fails, isolate TIFF IFD scope/type assumptions; do not weaken validation or invent defaults.
+4. Only after real DNG fixture validation, begin DNG matrix composition/interpolation with independent numerical reference fixtures. Keep GPU fan-out disabled.
