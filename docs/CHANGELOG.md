@@ -239,3 +239,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Exact-head CI is pending; real DNG fixture validation remains outstanding.
 
 PR #77 validation correction: initial run `52822953259` found rustfmt-only differences in tests. Corrected formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; no code test or compile result is inferred from the skipped steps. Fresh exact-head CI is required.
+
+PR #77 CI follow-up: run `52823129762` passed formatting, isolated regression and workspace tests, but Clippy found one unnecessary cloned reference in a test. Corrected in `5d482b900dc60a53109ffb9ff48a9e706030e87c`; GPU checks were skipped on that run. Fresh exact-head CI remains required.
