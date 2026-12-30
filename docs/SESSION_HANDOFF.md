@@ -654,3 +654,13 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Post-merge `main` CI run `52784630604` completed successfully on merge commit `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
 - PR #70 documentation synchronization squash-merged as `4e914743dc8cb5f2e56d1a96acf7b0dab027c46d`; documentation-only main CI run `52787838999` completed successfully with the documentation diff validator passing.
 - Next: validate matrix dimensions against sensor channel count and add real-camera reference-fixture assertions, then implement DNG-defined dual-illuminant interpolation and matrix composition against independently verified numeric fixtures. Keep GPU fan-out disabled.
+
+
+## DNG profile dimension validation — PR #72 (in progress)
+
+- Working branch: `work/dng-color-plane-validation-v1`.
+- Added `DngProfileMetadata::validate_color_planes(n)` as a separate validation gate because `ColorPlanes` belongs to the enclosing RAW/DNG metadata, not to an individual matrix payload.
+- Checks all present ColorMatrix/ForwardMatrix arrays as 3×n, CameraCalibration as n×n, and AnalogBalance/AsShotNeutral as n-element vectors for n=3 or n=4.
+- Unit tests cover consistent three-/four-plane profiles, cross-field dimension mismatch and invalid plane counts.
+- The API does not infer ColorPlanes, parse ReductionMatrix, compose matrices, interpolate illuminants or change RAW/GPU execution.
+- Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata, validate on reference fixtures, then implement DNG transform math only with independently verified numeric fixtures.
