@@ -408,11 +408,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 This remains regression-test coverage only; no production behavior changed. GPU fan-out remains disabled.
 
-## Device loss during final GPU readback — working branch (2026-12-30)
+## Device loss during final GPU readback — merged (2026-12-30)
 
-- [x] Add deterministic mock injection for terminal device loss during the final resident-output readback, after both graph passes have completed and been cached.
-- [x] Verify the typed device-loss error triggers exactly one CPU fallback render.
-- [x] Verify both stale cached allocations are invalidated and retired through their original device owner.
-- [ ] Exact-head CI pending: isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- [x] PR #64 squash-merged as `61c29ac6e0fbb08cefb73b0ffbc0356301a8a7c2`.
+- [x] Exact-head Windows CI run `52759936499` passed on `a566f75e0ccbb820841cf79e9dece8ff32237eaf`: formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- [x] Verified typed device loss during final resident-output readback after both GPU passes complete and populate cache.
+- [x] Verified exactly one CPU fallback render and retirement of both stale cached allocations through their original device owner.
 
-This covers a distinct terminal-loss boundary after successful GPU dispatches, complementing the existing dispatch-loss regression. No production behavior changed; GPU fan-out remains disabled.
+This is test-only regression coverage; production behavior is unchanged. GPU fan-out remains disabled.
