@@ -332,15 +332,16 @@ PR #16 was superseded by the clean implementation in PR #20 and closed without m
 - Scope: deterministic mock regression only. This does not provide automatic desktop recovery or real-hardware device-loss validation. GPU fan-out remains disabled.
 
 
-## Cancellation while consuming a cached GPU intermediate — working branch (2026-12-30)
+## Cancellation while consuming a cached GPU intermediate — merged PR #61 (2026-12-30)
 
 - Added a regression that first populates the cache for an upstream node, then executes a downstream node with the cached allocation held through a read lease and cache pin.
 - The mock cancels immediately after the downstream dispatch is accepted. The test verifies synchronization completes before resources are released, no additional GPU readback occurs, and the cache entry remains present.
 - After the cancelled execution returns, clearing the cache and polling retirement must release the allocation with no pending retirement and no native buffers left. This verifies the cached lease/pin does not leak across cancellation.
-- CI diagnosis: the first isolated command incorrectly used `--exact` with an unqualified test name and ran zero tests. It has been corrected to a substring filter so the regression executes. The next exact-head run also serializes the workspace test harness to determine whether parallel test execution causes the Windows process crash. Test-only change; production execution semantics are unchanged. GPU fan-out remains disabled.
+- Exact-head Windows CI #1528 (run `52756782216`) passed formatting, the isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
+- PR #61 squash-merged as `cdc96e96de04682333675de156524f6255d780e7`. Test-only change; production execution semantics are unchanged. GPU fan-out remains disabled.
 
 
-## Cancellation regression validation
+## Cancellation regression validation history (resolved)
 
 The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
 
