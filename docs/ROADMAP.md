@@ -368,8 +368,8 @@ The manager does not migrate native allocations. Old executor handles remain gen
 
 ## Device-loss after an intermediate cached pass — working branch (2026-12-30)
 
-- [ ] Add deterministic mock coverage where the first GPU graph pass completes and is cached, then the second dispatch reports terminal device loss.
-- [ ] Verify one-shot CPU fallback renders the original ROI from the CPU source, never reads back stale GPU output, and stale cache ownership is explicitly transferred to the original generation's retirement queue.
+- [x] Add deterministic mock coverage where the first GPU graph pass completes and is cached, then the second dispatch reports terminal device loss.
+- [x] Verify one-shot CPU fallback renders the original ROI from the CPU source, performs no stale GPU readback, and stale cache ownership is explicitly transferred to the original generation's retirement queue.
 - [ ] Exact-head CI and PR review are pending.
 
 This test targets the previously uncovered ordering: device loss after a successful cached intermediate, rather than at the first GPU dispatch. No production behavior is changed until the regression is validated. GPU fan-out remains disabled; no native allocations migrate across generations.
