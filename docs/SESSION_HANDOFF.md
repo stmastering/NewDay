@@ -653,7 +653,7 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - `newday_core::dng_profile::DngProfileMetadata` extracts DNG ColorMatrix1/2, CameraCalibration1/2, ForwardMatrix1/2, AnalogBalance, AsShotNeutral, BaselineExposure and CalibrationIlluminant1/2 from preserved typed tags. CameraCalibration uses square 3×3/4×4 shapes; ColorMatrix/ForwardMatrix accept 9/12 coefficients. This is metadata-only: no matrix composition, interpolation, tone mapping or camera-to-working-space transform is applied.
 - Post-merge `main` CI run `52784630604` completed successfully on merge commit `9a5edccbd80e41b6cc71e84726a6a5f20dffb511`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
 - PR #70 documentation synchronization squash-merged as `4e914743dc8cb5f2e56d1a96acf7b0dab027c46d`; documentation-only main CI run `52787838999` completed successfully with the documentation diff validator passing.
-- Next: validate matrix dimensions against sensor channel count and add real-camera reference-fixture assertions, then implement DNG-defined dual-illuminant interpolation and matrix composition against independently verified numeric fixtures. Keep GPU fan-out disabled.
+- Next: wire an authoritative ColorPlanes count from real RAW/DNG metadata and add real-camera reference-fixture assertions, then implement DNG-defined dual-illuminant interpolation and matrix composition against independently verified numeric fixtures. Keep GPU fan-out disabled.
 
 
 ## DNG profile dimension validation — PR #72 (in progress)
