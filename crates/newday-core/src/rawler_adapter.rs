@@ -139,7 +139,9 @@ impl RawlerDecoder {
             .map_err(|error| RawError::Decoder(format!("DNG metadata open failed: {error}")))?;
         let tiff = GenericTiffReader::new(&mut file, 0, 0, None, &[])
             .map_err(|error| RawError::Decoder(format!("DNG metadata parse failed: {error}")))?;
-        Ok(Self::dng_tags_from_tiff(&tiff).unwrap_or_default())
+        Self::dng_tags_from_tiff(&tiff).ok_or_else(|| {
+            RawError::Decoder("DNG container is missing root DNGVersion tag 50706".to_owned())
+        })
     }
 
     fn dng_tag_value(value: &TiffValue) -> RawDngTagValue {
