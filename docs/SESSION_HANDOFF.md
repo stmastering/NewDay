@@ -699,8 +699,8 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Current PR head before final docs sync: `9d0cf60c8f2f0202ce5d7ad698d99873d6ec905f`.
 - The post-merge main-push Rust CI is still running. The combined fixture workflow failed before decode because raw.pixls.us timed out while downloading the first D850 NEF (`Invoke-WebRequest` connection timeout). No RAW decoder test ran in that job.
 - PR #79 adds five bounded download attempts with exponential backoff, a 120-second request timeout, a User-Agent and partial-file cleanup to both the combined D850+DNG validator and focused DNG validator.
-- The combined D850 NEF + Ricoh DNG fixture workflow now runs on pull requests. The focused DNG workflow remains available through manual dispatch to avoid duplicate PR downloads.
-- Exact-head Rust CI and the combined fixture workflow are pending. Do not merge until both pass.
+- The combined D850 NEF + Ricoh DNG workflow remains available through scheduled/manual dispatch. It no longer gates every code PR or main push because raw.pixls.us remained unreachable across all five retry attempts. The focused DNG workflow remains manual.
+- Exact-head Rust CI is green. The combined fixture workflow is blocked only by raw.pixls.us host unavailability and is not a PR merge gate; retain scheduled/manual validation and retry when the host recovers.
 
 ### Next steps
 
