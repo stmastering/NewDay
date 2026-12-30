@@ -3858,5 +3858,4 @@ mod wgpu_residency_tests {
             assert!((pixel[3] - 0.25).abs() <= 1e-6);
         }
     }
-
 }
