@@ -640,10 +640,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Test-only change; production behavior is unchanged. GPU fan-out remains disabled. Do not introduce desktop UI recovery state before a desktop shell/event loop exists.
 - Next: inspect the remaining GPU execution/cache lifecycle for a distinct, demonstrable correctness gap; prioritize production behavior only when backed by a reproducible defect and regression test.
 
-## Current continuation — automatic stale-cache retirement on GPU loss (2026-12-30)
+## Latest merged work — PR #66 automatic stale-cache retirement after GPU loss (2026-12-30)
 
-- Working branch: `work/gpu-auto-retire-cache-on-loss-v1`, based on main after PR #65.
-- Found a production gap while reviewing PR #64: `execute_with_cpu_fallback` returned a valid CPU result after typed device loss, but stale GPU cache entries were only invalidated and retired manually by regression tests.
-- Added executor cleanup to the production fallback path: invalidate the failed device owner, clear cache entries through the original owner, poll retirement, retry deferred retirement once, and poll again.
-- Updated both dispatch-loss and final-readback-loss tests to assert automatic cache cleanup rather than doing it themselves.
-- Exact-head Windows CI is pending. Do not merge until formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests pass. GPU fan-out remains disabled.
+- PR #66 squash-merged as `f04833195bdb614e9e8f93c6cdf940f6b0e115a4`.
+- Exact-head Windows CI run `52767923657` passed on `3087385590e652f27bd6dc32c209c9bd3444af22`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Fixed a production lifecycle gap: typed terminal device loss during GPU execution/readback now invalidates the failed generation-bound owner and clears stale executor cache entries before CPU fallback returns.
+- Cleanup uses the original owner's retirement queue, polls it and retries deferred cache retirement once. Outstanding external pins, leases and submissions remain protected by the existing deferred-retirement mechanism.
+- Dispatch-loss and final-readback-loss regressions now verify automatic cleanup by production code.
+- GPU fan-out remains disabled. Do not introduce desktop UI recovery state before a desktop shell/event loop exists.
+- Next: inspect the remaining GPU execution/cache lifecycle for a distinct, reproducible correctness gap; avoid speculative production changes.
