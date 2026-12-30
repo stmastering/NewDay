@@ -471,8 +471,9 @@ mod tests {
 
         let tiff = GenericTiffReader::new_with_buffer(bytes, 0, 0, None).unwrap();
         let tags = RawlerDecoder::dng_tags_from_tiff(&tiff).unwrap();
-        let (profile, color_planes) =
-            DngProfileMetadata::from_dng_tags(&tags, true).unwrap().unwrap();
+        let (profile, color_planes) = DngProfileMetadata::from_dng_tags(&tags, true)
+            .unwrap()
+            .unwrap();
 
         assert_eq!(color_planes, 3);
         assert_eq!(profile.calibration_illuminant_1, Some(17));
