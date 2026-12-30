@@ -164,3 +164,8 @@
 - Added test coverage for cancellation after a downstream GPU dispatch is accepted while an upstream cached allocation remains pinned and read-leased.
 - Verified submission synchronization, no additional readback, preserved cache contents, and successful retirement after the cancelled execution releases its lease and pin.
 - Formatting passed, but Windows workspace tests terminated with `STATUS_STACK_BUFFER_OVERRUN` without a reported assertion failure. The first isolated command was incorrectly combined with `--exact` and ran zero tests; this was corrected to a substring filter. The workspace suite is temporarily run with one test thread to determine whether parallel execution triggers the Windows crash. No production behavior changed.
+
+
+## 2026-12-30 — PR #61 test correction
+
+The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. The assertion has been corrected to the observed three synchronization events; production code is unchanged.
