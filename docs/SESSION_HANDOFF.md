@@ -622,3 +622,11 @@ CI note (2026-12-30): the scheduled mock device-loss trigger was corrected to re
 ## PR #61 latest CI diagnosis
 
 The isolated regression now runs and exposed a test expectation error: the backend records three synchronizations, not two. Dispatch and readback counts were as expected; the assertion panic poisoned the mock synchronization mutex during unwinding, which caused the secondary Windows stack-overrun termination. A follow-up review caught that the first correction had changed a neighboring test instead of the new cancellation regression. The neighboring test's original count is restored, and the cancellation regression now expects the observed three synchronization events; production code is unchanged.
+
+## Latest merged work — PR #61 (2026-12-30)
+
+- PR #61 (`test(gpu): cover cancellation with cached read lease`) squash-merged to `main` as `cdc96e96de04682333675de156524f6255d780e7`.
+- Exact-head Windows CI #1528 / run `52756782216` passed formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests on `df52400bd2dda264b63b3d551e76d7b42bb73558`.
+- Regression confirms cancellation after accepted downstream dispatch synchronizes, performs no extra readback, preserves the cached entry, and releases its pin/read lease so cache retirement completes after the call returns.
+- No production behavior changed. GPU fan-out remains disabled; do not introduce desktop UI recovery state before a desktop shell/event loop exists.
+- Next: inspect the next distinct GPU graph/cache lifecycle boundary for a concrete missing regression; avoid duplicating existing cancellation and device-loss coverage.
