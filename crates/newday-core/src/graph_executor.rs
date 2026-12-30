@@ -1735,6 +1735,7 @@ mod gpu_resident_tests {
         device_lost: AtomicBool,
         fail_dispatch_into: Mutex<bool>,
         lose_on_dispatch_into: Mutex<bool>,
+        dispatch_into_calls: AtomicUsize,
         lose_on_dispatch_into_number: Mutex<Option<usize>>,
         fail_allocate: Mutex<bool>,
         fail_readback: Mutex<bool>,
@@ -1756,6 +1757,7 @@ mod gpu_resident_tests {
                 device_lost: AtomicBool::new(false),
                 fail_dispatch_into: Mutex::new(false),
                 lose_on_dispatch_into: Mutex::new(false),
+                dispatch_into_calls: AtomicUsize::new(0),
                 lose_on_dispatch_into_number: Mutex::new(None),
                 fail_allocate: Mutex::new(false),
                 fail_readback: Mutex::new(false),
@@ -1914,13 +1916,14 @@ mod gpu_resident_tests {
             params: GpuKernelParameters,
         ) -> Result<GpuSubmission, GpuError> {
             self.dispatches.fetch_add(1, Ordering::Relaxed);
+            let dispatch_into_call = self.dispatch_into_calls.fetch_add(1, Ordering::Relaxed) + 1;
             if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap())
                 || self
                     .lose_on_dispatch_into_number
                     .lock()
                     .unwrap()
                     .take()
-                    .is_some_and(|number| number == self.dispatches.load(Ordering::Relaxed))
+                    .is_some_and(|number| number == dispatch_into_call)
             {
                 self.device_lost.store(true, Ordering::SeqCst);
                 return Err(GpuError::DeviceLost("injected mock device loss".into()));
