@@ -1084,6 +1084,26 @@ impl GpuLinearChainExecutor {
         Ok(())
     }
 
+    /// Invalidate and retire all resident cache entries after terminal device loss.
+    ///
+    /// The executor is generation-bound and cannot reuse these allocations. Any
+    /// external pins, leases or submissions remain protected by the retirement
+    /// queue and are retried through the existing deferred-retirement path.
+    fn retire_after_device_loss(&self) -> Result<(), TileExecutionError> {
+        self.invalidate_device();
+        self.clear_cache()?;
+        self.device.poll_retirements().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+        })?;
+        self.retry_cache_retirements().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU cache retirement retry failed: {error:?}"))
+        })?;
+        self.device.poll_retirements().map_err(|error| {
+            TileExecutionError::Operation(format!("GPU retirement poll failed: {error}"))
+        })?;
+        Ok(())
+    }
+
     /// Make room for one physical allocation by evicting cached entries in
     /// deterministic LRU order. Budget charges are released only after the
     /// device retirement queue confirms native release.
@@ -1288,6 +1308,9 @@ impl GpuLinearChainExecutor {
                 if cancellation.is_cancelled() {
                     return Err(GpuFallbackError::Gpu(error));
                 }
+                self.retire_after_device_loss().map_err(|cleanup_error| {
+                    GpuFallbackError::Gpu(GpuLinearChainError::Execution(cleanup_error))
+                })?;
                 cpu_request.tile_width = roi.width;
                 cpu_request.tile_height = roi.height;
                 let result = cpu_executor
@@ -2968,24 +2991,8 @@ mod gpu_resident_tests {
         assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 0);
-        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 1);
 
-        // Explicit stale-cache invalidation transfers the cached intermediate to
-        // the original owner's retirement queue; the lost device cannot be reused.
-        let stale = gpu_executor
-            .cache
-            .lock()
-            .unwrap()
-            .invalidate_stale(&gpu_executor.device)
-            .unwrap();
-        assert_eq!(stale.len(), 1);
-        for allocation in stale {
-            gpu_executor
-                .retirement
-                .retire_or_defer(&gpu_executor.device, allocation)
-                .unwrap();
-        }
-        gpu_executor.device.poll_retirements().unwrap();
+        // Device-loss fallback invalidates and retires stale cache entries itself.
         assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 0);
         assert_eq!(gpu_executor.retirement.pending_count().unwrap(), 0);
         assert_eq!(backend.buffers.lock().unwrap().len(), 0);
@@ -3063,22 +3070,8 @@ mod gpu_resident_tests {
         assert_eq!(cpu_source.calls.load(Ordering::Relaxed), 1);
         assert_eq!(backend.dispatches.load(Ordering::Relaxed), 2);
         assert_eq!(backend.readbacks.load(Ordering::Relaxed), 1);
-        assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 2);
 
-        let stale = gpu_executor
-            .cache
-            .lock()
-            .unwrap()
-            .invalidate_stale(&gpu_executor.device)
-            .unwrap();
-        assert_eq!(stale.len(), 2);
-        for allocation in stale {
-            gpu_executor
-                .retirement
-                .retire_or_defer(&gpu_executor.device, allocation)
-                .unwrap();
-        }
-        gpu_executor.device.poll_retirements().unwrap();
+        // Both cached intermediates are retired by the fallback path itself.
         assert_eq!(gpu_executor.cache.lock().unwrap().stats().entries, 0);
         assert_eq!(gpu_executor.retirement.pending_count().unwrap(), 0);
         assert!(backend.buffers.lock().unwrap().is_empty());

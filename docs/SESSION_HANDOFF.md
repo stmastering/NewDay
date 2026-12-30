@@ -639,3 +639,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Verified one CPU fallback render, one attempted readback, both stale cache entries invalidated and retired through the original owner, and no remaining native buffers.
 - Test-only change; production behavior is unchanged. GPU fan-out remains disabled. Do not introduce desktop UI recovery state before a desktop shell/event loop exists.
 - Next: inspect the remaining GPU execution/cache lifecycle for a distinct, demonstrable correctness gap; prioritize production behavior only when backed by a reproducible defect and regression test.
+
+## Current continuation — automatic stale-cache retirement on GPU loss (2026-12-30)
+
+- Working branch: `work/gpu-auto-retire-cache-on-loss-v1`, based on main after PR #65.
+- Found a production gap while reviewing PR #64: `execute_with_cpu_fallback` returned a valid CPU result after typed device loss, but stale GPU cache entries were only invalidated and retired manually by regression tests.
+- Added executor cleanup to the production fallback path: invalidate the failed device owner, clear cache entries through the original owner, poll retirement, retry deferred retirement once, and poll again.
+- Updated both dispatch-loss and final-readback-loss tests to assert automatic cache cleanup rather than doing it themselves.
+- Exact-head Windows CI is pending. Do not merge until formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests pass. GPU fan-out remains disabled.
