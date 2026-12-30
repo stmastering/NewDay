@@ -120,9 +120,8 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
     }
 }
 
-
 #[test]
-#[ignore = "downloads CC0 Ricoh GR III DNG fixture; run scripts/validate-d850-fixtures.ps1"]
+#[ignore = "downloads CC0 Ricoh GR III DNG fixture; run scripts/validate-dng-fixture.ps1"]
 fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
     use newday_core::dng_profile::DngProfileMetadata;
 
@@ -164,8 +163,7 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         path.display()
     );
     assert!(
-        profile.calibration_illuminant_1.is_some()
-            || profile.calibration_illuminant_2.is_some(),
+        profile.calibration_illuminant_1.is_some() || profile.calibration_illuminant_2.is_some(),
         "{}: expected a calibration illuminant",
         path.display()
     );
