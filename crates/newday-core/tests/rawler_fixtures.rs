@@ -156,7 +156,10 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         DngProfileMetadata::from_dng_tags(&metadata.dng_tags, metadata.cfa.is_some())
             .unwrap_or_else(|error| panic!("{}: invalid DNG profile: {error}", path.display()))
             .expect("DNG profile metadata must be recognized");
-    assert_eq!(color_planes, 3, "DNG 1.2 CFA default should resolve to three planes");
+    assert_eq!(
+        color_planes, 3,
+        "DNG 1.2 CFA default should resolve to three planes"
+    );
     assert!(
         profile.color_matrix_1.is_some() || profile.color_matrix_2.is_some(),
         "{}: expected at least one camera ColorMatrix",
