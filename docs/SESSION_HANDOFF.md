@@ -676,3 +676,18 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Next: wire the helper into the DNG profile validation boundary and validate against real DNG fixtures. Keep NEF handling separate pending authoritative decoder metadata.
 
 The Actions query returned no `push` workflow run for the merge commit, so only the exact-head PR CI is confirmed.
+
+
+## Current work — DNG-aware ColorPlanes integration
+
+- Branch: `work/dng-profile-color-plane-integration-v1`.
+- Added `dng_color_plane_count(tags, has_cfa)`: requires a four-byte BYTE `DNGVersion` tag 50706 before interpreting DNG-specific metadata. Non-DNG inputs return `None`.
+- Uses `CFAPlaneColor` tag 50710 BYTE element count when present. If absent, the DNG default RGB mapping is applied only for an identified DNG CFA image; non-CFA DNG and non-DNG sources without the tag return `None`.
+- Added `DngProfileMetadata::from_dng_tags(tags, has_cfa)` to parse profile tags, resolve the count and call `validate_color_planes` as one guarded operation.
+- Added tests for non-DNG tag collisions, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion and four-plane matrix validation.
+- This is metadata-only. No matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
+- Exact-head CI and documentation review are pending. Existing fixture corpus is Nikon D850 NEF, not DNG; obtain/validate actual DNG fixtures before claiming end-to-end fixture coverage.
+
+PR #77 CI correction: run `52822953259` failed at `cargo fmt --check` only; no compile/tests ran. Corrected the reported formatting in commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`. Re-run full CI on the updated docs-inclusive head before considering merge.
+
+PR #77 latest CI: run `52823129762` passed formatting, isolated cached cancellation regression and workspace tests; Clippy failed on one unnecessary clone in a test (`cloned_ref_to_slice_refs`). Fixed with `std::slice::from_ref` in `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU check/tests were skipped after the failure. Await a fresh full CI on the updated head.

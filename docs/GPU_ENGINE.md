@@ -379,3 +379,6 @@ DNG profile dimension validation (PR #72) is a CPU-side metadata correctness gat
 
 
 DNG `CFAPlaneColor` count extraction (PR #75) is CPU-side metadata parsing only; it does not affect GPU scheduling, allocation, cache residency, dispatch, fallback or fan-out.
+
+
+DNG-aware ColorPlanes resolution is a CPU-side metadata validation step (`DngProfileMetadata::from_dng_tags`). It requires DNGVersion before applying DNG defaults and does not affect GPU scheduling, allocations, cache residency, dispatch, fallback or fan-out.

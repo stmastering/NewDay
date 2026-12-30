@@ -459,3 +459,17 @@ This stage interprets metadata only. It does not apply camera matrices, perform 
 - [ ] Next: connect this helper at the DNG profile validation boundary and exercise it against real DNG fixtures; keep proprietary NEF camera-plane interpretation separate unless the decoder exposes an authoritative source.
 
 The merge commit has no matching `push` workflow run returned by the Actions query; do not claim a separate post-merge main-branch code CI pass.
+
+
+## DNG-aware ColorPlanes integration — PR work in progress
+
+- [x] Add a DNG-aware resolution boundary requiring the four-byte `DNGVersion` tag (50706); non-DNG metadata returns `None`.
+- [x] Resolve `ColorPlanes` from the BYTE count of `CFAPlaneColor` (50710); when absent, apply the DNG default RGB plane mapping only for an identified DNG CFA image.
+- [x] Add `DngProfileMetadata::from_dng_tags(tags, has_cfa)` to parse and validate profile dimensions against the resolved count in one operation.
+- [x] Add tests for non-DNG metadata, DNG default, explicit 3/4-plane counts, malformed/duplicate DNGVersion, and four-plane profile validation.
+- [ ] Pass exact-head Windows CI and review the docs-inclusive diff before merge.
+- [ ] Validate the path against real DNG fixtures; existing public fixture corpus is Nikon D850 NEF, not DNG. Keep proprietary NEF interpretation separate.
+
+PR #77 validation note: first exact-head run `52822953259` found only `cargo fmt --check` differences in newly added tests. Formatting was corrected in follow-up commit `df1f6879d6677230f9df3e97672a90996a4aa2b3`; the docs-inclusive updated head requires a fresh full CI run.
+
+PR #77 CI follow-up: after formatting was corrected, run `52823129762` passed formatting, isolated regression and workspace tests, then Clippy found one `cloned_ref_to_slice_refs` warning in a test. Replaced the cloned one-element slice with `std::slice::from_ref` in commit `5d482b900dc60a53109ffb9ff48a9e706030e87c`. GPU checks were skipped after Clippy failed; a fresh full run is required.
