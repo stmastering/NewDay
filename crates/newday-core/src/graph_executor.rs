@@ -1925,9 +1925,7 @@ mod gpu_resident_tests {
                     false
                 }
             };
-            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap())
-                || lose_on_number
-            {
+            if std::mem::take(&mut *self.lose_on_dispatch_into.lock().unwrap()) || lose_on_number {
                 self.device_lost.store(true, Ordering::SeqCst);
                 return Err(GpuError::DeviceLost("injected mock device loss".into()));
             }
