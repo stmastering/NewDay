@@ -307,17 +307,16 @@ impl RawDecoder for RawlerDecoder {
         };
         // Rawler uses RGBE storage for every Bayer decoder; ordinary RGB Bayer
         // samples intentionally carry NaN in the unused fourth ("E") slot.
+        // Rawler uses RGBE storage for every Bayer decoder; ordinary RGB Bayer
+        // samples intentionally carry NaN in the unused fourth ("E") slot.
         let camera_white_balance_rgb_valid = image.wb_coeffs[..3]
             .iter()
             .all(|value| value.is_finite() && *value > 0.0);
         let camera_white_balance_rgb_applicable = camera_white_balance_rgb_valid
             && image.cpp == 1
             && image.photometric.is_cfa()
-            && matches!(image.plane_color.colors.as_slice(), [
-                rawler::cfa::CFAColor::RED,
-                rawler::cfa::CFAColor::GREEN,
-                rawler::cfa::CFAColor::BLUE
-            ]);
+            && image.cfa.unique_colors() == 3
+            && image.cfa.is_rgb();
         let camera_white_balance = camera_white_balance_rgb_applicable
             .then_some(image.wb_coeffs);
         let orientation = match image.orientation {
