@@ -57,7 +57,7 @@ if ($actualSha256 -ne $expectedSha256) {
 Push-Location $repoRoot
 try {
     $env:NEWDAY_DNG_FIXTURE = $fixturePath
-    cargo test -p newday-core --features rawler-decoder --test rawler_fixtures decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile -- --ignored --exact --nocapture
+    cargo test -p newday-core --features rawler-decoder,dng-color --test rawler_fixtures decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile -- --ignored --exact --nocapture
     if ($LASTEXITCODE -ne 0) { throw "DNG fixture validation failed with exit code $LASTEXITCODE" }
 }
 finally {
