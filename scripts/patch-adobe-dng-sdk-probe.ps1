@@ -88,7 +88,7 @@ $matrixProbe = @(
     'for (uint32 probeRow = 0; probeRow < colorMatrix.Rows(); ++probeRow)'
     '  for (uint32 probeColumn = 0; probeColumn < colorMatrix.Cols(); ++probeColumn)'
     '    std::fprintf(stderr, " %.17g", colorMatrix[probeRow][probeColumn]);'
-    'std::fprintf(stderr, "\\n");'
+    'std::fprintf(stderr, "\n");'
 ) -join [Environment]::NewLine
 $colorSource = [System.Text.RegularExpressions.Regex]::Replace(
     $colorSource,
