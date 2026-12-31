@@ -918,7 +918,7 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 
 - Audit branch: `work/core-readiness-audit-v1`.
 - Added `docs/CORE_READINESS_AUDIT.md` from current `main` (`7f5d38a`). It inventories the actual core, compares Lightroom Classic, RawTherapee and RapidRAW, and defines measurable gates for first usable alpha.
-- Current verdict: early engine alpha / research-grade foundations. Do not call it a usable RAW-development core yet: there is no proven end-to-end native RAW → correctly color-managed rendered output path, and no complete writer/document/catalog/UI.
-- Highest priority: implement and test the CPU end-to-end RAW develop path on pinned Canon/Nikon/Sony fixtures, with intermediate golden tests. Then add tagged raster output and preview tiers; integrate bounded CPU tile execution; validate camera color; only then expand GPU execution where measured useful.
+- Current verdict: early engine alpha / research-grade foundations. Do not call it a usable RAW-development core yet: there is no proven end-to-end native RAW → correctly color-managed rendered output path, and no complete raster writer/document/catalog/UI.
+- Highest priority: implement and test the CPU end-to-end RAW develop path on pinned Canon/Nikon/Sony fixtures, with intermediate golden tests. Then add tagged raster output and preview tiers; harden and measure the already-integrated CPU graph-tile executor (rather than reimplementing it); validate camera color; only then expand GPU execution where measured useful.
 - Keep current GPU unary path; do not make GPU fan-out a product milestone. Planner test PR #83 is not runtime fan-out.
 - No code/runtime changes in this audit branch. `main` remains untouched pending review/CI.
