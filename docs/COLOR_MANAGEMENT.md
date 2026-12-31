@@ -143,3 +143,10 @@ Current run: `52993631358` (head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`), bu
 The isolated reference workflow now builds the SDK's bundled XMP static libraries from the shipped Visual Studio 2022 projects before building JPEG XL and the official validator. This preserves the SDK's normal XMP/JXL metadata code paths in the temporary reference build. Earlier attempts exposed two harness-only configuration issues: (1) project references inherited the validator-only `Validate Release` configuration instead of the JXL projects' `Release`; (2) disabling XMP while leaving JPEG XL enabled was invalid because Adobe's JXL implementation calls XMP metadata APIs. The harness now retains XMP and builds `XMPCore`/`XMPFiles` first. The official XMP build required an explicit Visual Studio 2022 toolset override (`v143`) for the bundled project files.
 
 Latest run `53000672195` has passed archive/fixture acquisition and the bundled XMP static-library build; JPEG XL dependency compilation is still running. No validator execution or binary matrix parity is claimed yet. This is test harness work only; NewDay's runtime and GPU path remain untouched.
+
+
+### Adobe DNG SDK binary audit — duplicate zlib link fix (2026-12-31)
+- The isolated SDK audit successfully downloaded and hash-verified the official Adobe SDK and CC0 DNG fixture, built XMPCore/XMPFiles, and built the SDK's JPEG XL dependencies.
+- `dng_validate` linking then failed because the workflow injected a second copy of Adobe's bundled zlib C sources while `XMPFilesStaticRelease.lib` already contained those same zlib objects (`compress`, `inflate`, `uncompress`, etc.). This was a CI harness duplicate-symbol error, not a NewDay runtime failure.
+- Removed the redundant temporary zlib source injection. The official SDK target now relies on the zlib objects already packaged in XMPFilesStaticRelease.lib. No Adobe SDK code/binaries are committed or redistributed; no runtime/GPU code changed.
+- The workflow reruns automatically from this workflow-only commit. Adobe binary matrix parity remains unverified until `dng_validate` builds, executes, and emits the matrix probe output.
