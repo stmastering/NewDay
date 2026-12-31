@@ -291,7 +291,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .collect::<Vec<_>>()
             .join("; ");
         let audit_record = format!(
-            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRICES=[{}]\\nCOLOR_MATRIX_SHAPES=[{}]\\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
+            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRICES=[{}]\nCOLOR_MATRIX_SHAPES=[{}]\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
             expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
             metadata.bits_per_sample, metadata.components_per_pixel, frame.samples.len(), min, max,
             cfa, metadata.camera_white_balance, wb_status, metadata.xyz_to_camera, xyz_to_camera_nonzero, matrix_report, matrix_shapes, matrix_health,
