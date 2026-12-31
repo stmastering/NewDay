@@ -111,6 +111,31 @@ fn dng_sdk_illuminant_temperature(code: u16) -> Option<f64> {
     })
 }
 
+/// Match Adobe DNG SDK's NormalizeColorMatrix: scale to PCS D50 only
+/// when the maximum neutral coordinate falls outside [0.99, 1.01], then
+/// round every coefficient to four decimal places.
+fn normalize_dng_sdk_color_matrix(
+    tag: u16,
+    values: &[f64],
+) -> Result<Mat3, DngColorAdapterError> {
+    let matrix = matrix3(tag, values)?;
+    // Adobe's PCStoXYZ() expands the D50 PCS xy white point at Y = 1.
+    let d50_xyz = Vec3::new(0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585);
+    let max_coord = (matrix * d50_xyz).max_component();
+    let scale = if max_coord > 0.0 && !(0.99..=1.01).contains(&max_coord) {
+        1.0 / max_coord
+    } else {
+        1.0
+    };
+    let mut rows = matrix.rows;
+    for row in &mut rows {
+        for value in row {
+            *value = (*value * scale * 10_000.0).round() / 10_000.0;
+        }
+    }
+    Ok(Mat3::new(rows))
+}
+
 fn illuminant(code: Option<u16>, tag: u16) -> Result<CalibrationIlluminant, DngColorAdapterError> {
     let code = code.ok_or(DngColorAdapterError::MissingField(tag))?;
     CalibrationIlluminant::from_exif_code(code)
@@ -153,13 +178,13 @@ pub fn build_rawcolor_profile(
         .as_deref()
         .ok_or(DngColorAdapterError::MissingField(COLOR_MATRIX_1))?;
     let illuminant_1 = illuminant(metadata.calibration_illuminant_1, CALIBRATION_ILLUMINANT_1)?;
-    let matrix_1 = matrix3(COLOR_MATRIX_1, color_matrix_1)?;
+    let matrix_1 = normalize_dng_sdk_color_matrix(COLOR_MATRIX_1, color_matrix_1)?;
 
     let calibration_1 = Calibration::new(illuminant_1, matrix_1);
 
     let mut profile = if let Some(color_matrix_2) = metadata.color_matrix_2.as_deref() {
         let illuminant_2 = illuminant(metadata.calibration_illuminant_2, CALIBRATION_ILLUMINANT_2)?;
-        let matrix_2 = matrix3(COLOR_MATRIX_2, color_matrix_2)?;
+        let matrix_2 = normalize_dng_sdk_color_matrix(COLOR_MATRIX_2, color_matrix_2)?;
         let calibration_2 = Calibration::new(illuminant_2, matrix_2);
         CameraProfile::dual(calibration_1, calibration_2)
     } else {
