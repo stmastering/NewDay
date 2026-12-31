@@ -86,6 +86,10 @@ jobs:
           }
           $jxlSource = $projectXml.SelectSingleNode("//m:ClCompile[contains(@Include, 'dng_jxl.cpp')]", $ns)
           if ($jxlSource) { [void]$jxlSource.ParentNode.RemoveChild($jxlSource) }
+          foreach ($sourceName in @("dng_xmp.cpp", "dng_xmp_sdk.cpp")) {
+            $optionalSource = $projectXml.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").EndsWith($sourceName) }
+            foreach ($node in $optionalSource) { [void]$node.ParentNode.RemoveChild($node) }
+          }
           # XMP is metadata-only for this CFA fixture. Disable it in the temporary
           # validator build and remove the XMP static-library link requirements.
           $itemDefinition = $projectXml.CreateElement("ItemDefinitionGroup", $ns.LookupNamespace("m"))
