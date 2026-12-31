@@ -851,3 +851,15 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Corrected workflow commit: `d6880b424ee1a7c99b97045eafee8237e2c17340`. It modifies only the temporary extracted copy of `dng_validate.vcxproj`, adding `SetConfiguration=Release` and `SetPlatform=x64` metadata to its JXL project references before building. The official SDK archive is not modified in the repository.
 - Corrected audit run `52991644341` and Rust CI run `52991644320` were queued at the time of this update.
 - Next: verify validator build and fixture render; then implement a temporary matrix probe or SDK-backed helper to emit the SDK's effective three-plane matrix at 5000 K. Keep PR #81 unmerged until actual SDK binary coefficient parity is established.
+
+
+## Continuation update — Adobe SDK matrix probe harness (2026-12-31)
+
+- Working branch remains `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open/unmerged. Do not merge; `main` is unchanged.
+- Added `scripts/patch-adobe-dng-sdk-probe.ps1`. It modifies only the temporary SDK extraction on the Windows runner and emits Adobe-parsed ColorMatrix1/2 coefficients, CalibrationIlluminant codes, Adobe calibration temperatures, and AnalogBalance values after `negative->PostParse`.
+- Current validator build retains official Adobe JXL support. JXL dependencies are built from the archive's own solution using Release and mapped to Release on the validator's ProjectReference items. The SDK-bundled zlib C sources are compiled into the temporary validator target to resolve DNG compressed-tile support.
+- XMP is disabled only for this color-profile fixture: the temporary project excludes `dng_xmp.cpp` and `dng_xmp_sdk.cpp`, defines `qDNGUseXMP=0`, and removes XMP static-library link inputs. This avoids treating XMP as a dependency of ColorMatrix parsing.
+- Prior build attempts identified and recorded: MSB8013 when JXL references inherited `Validate Release`; missing XMP static libraries; Visual Studio 17 generator absent on the runner (VS18 is installed); bundled XMP CMake shared-config layout mismatch; and unresolved JXL/zlib symbols when both optional features were disabled. The current workflow addresses those findings rather than claiming success.
+- Current audit run: `52993631358`, head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`. At handoff time, the official JXL dependency build was still running.
+- Next: complete JXL build, build the instrumented official validator, run it against the pinned Ricoh DNG, inspect emitted matrix/temperature/AnalogBalance records, calculate the SDK reciprocal-CCT interpolation at 5000 K and compare all nine coefficients against NewDay. Keep the actual Adobe SDK binary parity gate open until exact output is obtained.
+- Existing already-passed independent checks remain: source-derived scalar parity (~`3.85e-14` max delta), five pinned native RAW fixtures, and Rust/GPU CI on the previously recorded code/test commit. Current Rust CI for this branch is running separately.
