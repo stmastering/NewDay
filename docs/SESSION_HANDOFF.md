@@ -811,3 +811,12 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Scope remains limited: three-plane ColorMatrix/AnalogBalance profiles without ForwardMatrix or CameraCalibration. ReductionMatrix and four-plane profiles are not implemented. An actual Adobe DNG SDK binary end-to-end output comparison remains outstanding.
 - GPU pipeline remains unaffected; no camera-color GPU kernel or fan-out is enabled.
 - Do not merge PR #81 until the actual SDK output check and remaining profile gates are reviewed.
+
+
+## Final documentation/PR CI confirmation — 2026-12-31
+
+- Latest documentation head before this handoff update: `044e3d0f3fec8115733f26e7c30a97087e298a07`.
+- Push CI #1876 / `52980144139` passed documentation-diff validation on that head.
+- PR CI #1880 / `52980156479` passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on that same head.
+- Documentation now also records Adobe DNG SDK reference-only provenance in `docs/THIRD_PARTY.md` and the implementation/results in `docs/CHANGELOG.md`.
+- PR #81 remains open, unmerged, base `main`; no changes were made to `main`. The branch is mergeable at the GitHub API level, but do not merge until the actual Adobe DNG SDK binary end-to-end comparison is completed.
