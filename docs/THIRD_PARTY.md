@@ -59,3 +59,10 @@ Reference locations:
 - Public SDK availability and licensing information: https://www.adobe.com/support/downloads/dng/dng_sdk.html
 
 This is a reference-only provenance note, not a third-party runtime dependency. Reassess the current official SDK version and license terms before any future code or binary reuse.
+
+
+### Adobe DNG SDK — temporary binary reference (2026-12-31)
+
+The official Adobe DNG SDK 1.7.1 build 2835 archive was downloaded from Adobe's versioned endpoint for isolated Windows CI reference testing. Archive SHA-256: `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`. Adobe's included `LICENSE.txt` grants a non-exclusive, worldwide, royalty-free license to use, reproduce and prepare derivative works, subject to retaining copyright/other notices; commercial product distribution carries an indemnification clause. The included `DNG_ReadMe.txt` documents the Windows `Validate Release` configuration and Visual Studio/Clang requirements.
+
+This is not a NewDay dependency. The SDK is downloaded and built only in the ephemeral Actions runner; no SDK source, binary or derived SDK component is committed, linked into NewDay, or redistributed. Only a short-lived audit text artifact (archive hash, license/build metadata and validator output) is retained. The official binary comparison remains pending until the validator and matrix-probe run completes.
