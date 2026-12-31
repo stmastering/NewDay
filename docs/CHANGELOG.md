@@ -274,4 +274,4 @@ The isolated regression now runs and exposed a test expectation error: the backe
 ## 2026-12-31 — PR #81 validation update
 
 - Windows CI run #1759 (ID `52936656506`) passed on exact code head `df64b454ccfde112c2c6523b0b216bcb49e369ee`: formatting, isolated regression, workspace/all-features tests, Clippy, GPU feature check and GPU feature tests.
-- The manual/scheduled Ricoh GR III DNG fixture workflow has not yet been run on this branch; numerical parity and real-fixture validation remain merge gates.
+- Manual DNG fixture workflow run #17 (`52942039831`) passed on exact head `28dea984295f873811735ee10a735b437b768c47`: Ricoh GR III decoded as 6112×4064 with CFA, three color planes, two 9-value ColorMatrices and illuminants 17/21; the adapter returned finite coefficients at 5000 K. Independent Adobe DNG SDK numerical parity remains outstanding.

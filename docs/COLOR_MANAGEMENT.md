@@ -59,4 +59,4 @@ The optional `dng-color` feature adapts validated three-plane DNG metadata to th
 - The adapter is CPU-only. No GPU operation or fan-out is enabled by this feature.
 - Dependency: `rawcolor = 0.1.1`, optional, MIT OR Apache-2.0, zero runtime dependencies. The feature is not enabled by default.
 
-This is an initial guarded integration, not yet a complete DNG profile implementation. Numeric parity against independent Adobe DNG SDK fixtures and a real camera profile remains a merge gate.
+This is an initial guarded integration, not yet a complete DNG profile implementation. Manual workflow run #17 (`52942039831`) accepted the real CC0 Ricoh GR III profile and produced finite coefficients at 5000 K. Independent numeric parity against Adobe DNG SDK reference output remains a merge gate.

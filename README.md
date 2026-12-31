@@ -31,6 +31,7 @@ The default build stays lightweight. Enable a component only when needed:
 | Feature | Purpose |
 | --- | --- |
 | `rawler-decoder` | RAW sensor decoding through Rawler (LGPL-2.1). |
+| `dng-color` | Guarded three-plane DNG ColorMatrix and AnalogBalance adapter through `rawcolor` (MIT OR Apache-2.0). ForwardMatrix, CameraCalibration and four-plane profiles are rejected pending complete reference validation. |
 | `icc-lcms2` | RGB-float ICC transforms and a linear-sRGB working profile through Little CMS (MIT). |
 | `raster-image` | JPEG, PNG, TIFF and WebP decoding through image-rs (MIT OR Apache-2.0). Combine with `icc-lcms2` for explicit raster ICC-to-linear-sRGB conversion. |
 

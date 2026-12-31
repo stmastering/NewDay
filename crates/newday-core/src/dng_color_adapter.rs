@@ -234,12 +234,13 @@ mod tests {
     }
 
     #[test]
-    fn interpolated_xyz_to_camera_matches_dng_reciprocal_cct_and_analog_balance_formula() {
-        // Independent DNG-spec reference: XYZtoCamera = AB * CC * CM.
-        // CameraCalibration is absent here, so CC is identity. The midpoint is
-        // selected in reciprocal temperature (mired), making the matrix blend 50/50.
+    fn interpolated_xyz_to_camera_matches_scalar_dng_formula_at_reciprocal_cct_midpoint() {
+        // DNG defines XYZtoCamera = AB * CC * CM. CameraCalibration is absent,
+        // so CC is identity. Calculate the expected result coefficient-by-
+        // coefficient instead of using rawcolor's matrix interpolation helpers.
         let mut metadata = profile();
-        metadata.analog_balance = Some(vec![1.2, 0.9, 1.1]);
+        let analog_balance = [1.2, 0.9, 1.1];
+        metadata.analog_balance = Some(analog_balance.to_vec());
         let result = build_rawcolor_profile(&metadata, 3).unwrap();
 
         let t1 = CalibrationIlluminant::StandardA.cct();
@@ -248,17 +249,19 @@ mod tests {
         let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         assert!((weight_1 - 0.5).abs() < 1e-12);
 
-        let cm1 = matrix3(COLOR_MATRIX_1, metadata.color_matrix_1.as_deref().unwrap()).unwrap();
-        let cm2 = matrix3(COLOR_MATRIX_2, metadata.color_matrix_2.as_deref().unwrap()).unwrap();
-        let expected = Mat3::from_diagonal(Vec3::new(1.2, 0.9, 1.1)) * cm2.lerp(&cm1, weight_1);
+        let cm1 = metadata.color_matrix_1.as_deref().unwrap();
+        let cm2 = metadata.color_matrix_2.as_deref().unwrap();
         let actual = result.xyz_to_camera_at_cct(midpoint_cct);
         for row in 0..3 {
             for column in 0..3 {
+                let index = row * 3 + column;
+                let interpolated = weight_1 * cm1[index] + (1.0 - weight_1) * cm2[index];
+                let expected = analog_balance[row] * interpolated;
                 assert!(
-                    (actual.rows[row][column] - expected.rows[row][column]).abs() < 1e-12,
+                    (actual.rows[row][column] - expected).abs() < 1e-12,
                     "matrix mismatch at [{row}][{column}]: {} vs {}",
                     actual.rows[row][column],
-                    expected.rows[row][column]
+                    expected
                 );
             }
         }
