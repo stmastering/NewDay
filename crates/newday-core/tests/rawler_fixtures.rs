@@ -11,11 +11,7 @@ fn dng_sdk_normalize_matrix(values: &[f64]) -> Vec<f64> {
         [values[3], values[4], values[5]],
         [values[6], values[7], values[8]],
     ]);
-    let d50_xyz = rawcolor::math::Vec3::new(
-        0.3457 / 0.3585,
-        1.0,
-        (1.0 - 0.3457 - 0.3585) / 0.3585,
-    );
+    let d50_xyz = rawcolor::math::Vec3::new(0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585);
     let max_coord = (matrix * d50_xyz).max_component();
     let scale = if max_coord > 0.0 && !(0.99..=1.01).contains(&max_coord) {
         1.0 / max_coord
@@ -381,9 +377,8 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
             for (column, actual_value) in actual_row.iter().enumerate() {
                 let index = row * 3 + column;
-                let expected =
-                    analog_balance[row]
-                        * (weight_1 * sdk_cm1[index] + (1.0 - weight_1) * sdk_cm2[index]);
+                let expected = analog_balance[row]
+                    * (weight_1 * sdk_cm1[index] + (1.0 - weight_1) * sdk_cm2[index]);
                 assert!(
                     (actual_value - expected).abs() < 1e-10,
                     "{}: rawcolor scalar interpolation mismatch at [{row}][{column}]: actual={} expected={} delta={} primary={:?} secondary={:?} t1={} t2={} weight1={} analog_balance={:?} matrix1={:?} matrix2={:?}",
