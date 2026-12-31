@@ -381,8 +381,7 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         // exact same decoded matrices/AnalogBalance at the requested 5000 K.
         let sdk_t1 = 2850.0_f64;
         let sdk_t2 = 6500.0_f64;
-        let sdk_weight_1 =
-            ((1.0 / 5000.0) - (1.0 / sdk_t2)) / ((1.0 / sdk_t1) - (1.0 / sdk_t2));
+        let sdk_weight_1 = ((1.0 / 5000.0) - (1.0 / sdk_t2)) / ((1.0 / sdk_t1) - (1.0 / sdk_t2));
         println!(
             "DNG SDK reference temperatures: t1={} t2={} weight1={}; rawcolor illuminant CCTs: t1={} t2={} weight1={}",
             sdk_t1, sdk_t2, sdk_weight_1, t1, t2, weight_1
