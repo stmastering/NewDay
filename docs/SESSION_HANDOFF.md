@@ -54,6 +54,16 @@ Next step: obtain the Windows Actions artifact, inspect every camera result and 
 - This confirms RAW decoding and matrix-database availability only; it is not camera rendering validation. Audit per-format code paths in Rawler 0.8.0 and camera TOML/config provenance before implementing native color transforms.
 - PR #87 head `6107228bf5551f29f504406e12de6b9a69714ef7` passed exact-head Rust core and native fixture workflows. PR #87 is still open.
 
+
+
+## Latest native RAW audit findings — run 53028274881
+
+- Windows fixture workflow succeeded and produced `RAW-CAMERA-METADATA-AUDIT.txt` plus `SHA256SUMS.csv` for five external fixtures.
+- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to 2×2 RGGB single-plane mosaics.
+- Each exposed two finite/nonzero 9-element camera ColorMatrix database entries for illuminants 17 and 21.
+- WB coefficients are absent/invalid in the current NewDay validation, and all four rows of `xyz_to_camera` are zero. Do not feed either into a develop step.
+- This confirms RAW decoding and matrix-database availability only; it is not camera rendering validation. Audit per-format code paths in Rawler 0.8.0 and camera TOML/config provenance before implementing native color transforms.
+- PR #87 head is being revalidated after the diagnostic report formatting correction.
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
