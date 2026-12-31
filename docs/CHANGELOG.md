@@ -342,3 +342,26 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Official Adobe DNG SDK 1.7.1 build 2835 binary parity passed at 5000 K for all nine matrix coefficients (maximum absolute delta `2.22e-16`); SDK remains isolated reference-only CI tooling.
 - Squash merge: `16235974221bf86e192e591177b31226ff082faa`.
 - CPU-only color metadata/math change; no GPU pipeline behavior changed.
+
+
+## 2026-12-31 — NewDay core readiness audit
+
+- Added `docs/CORE_READINESS_AUDIT.md` with an evidence-based maturity assessment and comparison of Lightroom Classic, RawTherapee and RapidRAW.
+- Recorded current state as early engine alpha / research-grade foundations, not a finished RAW core.
+- Reprioritized work toward end-to-end CPU RAW development, golden-stage validation, raster output/ICC, preview quality tiers, bounded CPU tile rendering and target-camera image-quality tests.
+- Explicitly kept GPU branch execution out of the immediate product critical path; no runtime code changed.
+
+
+## 2026-12-31 — Documentation consistency correction (PR #84 follow-up)
+
+- Corrected `docs/GPU.md`, `docs/RAW_PIPELINE.md`, `docs/ARCHITECTURE.md` and `docs/CORE_READINESS_AUDIT.md` to reflect the existing priority-aware CPU scheduler and graph-aware ROI tile executor; these are implemented and must not be recreated.
+- Clarified the boundary between CPU graph-tile execution and the separate strict unary GPU executor. Graph-wide GPU DAG execution/fan-out remains unimplemented.
+- Updated roadmap and handoff priorities: complete the end-to-end CPU RAW develop path, raster writer/output color management, preview tiers, and validation/measurement of the existing tile path.
+- Documentation-only changes; no runtime code or `main` changes.
+
+
+## 2026-12-31 — DNG documentation status reconciliation
+
+- Replaced stale working-branch/pending language with the merged PR #81 status and completed Adobe DNG SDK binary parity result (`2.22e-16` maximum coefficient delta at 5000 K).
+- Clarified that this validates only the supported three-plane ColorMatrix interpolation path; unsupported DNG profile cases and end-to-end RAW camera characterization remain open.
+- Documentation-only correction; no runtime behavior changed.

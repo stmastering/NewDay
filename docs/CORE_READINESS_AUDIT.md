@@ -1,0 +1,199 @@
+# NewDay core readiness audit
+
+Date: 2026-12-31
+Audited revision: `main` at `7f5d38a5389becb9b50207a41a2dd0fd6dd2e4ea`
+Purpose: establish the real maturity of the image core and finish it as a dependable RAW-development engine, not expand GPU graph research for its own sake.
+
+## Executive verdict
+
+**Status: early engine alpha / research-grade foundations; not yet a usable RAW-development core.**
+
+The repository contains substantial, real infrastructure: RAW sensor contracts and decoding, Bayer demosaic references, a guarded DNG color adapter, ICC primitives, raster decoding, CPU graph/ROI/cache foundations, and a sizeable wgpu resource/runtime subsystem. However, the critical product path is not yet demonstrated end to end on a native Canon, Nikon or Sony RAW file.
+
+The most important gap is not another allocator, graph planner or GPU executor. It is the missing integrated image-development path that turns a decoded camera RAW into a correctly characterized, editable, previewable and exportable photograph with measured image-quality parity.
+
+Do not describe the core as complete based on passing unit tests or fixture decode tests. Decode-contract validation, color-matrix parity and GPU resource-lifetime tests prove narrow contracts only.
+
+## What exists in the audited main branch
+
+| Area | Verified repository state | Readiness |
+|---|---|---|
+| RAW input | Optional Rawler 0.8 adapter; integer samples, dimensions, CFA, black/white maps, WB metadata, camera matrices, active/crop areas and orientation | Foundation |
+| Native camera fixtures | Five pinned samples: Canon CR3/CR2/CRW, Nikon Z6III NEF, Sony a7 III ARW; separate eight-sample Nikon D850 suite | Decode smoke tests, not image-quality coverage |
+| Demosaic | Bilinear and Malvar-He-Cutler Bayer; optional GPL RCD in isolated crate | Baseline algorithms |
+| DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |
+| ICC | Optional Little CMS RGB-float transform adapter and explicit linear-sRGB type boundary | Partial color-management foundation |
+| Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
+| CPU image math | Scene-linear RGB image and exposure primitive | Very small operation set |
+| Graph and CPU tile rendering | Typed deterministic DAG, invalidation, ROI propagation, halo-aware tile planning, priority-scheduled `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame regression | Implemented CPU graph-tile path; global memory/in-flight deduplication and UI render-generation orchestration remain incomplete |
+| CPU scheduling and graph tiles | Priority-aware fixed worker pool, cooperative cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame seam regression | Implemented CPU graph-tile execution; global memory policy, in-flight deduplication and application generation orchestration remain incomplete |
+| GPU | wgpu backend, upload/dispatch/readback, budget, cache, residency, retirement, cancellation and device lifecycle infrastructure | Advanced infrastructure, narrow execution |
+| GPU graph execution | Strict unary, zero-halo linear-chain execution; planner regression for two branches | Not a general GPU DAG executor |
+| Application layer | No desktop shell, document model, edit history, persistent catalog or production export path in workspace | Not present |
+| Raster output | No complete JPEG/TIFF/PNG writer with output ICC embedding | Not present |
+
+Important qualifications:
+
+- The five Canon/Nikon/Sony fixtures establish only those exact files and decoder contracts, not broad model/compression coverage.
+- The eight Nikon D850 fixtures establish useful bit-depth/compression decode coverage, not color accuracy.
+- The Ricoh DNG is a generic DNG parser/profile smoke fixture only; Ricoh is not a target camera.
+- The DNG adapter deliberately rejects ForwardMatrix, CameraCalibration signature matching, ReductionMatrix and four-plane profiles.
+- DNG SDK parity validates one narrow matrix/interpolation path, not full camera rendering.
+- The optional RCD implementation is GPL-3.0-only and isolated. Its license/provenance must remain explicit in any distribution decision.
+- The dual-branch GPU test validates planning and resource lifetime expectations; it does not mean multi-branch GPU runtime execution exists.
+
+## Comparative architecture findings
+
+### Adobe Lightroom Classic — product workflow and non-destructive state
+
+What to adopt:
+
+1. Treat edits as a versioned parameter recipe, never overwrite the source RAW.
+2. Keep the document state separate from rendered pixels. History, snapshots, presets and virtual copies refer to edit states.
+3. Maintain preview tiers: embedded/minimal for immediate browsing, standard/larger previews for fit view, and full-resolution rendering for 1:1 inspection and export.
+4. Keep a persistent catalog of file identity, metadata, ratings, collections, edit state and preview locations.
+5. Export is a separate full-resolution evaluation of the current recipe; preview-quality shortcuts must not leak into export.
+
+Lightroom's Smart Preview behavior is also instructive: an appropriately sized proxy can drive interactive editing, while full-size originals are used for pixel-critical inspection/export.
+
+Sources: Adobe Help, Develop module and non-destructive editing; Adobe performance guidance on preview tiers, Camera Raw cache and catalog optimization; Smart Previews documentation.
+
+### RawTherapee — RAW image quality and staged processing
+
+What to adopt:
+
+1. Keep a clearly ordered RAW pipeline with RAW-specific stages before general RGB editing.
+2. Provide separate fast-preview and full-quality paths. RawTherapee's fast path can resize earlier, while its normal path preserves full-resolution processing order.
+3. Use operation-aware tiles with overlap/halo for neighborhood filters. Tile dimensions, temporary workspace and worker count must be budgeted together.
+4. Preserve editable processing parameters in versioned sidecar/profile data.
+5. Use RawTherapee as an image-quality reference for demosaic, highlight recovery, denoise, sharpening and tone/color behavior.
+
+Do not transplant GPL-3.0 code into NewDay without an explicit licensing decision. Prefer independently licensed libraries or isolated optional components; record provenance per file.
+
+Sources: RawTherapee current `rtengine/simpleprocess.cc` normal/fast pipeline; RawTherapee internal workflow reference; project source and documentation.
+
+### RapidRAW — responsive GPU-first interaction
+
+What to adopt:
+
+1. Keep image data GPU-resident across repeated interactive adjustments whenever the selected operations and memory budget justify it.
+2. Use Rust for orchestration and WGSL/wgpu for portable GPU kernels.
+3. Make CPU/GPU boundaries explicit; do not assume every operation belongs on the GPU.
+4. Prioritize interactive preview updates and avoid UI stalls caused by synchronous full-resolution readbacks.
+5. Keep AI execution as a separate backend boundary rather than entangling it with core RAW color science.
+
+RapidRAW's own documented pipeline includes CPU stages, GPU stages and explicit transfer boundaries. Its project README also cautions that it prioritizes a fluid creative workflow rather than absolute color precision and is less mature than Lightroom, RawTherapee and darktable. Therefore NewDay should combine its interaction model with RawTherapee-grade validation and Lightroom-style document workflow, not copy its quality trade-offs.
+
+Sources: RapidRAW Rendering Pipeline technical reference; RapidRAW README; RapidRAW wgpu renderer engineering article.
+
+## Target NewDay architecture
+
+The core should be a compact, modular image engine with a Lightroom-like application model above it:
+
+```
+Photo Workspace / Desktop UI
+  Application Core
+    Catalog + Asset Identity
+    Document + Edit Recipe + History/Snapshots
+    Preview Manager + Export Jobs
+  Develop Engine
+    RAW Develop Pipeline
+    Raster Develop Pipeline
+    Shared scene-linear image operations
+    Masks / local adjustments (later)
+  Render Coordinator
+    CPU tile scheduler + cancellation + quality tiers
+    Incremental graph + ROI + cache
+    GPU backend for supported operations
+  I/O and Color Boundaries
+    Rawler/LibRaw adapter
+    DNG/DCP camera characterization
+    ICC display/output transforms
+    JPEG/TIFF/PNG writers
+```
+
+The GPU graph is an implementation detail inside the render coordinator. Do not let GPU DAG design dictate the whole product architecture.
+
+## Work required before calling the image core usable
+
+### Gate 1 — end-to-end RAW development (highest priority)
+
+Build one real, deterministic path:
+
+1. Decode a pinned native RAW fixture.
+2. Apply active-area and sensor-level handling without clipping.
+3. Apply camera white balance in the correct sensor/camera domain.
+4. Demosaic with explicit algorithm and edge policy.
+5. Apply validated camera characterization to the declared scene-linear working space.
+6. Apply exposure and a minimal tone/color transform.
+7. Apply orientation/crop and explicit output/display transform.
+8. Produce a raster preview and a full-resolution output buffer.
+
+The current code has pieces of this path, but no repository evidence yet proves the complete sequence and numerical/color semantics end to end. Build the first integration test around a neutral target/chart capture if available; otherwise use deterministic synthetic sensor patterns for stage contracts and a real fixture for decoder integration. Do not use an in-camera JPEG as linear ground truth.
+
+### Gate 2 — color correctness
+
+- Separate camera characterization (DNG/DCP or validated camera matrices) from ICC display/output transforms.
+- Complete or explicitly scope unsupported DNG features; never silently approximate rejected profiles.
+- Define white-balance order, highlight headroom, transfer functions, clipping policy and alpha semantics.
+- Add golden reference tests for intermediate stages, not just final image checks.
+- Validate at least one representative native RAW from each target ecosystem (Canon, Nikon, Sony) through the rendered path.
+
+### Gate 3 — usable raster output and preview contracts
+
+- Add JPEG, TIFF and PNG writing with bit-depth, orientation and ICC embedding tests.
+- Define preview quality tiers and cache identity by source fingerprint, recipe/version, profile, ROI, quality and output color context.
+- Ensure stale interactive generations are cancelled and never overwrite newer results.
+- Ensure export always uses full source resolution and full-quality settings.
+
+### Gate 4 — CPU render reliability
+
+- Harden and measure the existing priority-scheduled tile/ROI execution: verify end-to-end memory bounds, in-flight deduplication policy, cancellation under application render generations and performance baselines.
+- Add tile halo/overlap contracts for neighborhood operators.
+- Bound peak RAM and temporary workspaces under concurrent jobs.
+- Keep a deterministic CPU reference path for every production operation.
+
+### Gate 5 — GPU as an optimization, not a milestone by itself
+
+- Retain the current unary GPU executor where it is reliable.
+- Add GPU implementations only for operations with CPU reference parity and measured benefit.
+- Avoid full-frame upload/readback between adjacent GPU-capable operations.
+- Enable branch execution only when a real develop operation graph requires it and runtime parity/cancellation/memory tests pass.
+- Benchmark CPU versus GPU including transfer, allocation, tiling and synchronization costs.
+- Keep CPU fallback first-class.
+
+### Gate 6 — Lightroom-like document/application foundation
+
+After the render path is stable, add:
+- non-destructive edit recipe with schema/version migration;
+- undo/redo history and snapshots;
+- source asset identity and sidecar persistence;
+- preview cache and background prefetch;
+- catalog metadata, ratings and collections;
+- batch export and a native Windows desktop shell.
+
+## Definition of “core ready for first usable alpha”
+
+The core is ready only when all are true:
+
+- A Canon, Nikon and Sony native RAW sample each completes decode → develop → output without unsupported metadata being silently guessed.
+- A real RAW can be rendered to a correctly tagged TIFF/JPEG/PNG and reopened with the expected orientation, dimensions and profile.
+- Exposure/white-balance/tone edits are non-destructive, serializable and reproducible after reopening the edit recipe.
+- Interactive preview and full-resolution export share the same operation semantics and differ only by declared quality/resolution settings.
+- CPU output is deterministic within documented tolerances; GPU output matches the CPU reference for every GPU-enabled operation.
+- Cancellation, cache eviction, low-memory behavior and device loss do not corrupt the current document or leak resources.
+- A benchmark records cold decode, first preview, slider update, 1:1 render and export time plus peak RAM/VRAM on a named Windows machine.
+
+Until these gates pass, report the project as an engine prototype with validated subsystems, not a finished RAW core.
+
+## Immediate implementation order
+
+1. Add an end-to-end CPU RAW develop integration path and golden-stage tests.
+2. Complete raster output encoding and ICC embedding, then define preview quality tiers.
+3. Harden and measure the existing CPU graph-tile path: establish end-to-end memory bounds, in-flight deduplication policy, cancellation behavior under real render generations and performance baselines.
+4. Expand camera characterization and target-camera image-quality fixtures.
+5. Connect existing GPU execution to the same operation contracts; only then decide whether branch-aware execution is actually needed.
+6. Add edit recipe/document/history persistence.
+7. Add catalog and Windows UI.
+
+This order deliberately moves image correctness and usable editing ahead of further GPU infrastructure work.

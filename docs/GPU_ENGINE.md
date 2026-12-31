@@ -1,6 +1,6 @@
 # GPU engine design
 
-Updated: 2026-12-29 (PR #22 merged)
+Updated: 2026-12-31 (PR #83 GPU DAG planning regression; runtime fan-out still disabled)
 
 ## Current implementation
 
@@ -427,7 +427,7 @@ These are CPU-side profile and matrix operations. They introduce no shader, GPU 
 
 ## Adobe DNG SDK reference validation — 2026-12-31
 
-The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. The official SDK execution and matrix-level parity check are still pending.
+The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. Historical status at the time of this entry: SDK execution and matrix parity were pending. This was superseded by the completed PR #81 validation recorded below: run `53007354789` matched all nine coefficients at 5000 K with maximum absolute delta `2.22e-16`.
 
 
 ### SDK build follow-up (2026-12-31)
@@ -454,3 +454,13 @@ The guarded three-plane DNG ColorMatrix/AnalogBalance adapter was merged as `162
 ## Dual-GPU-branch planner regression — 2026-12-31
 
 Added a planner-level regression for a shared GPU intermediate feeding two sibling GPU passes before a CPU-only two-input join. The test verifies one source upload, no premature readback of the shared intermediate, retention through the later sibling consumer, and readback of both branch outputs at the CPU join. This is coverage of the existing CPU-side planner and logical lifetime model only: it does not execute a multi-branch GPU DAG, add a multi-input GPU kernel, or enable fan-out in `GpuLinearChainExecutor`. Runtime fan-out remains disabled until execution, cancellation, cache-pin retention and CPU/GPU parity are implemented and validated.
+
+
+## Core readiness audit — 2026-12-31
+
+The new [core readiness audit](CORE_READINESS_AUDIT.md) reclassifies the next product milestone: stop expanding GPU graph infrastructure in isolation and establish the first end-to-end native RAW develop path. Existing GPU resource lifetime, cache, budget, cancellation and strict unary execution remain valuable foundations. Multi-branch runtime is not required for the first usable core and remains disabled until a real operation graph needs it and CPU parity is proven. The core is currently an early engine alpha, not a finished RAW engine.
+
+
+## Current status correction — 2026-12-31
+
+The CPU-side `GpuGraphPlan` now has regression coverage for a shared GPU intermediate consumed by two GPU branches and joined by a CPU node. The test verifies planned upload/readback boundaries and last-consumer lifetime. This is planning/lifetime validation only: it does not add a runtime multi-branch executor, GPU cache integration, or arbitrary multi-input dispatch. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains strict unary/zero-halo. Keep fan-out disabled until executable CPU/GPU parity, cancellation, cache-pin and last-consumer retirement tests pass.

@@ -912,3 +912,23 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - It models source → shared exposure → two GPU exposure branches → CPU two-input join and checks the shared resource remains live through the later branch, one upload is planned, and both branch outputs cross the CPU boundary explicitly.
 - This is planner/lifetime regression coverage only. `GpuLinearChainExecutor` remains strict single-source unary execution; no runtime fan-out or multi-input GPU dispatch was added.
 - Next: build a branch-aware executor with explicit ownership per branch, preserve cache pins and submission leases through the last consumer, and validate CPU/GPU parity before enabling fan-out.
+
+
+## Core readiness audit handoff — 2026-12-31
+
+- Audit branch: `work/core-readiness-audit-v1`.
+- Added `docs/CORE_READINESS_AUDIT.md` from current `main` (`7f5d38a`). It inventories the actual core, compares Lightroom Classic, RawTherapee and RapidRAW, and defines measurable gates for first usable alpha.
+- Current verdict: early engine alpha / research-grade foundations. Do not call it a usable RAW-development core yet: there is no proven end-to-end native RAW → correctly color-managed rendered output path, and no complete raster writer/document/catalog/UI.
+- Highest priority: implement and test the CPU end-to-end RAW develop path on pinned Canon/Nikon/Sony fixtures, with intermediate golden tests. Then add tagged raster output and preview tiers; harden and measure the already-integrated CPU graph-tile executor (rather than reimplementing it); validate camera color; only then expand GPU execution where measured useful.
+- Keep current GPU unary path; do not make GPU fan-out a product milestone. Planner test PR #83 is not runtime fan-out.
+- No code/runtime changes in this audit branch. `main` remains untouched pending review/CI.
+
+
+## Documentation audit correction — 2026-12-31 (PR #84 follow-up)
+
+- Re-audited the complete `docs/` tree and README against the current Rust source tree and the existing PR #84 branch.
+- Corrected stale statements that described CPU graph-tile scheduling as missing. `CpuScheduler`, cooperative task cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame regression coverage are already implemented. Do not recreate or re-port this subsystem.
+- `ImageExecutor` remains a separate operation-level CPU/GPU bridge; `GraphTileExecutor` currently evaluates graph nodes on CPU. The strict unary GPU path is implemented, but general graph-wide GPU execution/fan-out is not.
+- Current product gaps remain: end-to-end RAW decode → demosaic → white balance/camera characterization → scene-linear working image → tone/output transform → tagged raster export; complete DCP profile semantics; preview/export orchestration; non-destructive document/history; catalog; Windows UI and packaging.
+- Next work should map and connect existing modules into the end-to-end CPU RAW develop path with intermediate golden fixtures, not reimplement existing parser/decoder/demosaic/scheduler/graph/GPU-lifetime foundations.
+- This audit changes documentation only. `main` remains untouched; PR #84 must receive fresh exact-head CI after these documentation commits.
