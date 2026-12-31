@@ -6,13 +6,7 @@
 
 use std::path::Path;
 
-use rawcolor::{
-    cat::Cat,
-    cct::TempTint,
-    math::Vec3,
-    rgb::RgbSpace,
-    wb::WhiteBalance,
-};
+use rawcolor::{cat::Cat, cct::TempTint, math::Vec3, rgb::RgbSpace, wb::WhiteBalance};
 
 use crate::{
     demosaic::{self, DemosaicError, DemosaicMethod},
@@ -88,19 +82,29 @@ impl std::fmt::Display for RawDevelopError {
 impl std::error::Error for RawDevelopError {}
 
 impl From<RawError> for RawDevelopError {
-    fn from(value: RawError) -> Self { Self::Raw(value) }
+    fn from(value: RawError) -> Self {
+        Self::Raw(value)
+    }
 }
 impl From<DemosaicError> for RawDevelopError {
-    fn from(value: DemosaicError) -> Self { Self::Demosaic(value) }
+    fn from(value: DemosaicError) -> Self {
+        Self::Demosaic(value)
+    }
 }
 impl From<DngProfileError> for RawDevelopError {
-    fn from(value: DngProfileError) -> Self { Self::DngProfile(value) }
+    fn from(value: DngProfileError) -> Self {
+        Self::DngProfile(value)
+    }
 }
 impl From<DngColorAdapterError> for RawDevelopError {
-    fn from(value: DngColorAdapterError) -> Self { Self::DngColor(value) }
+    fn from(value: DngColorAdapterError) -> Self {
+        Self::DngColor(value)
+    }
 }
 impl From<EngineError> for RawDevelopError {
-    fn from(value: EngineError) -> Self { Self::InvalidOutput(value) }
+    fn from(value: EngineError) -> Self {
+        Self::InvalidOutput(value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,7 +165,11 @@ pub fn develop_dng_frame(
             } else if let Some(gains) = frame.metadata.camera_white_balance {
                 WhiteBalance::from_coefficients(
                     &profile,
-                    Vec3::new(f64::from(gains[0]), f64::from(gains[1]), f64::from(gains[2])),
+                    Vec3::new(
+                        f64::from(gains[0]),
+                        f64::from(gains[1]),
+                        f64::from(gains[2]),
+                    ),
                     &working,
                     Cat::Bradford,
                 )
@@ -169,14 +177,12 @@ pub fn develop_dng_frame(
                 return Err(RawDevelopError::MissingAsShotWhiteBalance);
             }
         }
-        WhiteBalanceSetting::TemperatureTint { kelvin, duv } => {
-            WhiteBalance::from_temp_tint(
-                &profile,
-                TempTint::new(kelvin, duv),
-                &working,
-                Cat::Bradford,
-            )
-        }
+        WhiteBalanceSetting::TemperatureTint { kelvin, duv } => WhiteBalance::from_temp_tint(
+            &profile,
+            TempTint::new(kelvin, duv),
+            &working,
+            Cat::Bradford,
+        ),
     }
     .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
 
@@ -205,10 +211,7 @@ pub fn develop_dng_frame(
         working_space: settings.working_space,
         white_balance_coefficients: gains,
         camera_to_working: matrix,
-        white_balance_temp_tint: (
-            white_balance.temp_tint.cct,
-            white_balance.temp_tint.duv,
-        ),
+        white_balance_temp_tint: (white_balance.temp_tint.cct, white_balance.temp_tint.duv),
     })
 }
 
@@ -220,7 +223,10 @@ mod tests {
     };
 
     fn test_frame() -> RawFrame {
-        let rational = |numerator, denominator| crate::raw::RawRational { numerator, denominator };
+        let rational = |numerator, denominator| crate::raw::RawRational {
+            numerator,
+            denominator,
+        };
         RawFrame {
             metadata: RawMetadata {
                 make: "Test".into(),
@@ -232,25 +238,63 @@ mod tests {
                 cfa: Some(CfaPattern {
                     width: 2,
                     height: 2,
-                    cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue],
+                    cells: vec![
+                        CfaColor::Red,
+                        CfaColor::Green,
+                        CfaColor::Green,
+                        CfaColor::Blue,
+                    ],
                 }),
-                black_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![0.0] },
-                white_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![4095.0] },
+                black_levels: LevelMap {
+                    width: 1,
+                    height: 1,
+                    components: 1,
+                    values: vec![0.0],
+                },
+                white_levels: LevelMap {
+                    width: 1,
+                    height: 1,
+                    components: 1,
+                    values: vec![4095.0],
+                },
                 camera_white_balance: None,
                 xyz_to_camera: [[0.0; 3]; 4],
                 color_matrices: vec![],
                 dng_tags: vec![
-                    RawDngTag { tag: 50706, value: RawDngTagValue::Byte(vec![1, 4, 0, 0]) },
-                    RawDngTag { tag: 50710, value: RawDngTagValue::Byte(vec![0, 1, 2]) },
-                    RawDngTag { tag: 50721, value: RawDngTagValue::Rational(vec![
-                        rational(1,1), rational(0,1), rational(0,1),
-                        rational(0,1), rational(1,1), rational(0,1),
-                        rational(0,1), rational(0,1), rational(1,1),
-                    ])},
-                    RawDngTag { tag: 50728, value: RawDngTagValue::Rational(vec![
-                        rational(1,1), rational(1,1), rational(1,1),
-                    ])},
-                    RawDngTag { tag: 50778, value: RawDngTagValue::Short(vec![17]) },
+                    RawDngTag {
+                        tag: 50706,
+                        value: RawDngTagValue::Byte(vec![1, 4, 0, 0]),
+                    },
+                    RawDngTag {
+                        tag: 50710,
+                        value: RawDngTagValue::Byte(vec![0, 1, 2]),
+                    },
+                    RawDngTag {
+                        tag: 50721,
+                        value: RawDngTagValue::Rational(vec![
+                            rational(1, 1),
+                            rational(0, 1),
+                            rational(0, 1),
+                            rational(0, 1),
+                            rational(1, 1),
+                            rational(0, 1),
+                            rational(0, 1),
+                            rational(0, 1),
+                            rational(1, 1),
+                        ]),
+                    },
+                    RawDngTag {
+                        tag: 50728,
+                        value: RawDngTagValue::Rational(vec![
+                            rational(1, 1),
+                            rational(1, 1),
+                            rational(1, 1),
+                        ]),
+                    },
+                    RawDngTag {
+                        tag: 50778,
+                        value: RawDngTagValue::Short(vec![17]),
+                    },
                 ],
                 active_area: None,
                 recommended_crop: None,
@@ -268,14 +312,22 @@ mod tests {
         assert_eq!(result.make, "Test");
         assert_eq!(result.model, "DNG Bayer");
         assert_eq!(result.working_space, RawWorkingSpace::Rec2020);
-        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
         assert!(result.image.pixels().iter().flatten().any(|v| *v > 0.0));
     }
 
     #[test]
     fn temperature_tint_override_is_applied_and_exposure_is_scene_linear() {
         let settings = RawDevelopSettings {
-            white_balance: WhiteBalanceSetting::TemperatureTint { kelvin: 5200.0, duv: 0.0 },
+            white_balance: WhiteBalanceSetting::TemperatureTint {
+                kelvin: 5200.0,
+                duv: 0.0,
+            },
             exposure_stops: 1.0,
             ..RawDevelopSettings::default()
         };
@@ -297,7 +349,10 @@ mod tests {
     #[cfg(feature = "rawtherapee-rcd")]
     #[test]
     fn rcd_uses_the_pre_demosaic_white_balance_path() {
-        let settings = RawDevelopSettings { demosaic: DemosaicMethod::Rcd, ..RawDevelopSettings::default() };
+        let settings = RawDevelopSettings {
+            demosaic: DemosaicMethod::Rcd,
+            ..RawDevelopSettings::default()
+        };
         let result = develop_dng_frame(&test_frame(), settings).unwrap();
         assert_eq!((result.image.width(), result.image.height()), (8, 8));
         assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
