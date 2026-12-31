@@ -136,3 +136,10 @@ Build investigation established:
 - XMP can be excluded for this profile-only fixture by omitting the two XMP translation units and XMP library link inputs.
 
 Current run: `52993631358` (head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`), building JXL dependencies at last check. Do not treat the earlier build attempts as binary parity. The actual SDK binary execution and nine-coefficient comparison remain acceptance gates.
+
+
+### Adobe SDK binary-reference build status — 2026-12-31 update
+
+The isolated reference workflow now builds the SDK's bundled XMP static libraries from the shipped Visual Studio 2022 projects before building JPEG XL and the official validator. This preserves the SDK's normal XMP/JXL metadata code paths in the temporary reference build. Earlier attempts exposed two harness-only configuration issues: (1) project references inherited the validator-only `Validate Release` configuration instead of the JXL projects' `Release`; (2) disabling XMP while leaving JPEG XL enabled was invalid because Adobe's JXL implementation calls XMP metadata APIs. The harness now retains XMP and builds `XMPCore`/`XMPFiles` first. The official XMP build required an explicit Visual Studio 2022 toolset override (`v143`) for the bundled project files.
+
+Latest run `53000672195` has passed archive/fixture acquisition and the bundled XMP static-library build; JPEG XL dependency compilation is still running. No validator execution or binary matrix parity is claimed yet. This is test harness work only; NewDay's runtime and GPU path remain untouched.
