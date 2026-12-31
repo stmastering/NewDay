@@ -530,3 +530,12 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [ ] Validate ForwardMatrix, CameraCalibrationSignature, ReductionMatrix and four-plane handling independently; these remain rejected or unsupported.
 - [ ] Execute the five pinned Canon/Nikon/Sony native RAW fixtures and record per-file outcomes.
 - [x] Keep the DNG fixture workflow separately triggered by pushes to the adapter working branch; external fixture downloads remain outside required PR CI.
+
+
+## Native target-camera fixture execution — result update 2026-12-31
+
+- [x] Execute the five pinned CC0 Canon/Nikon/Sony fixtures on Windows: workflow run `52975105406`, exact test code commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`, passed all five files.
+- [x] Canon EOS R CR3 decoded at 6888×4546; Canon 5D Mark IV CR2 at 6880×4544; Canon EOS D60 CRW at 3152×2068; Nikon Z6III NEF (Rawler model identifier `NIKON Z6_3`) at 6064×4040; Sony a7 III ARW (`ILCE-7M3`) at 6048×4024.
+- [x] Verify pinned SHA-256 for all five downloaded assets and validate single-channel CFA sensor samples, dimensions, variation and finite normalized samples.
+- [x] Correct the Nikon model assertion to accept Rawler's actual normalized identifier `z63`; no decoder change was required.
+- [ ] Expand native fixtures across additional camera bodies, sensor modes and compression variants before making broad brand-wide support claims.
