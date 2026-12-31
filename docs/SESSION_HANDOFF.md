@@ -729,3 +729,12 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - CameraCalibration is deliberately rejected until CameraCalibrationSignature matching is implemented. ReductionMatrix is not yet supported.
 - Unit tests and a real-fixture adapter assertion are authored. Windows CI run #1759 (`52936656506`) passed on code head `df64b454ccfde112c2c6523b0b216bcb49e369ee`; current exact head `28dea984295f873811735ee10a735b437b768c47` also has successful PR/push checks. Manual DNG fixture run #17 (`52942039831`) passed on this exact head: Ricoh GR III decoded as 6112×4064 with three color planes, and the adapter returned finite coefficients. Independent Adobe DNG SDK numerical parity remains outstanding; do not claim that the fixture smoke test establishes it.
 - Next: verify CI compile/test results; add DNG SDK parity tests and a real fixture reference. Then implement the complete ForwardMatrix path, signature-aware CameraCalibration and a general 3×N/N×N matrix path for 4-plane profiles and ReductionMatrix. Keep GPU fan-out disabled.
+
+
+## Target camera policy — 2026-12-31
+
+- Product target is **Canon, Nikon and Sony only**. Prioritize native formats: Canon CR2/CR3 (legacy CRW only if feasible), Nikon NEF/NRW, Sony ARW/SR2/SRF.
+- Compatibility must be stated per camera model and RAW encoding/compression mode, backed by pinned real-file fixtures. Do not infer support for every model in a brand from one fixture.
+- Ricoh GR III DNG is a generic DNG container/profile-parser smoke test only. It is not a target device and must not be treated as proof of Canon/Nikon/Sony support or color accuracy.
+- Separate three test layers: (1) native RAW container/sensor decode per target camera; (2) DNG metadata/profile parser tests; (3) independent camera-color numerical parity against a trusted reference. DNG smoke success is not a substitute for layers 1 or 3.
+- Next: add CC0 native fixtures for Canon CR2/CR3, Nikon NEF/NRW and Sony ARW, preserving fixture manifests and SHA-256 outside Git history. Keep external downloads in scheduled/manual fixture workflows, not the mandatory PR CI gate; network-host outages must not fail ordinary code CI.
