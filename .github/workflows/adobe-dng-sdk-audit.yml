@@ -67,14 +67,6 @@ jobs:
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
-      - name: Build Adobe JXL dependencies with their native Release configuration
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
-          $jxlSolution = Join-Path $sdkDir "libjxl/client_projects/win/jxl.sln"
-          msbuild $jxlSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
-          if ($LASTEXITCODE -ne 0) { throw "Adobe SDK JXL dependency build failed: $LASTEXITCODE" }
       - name: Build official Adobe dng_validate project
         shell: pwsh
         run: |
@@ -116,28 +108,65 @@ jobs:
           if (-not $source.Contains($anchor)) { throw "Adobe validator instrumentation anchor not found." }
           $source = $source.Replace($anchor, $anchor + "`r`n`r`n" + $probe)
           Set-Content -LiteralPath $validatorSource -Value $source -Encoding UTF8
-          # The SDK solution includes legacy XMP projects pinned to the unavailable
-          # VS2010 v100 toolset. Build the validator target directly. Its three
-          # ProjectReference entries otherwise inherit "Validate Release", which
-          # the JXL projects do not define; map those references to their Release
-          # configuration without changing the official SDK source in the repo.
+          # Build only the official DNG validator with optional JPEG-XL disabled.
+          # The fixture is ordinary CFA DNG and does not require JXL; removing the
+          # three optional JXL project references avoids their unrelated legacy
+          # Visual Studio dependency graph. This is only a temporary local build edit.
           [xml]$projectXml = Get-Content -LiteralPath $project
           $ns = New-Object System.Xml.XmlNamespaceManager($projectXml.NameTable)
           $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
-          $references = $projectXml.SelectNodes("//m:ProjectReference", $ns)
-          foreach ($reference in $references) {
-            $setConfiguration = $projectXml.CreateElement("SetConfiguration", $ns.LookupNamespace("m"))
-            $setConfiguration.InnerText = "Configuration=Release"
-            $setPlatform = $projectXml.CreateElement("SetPlatform", $ns.LookupNamespace("m"))
-            $setPlatform.InnerText = "Platform=x64"
-            [void]$reference.AppendChild($setConfiguration)
-            [void]$reference.AppendChild($setPlatform)
+          foreach ($reference in @($projectXml.SelectNodes("//m:ProjectReference", $ns))) {
+            [void]$reference.ParentNode.RemoveChild($reference)
           }
+          $jxlSource = $projectXml.SelectSingleNode("//m:ClCompile[contains(@Include, 'dng_jxl.cpp')]", $ns)
+          if ($jxlSource) { [void]$jxlSource.ParentNode.RemoveChild($jxlSource) }
           $projectXml.Save($project)
-          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=true /verbosity:minimal
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /p:qDNGUseLibJXL=0 /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
+            Where-Object { $_.FullName -match '(?i)\\dng_validate\.exe
+            Select-Object -First 1
+          if (-not $validator) { throw "Built dng_validate.exe was not found." }
+          "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          & $validator.FullName
+          if ($LASTEXITCODE -eq 0) { throw "dng_validate unexpectedly returned success without an input file; expected usage exit." }
+          Write-Host "Official Adobe validator executable built: $($validator.FullName)"
+      - name: Run official Adobe DNG validation and floating-point render
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
             Where-Object { $_.FullName -match '(?i)Validate Release' } |
+            Select-Object -First 1
+          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
+          $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
+          & $validator.FullName -v -32 -tif $render $fixture 2>&1 |
+            Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
+          if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
+          if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
+          $renderItem = Get-Item $render
+          $renderHash = (Get-FileHash -Algorithm SHA256 $render).Hash.ToLowerInvariant()
+          @(
+            ""
+            "=== Official Adobe dng_validate result ==="
+            "Validator: $($validator.FullName)"
+            "Rendered TIFF bytes: $($renderItem.Length)"
+            "Rendered TIFF SHA-256: $renderHash"
+          ) | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          Write-Host "Adobe SDK floating-point render bytes: $($renderItem.Length)"
+          Write-Host "Adobe SDK floating-point render SHA-256: $renderHash"
+      - name: Upload audit and validator log only (never SDK files or render)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adobe-dng-sdk-acquisition-audit
+          path: |
+            ${{ runner.temp }}/adobe-dng-sdk-audit.txt
+            ${{ runner.temp }}/adobe-dng-sdk-validator.log
+          if-no-files-found: warn
+          retention-days: 14
+ } |
             Select-Object -First 1
           if (-not $validator) { throw "Built dng_validate.exe was not found." }
           "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
