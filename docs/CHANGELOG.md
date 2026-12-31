@@ -250,3 +250,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added bounded retries, exponential backoff, 120-second request timeouts, User-Agent and partial-file cleanup to both D850+DNG and focused DNG fixture download scripts.
 - Kept the combined D850 NEF + Ricoh DNG fixture corpus on scheduled/manual dispatch because raw.pixls.us was unreachable across five attempts; external fixture hosting no longer gates code PRs or main pushes.
 - Exact-head Rust CI and combined fixture validation are pending. This is a test-fixture network reliability fix, not a decoder code change.
+
+
+## 2026-12-31 — PR #79 merged: RAW fixture download reliability
+
+- Added bounded retry/backoff, request timeouts, User-Agent and partial-download cleanup to the D850 and DNG fixture scripts.
+- Moved the combined external-fixture workflow to scheduled/manual execution so raw.pixls.us availability does not gate ordinary code PRs or main pushes.
+- PR #79 squash merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9`.
+- Post-merge Windows Rust/GPU CI run `52932622154` passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- External D850 fixture download/decode remains unverified after the hosting timeout; no decoder success is claimed.
