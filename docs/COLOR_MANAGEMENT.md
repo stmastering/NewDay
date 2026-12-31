@@ -70,3 +70,14 @@ NewDay's target camera ecosystem is Canon, Nikon and Sony. Camera characterizati
 ## DNG numerical regression discovered — 2026-12-31
 
 The manual DNG fixture workflow #19 (`52949928603`, commit `80899576ae8481a4be6a3b7df9d40cec00bb250a`) decoded the pinned CC0 Ricoh GR III DNG and extracted both 3×3 ColorMatrices, illuminants 17/21 and the profile metadata, but the newly added independent scalar interpolation assertion failed at matrix coefficient [0][0] for 5000 K: actual 0.6258625671863056, expected 0.6259451518811678 (absolute delta ≈ 8.26e-5). The earlier successful run #17 only checked finite output and did not establish numerical parity. Treat this as an unresolved color-math regression until the fixture's matrix ordering, illuminant CCT values, AnalogBalance composition and the DNG scalar reference are logged and reconciled. Do not loosen the tolerance or mark the adapter numerically validated. PR #81 remains unmerged; the required Rust/GPU CI success does not supersede this manual numerical gate.
+
+
+## DNG scalar fixture validation — update 2026-12-31
+
+The earlier scalar mismatch recorded above is superseded by the corrected independent reference calculation. The dedicated Windows DNG fixture workflow was made push-triggered on the adapter working branch (while remaining separately dispatchable and outside required PR CI). Run #52974381526 on exact commit `d9677b317d76fc4de734bfbf7957665766128964` passed against the pinned CC0 Ricoh GR III DNG:
+
+- Decoded 6112×4064 CFA data and resolved three color planes.
+- Extracted both 3×3 ColorMatrices and CalibrationIlluminant codes 17/21.
+- The coefficient-by-coefficient scalar reciprocal-CCT interpolation plus AnalogBalance assertion at 5000 K passed with absolute tolerance `1e-10`.
+
+This closes the earlier fixture-level scalar assertion failure. It does **not** establish Adobe DNG SDK parity, camera-specific color accuracy for Canon/Nikon/Sony, or correctness for ForwardMatrix, CameraCalibration, ReductionMatrix or four-plane profiles. Keep those as separate acceptance gates. The DNG fixture workflow remains isolated from mandatory PR CI.
