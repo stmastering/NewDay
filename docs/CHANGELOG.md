@@ -308,3 +308,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Refined the isolated Windows workflow to build official JXL dependencies in Release, map validator project references to that configuration, compile the SDK-bundled zlib sources, and disable XMP-only translation units/link inputs for the profile-only fixture.
 - No Adobe SDK code/binaries are committed or redistributed. No production NewDay or GPU code changed.
 - Current official validator workflow: run `52993631358` (in progress at the time of this entry). Matrix-level binary parity is still pending.
+
+
+## 2026-12-31 — Adobe SDK reference harness correction
+
+- Updated the isolated Windows reference build to compile Adobe's bundled XMPCore and XMPFiles static libraries before the validator, retaining XMP support required by the JPEG XL metadata implementation.
+- Retargeted the temporary XMP build to the VS2022-compatible v143 toolset.
+- The latest run `53000672195` passed XMP static-library compilation; JPEG XL dependency compilation is ongoing. The official validator and numerical comparison remain pending.
+- No NewDay runtime, RAW pipeline or GPU implementation was changed.
