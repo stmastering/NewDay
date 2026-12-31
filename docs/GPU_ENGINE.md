@@ -386,3 +386,8 @@ DNG-aware ColorPlanes resolution is a CPU-side metadata validation step (`DngPro
 
 The Rawler DNG tag extraction correction is CPU-side container metadata work only. It reparses the DNG TIFF IFD tree to recover the bounded profile/ColorPlanes tags that Rawler 0.8.0 currently leaves out of `RawImage::dng_tags`. It does not alter GPU scheduling, allocation, cache residency, dispatch, device-loss fallback or fan-out. GPU fan-out remains disabled.
 PR #78's exact-head Windows GPU feature check and GPU feature tests passed in run `52832439262`. This validates that the metadata-only DNG adapter change does not regress the existing GPU test surface; it does not enable GPU fan-out or add DNG matrix execution to the GPU pipeline.
+
+
+## RAW camera-profile processing boundary (2026-12-31)
+
+DNG profile parsing, illuminant interpolation and camera-to-working-space matrix preparation are CPU-side image/colorimetry work. They must produce a validated color-transform snapshot before any GPU kernel is considered. No GPU operator, dispatch contract, residency behavior or fan-out capability is added by this stage. The CPU reference remains authoritative; GPU integration is deferred until the camera transform is numerically validated and has CPU/GPU parity fixtures.
