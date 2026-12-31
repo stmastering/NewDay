@@ -109,20 +109,9 @@ jobs:
           }
           # Keep Adobe XMP enabled and compile its original adapter sources.
           # The XMPCore and XMPFiles static libraries were built above.
-          # Adobe's DNG validator uses zlib for compressed image tiles. Compile
-          # the SDK-bundled zlib C sources into this temporary validator target.
-          $zlibDir = Join-Path $sdkDir "xmp/toolkit/third-party/zlib"
-          if (-not (Test-Path $zlibDir)) { throw "Bundled zlib source directory not found: $zlibDir" }
-          $zlibSources = @("adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c")
-          $zlibGroup = $projectXml.CreateElement("ItemGroup", $ns.LookupNamespace("m"))
-          foreach ($sourceName in $zlibSources) {
-            $sourcePath = Join-Path $zlibDir $sourceName
-            if (-not (Test-Path $sourcePath)) { throw "Bundled zlib source missing: $sourceName" }
-            $compileSource = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
-            $compileSource.SetAttribute("Include", $sourcePath)
-            [void]$zlibGroup.AppendChild($compileSource)
-          }
-          [void]$projectXml.DocumentElement.InsertBefore($zlibGroup, $targetsImport)
+          # XMPFilesStaticRelease.lib already contains Adobe's bundled zlib objects.
+          # Do not compile a second copy into dng_validate: that creates duplicate
+          # linker symbols (compress/inflate/uncompress) in the official SDK target.
           $projectXml.Save($project)
           msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
