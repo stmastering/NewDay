@@ -305,11 +305,21 @@ impl RawDecoder for RawlerDecoder {
             RawImageData::Integer(data) => data,
             RawImageData::Float(_) => return Err(RawError::UnsupportedSampleFormat),
         };
-        let camera_white_balance = image.wb_coeffs;
-        let camera_white_balance = camera_white_balance
+        // Rawler uses RGBE storage for every Bayer decoder; ordinary RGB Bayer
+        // samples intentionally carry NaN in the unused fourth ("E") slot.
+        let camera_white_balance_rgb_valid = image.wb_coeffs[..3]
             .iter()
-            .all(|value| value.is_finite() && *value > 0.0)
-            .then_some(camera_white_balance);
+            .all(|value| value.is_finite() && *value > 0.0);
+        let camera_white_balance_rgb_applicable = camera_white_balance_rgb_valid
+            && image.cpp == 1
+            && image.photometric.is_cfa()
+            && matches!(image.plane_color.colors.as_slice(), [
+                rawler::cfa::CFAColor::RED,
+                rawler::cfa::CFAColor::GREEN,
+                rawler::cfa::CFAColor::BLUE
+            ]);
+        let camera_white_balance = camera_white_balance_rgb_applicable
+            .then_some(image.wb_coeffs);
         let orientation = match image.orientation {
             rawler::Orientation::Normal => Orientation::Normal,
             rawler::Orientation::HorizontalFlip => Orientation::MirrorHorizontal,
@@ -333,6 +343,7 @@ impl RawDecoder for RawlerDecoder {
             black_levels,
             white_levels,
             camera_white_balance,
+            white_balance_rgb_applicable: camera_white_balance_rgb_applicable,
             xyz_to_camera: image.xyz_to_cam,
             color_matrices,
             dng_tags,
