@@ -586,3 +586,14 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [ ] Complete the official validator build and run against the pinned Ricoh GR III DNG.
 - [ ] Compare Adobe SDK's normalized matrices, temperatures and AnalogBalance-composed 5000 K result coefficient-by-coefficient with NewDay's adapter.
 - Current audit run: `52993631358` on commit `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`; JXL dependency build was still running at last check.
+
+
+### Adobe DNG SDK binary reference — build harness update (2026-12-31)
+
+- [x] Build the bundled Adobe XMPCore and XMPFiles static libraries in the isolated Windows runner, preserving XMP support rather than disabling it in the validator.
+- [x] Retarget the temporary bundled XMP projects to the runner's VS2022-compatible v143 toolset.
+- [x] Build JPEG XL dependencies in their native Release configuration.
+- [ ] Finish the official `dng_validate` build and run it against the pinned Ricoh DNG.
+- [ ] Compare the SDK-emitted profile matrices/temperatures/AnalogBalance with NewDay's nine coefficients at 5000 K.
+
+Latest audit run `53000672195`: XMP static libraries passed; JPEG XL build is in progress. Previous failed attempts are harness configuration failures, not NewDay runtime regressions. Do not mark the Adobe SDK binary gate complete until the official validator and matrix-level probe both pass.
