@@ -130,11 +130,31 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
     }
 
     const EXPECTED: &[ExpectedCamera] = &[
-        ExpectedCamera { file: "Canon-EOS-R.CR3", make: "canon", model: "eos r" },
-        ExpectedCamera { file: "Canon-5D-Mark-IV.CR2", make: "canon", model: "5d mark iv" },
-        ExpectedCamera { file: "Canon-EOS-D60.CRW", make: "canon", model: "d60" },
-        ExpectedCamera { file: "Nikon-Z6III.NEF", make: "nikon", model: "z6iii" },
-        ExpectedCamera { file: "Sony-a7III.ARW", make: "sony", model: "ilce-7m3" },
+        ExpectedCamera {
+            file: "Canon-EOS-R.CR3",
+            make: "canon",
+            model: "eos r",
+        },
+        ExpectedCamera {
+            file: "Canon-5D-Mark-IV.CR2",
+            make: "canon",
+            model: "5d mark iv",
+        },
+        ExpectedCamera {
+            file: "Canon-EOS-D60.CRW",
+            make: "canon",
+            model: "d60",
+        },
+        ExpectedCamera {
+            file: "Nikon-Z6III.NEF",
+            make: "nikon",
+            model: "z6iii",
+        },
+        ExpectedCamera {
+            file: "Sony-a7III.ARW",
+            make: "sony",
+            model: "ilce-7m3",
+        },
     ];
 
     let directory = std::env::var_os("NEWDAY_TARGET_RAW_FIXTURES")
@@ -144,7 +164,11 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
 
     for expected in EXPECTED {
         let path = directory.join(expected.file);
-        assert!(path.is_file(), "missing target-camera fixture: {}", path.display());
+        assert!(
+            path.is_file(),
+            "missing target-camera fixture: {}",
+            path.display()
+        );
         let frame = decoder
             .decode_sensor(&path)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -156,7 +180,9 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
         assert!(
             metadata.make.to_ascii_lowercase().contains(expected.make),
             "{}: expected make containing {:?}, got {:?}",
-            path.display(), expected.make, metadata.make
+            path.display(),
+            expected.make,
+            metadata.make
         );
         let normalized_model: String = metadata
             .model
