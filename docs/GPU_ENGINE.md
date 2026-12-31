@@ -391,3 +391,8 @@ PR #78's exact-head Windows GPU feature check and GPU feature tests passed in ru
 ## RAW camera-profile processing boundary (2026-12-31)
 
 DNG profile parsing, illuminant interpolation and camera-to-working-space matrix preparation are CPU-side image/colorimetry work. They must produce a validated color-transform snapshot before any GPU kernel is considered. No GPU operator, dispatch contract, residency behavior or fan-out capability is added by this stage. The CPU reference remains authoritative; GPU integration is deferred until the camera transform is numerically validated and has CPU/GPU parity fixtures.
+
+
+## Color-characterization boundary
+
+The optional `dng-color` feature is CPU-side metadata/math integration only. It does not register a GPU operation, upload profile matrices, or enable GPU fan-out. The CPU path remains the numerical reference. Do not add a GPU camera-transform kernel until the 3-plane adapter passes independent DNG SDK parity tests and the 4-plane/ReductionMatrix policy is explicit.
