@@ -34,6 +34,15 @@ Current work: `work/post-pr85-raw-develop-handoff-v1`; documentation follow-up o
 - Verify per-file licenses and redistribution conditions for every reused library, algorithm or model. The non-commercial research purpose does not waive upstream license conditions.
 - Communicate in Russian. Do real implementation and validation rather than progress narration; do not claim unrun tests, post-merge CI or unsupported camera coverage.
 
+
+
+## Native RAW metadata audit — current work branch
+
+Working branch: `work/native-raw-metadata-audit-v1`.
+
+The branch adds a report to the existing manual Canon/Nikon/Sony fixture validator. For the five pinned CC0 samples, the report records Rawler's original RGBE white-balance coefficients, 4×3 XYZ-to-camera RGBE matrix, per-illuminant matrix entries, CFA, black/white level maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It deliberately does not convert or interpret any matrix, build a camera profile or run a develop pipeline. The fixture workflow must be triggered and its artifact inspected before the next implementation decision.
+
+Next step: obtain the Windows Actions artifact, inspect every camera result and compare exact matrix shape, finite/nonzero status, WB channel order and area semantics. Add a validated native profile adapter only after those semantics are confirmed; otherwise retain fail-closed behavior.
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
