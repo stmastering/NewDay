@@ -746,3 +746,14 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Added scripts/validate-target-camera-fixtures.ps1: downloads five pinned CC0 release assets and verifies SHA-256 before invoking the test: Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
 - Split the Nikon D850 corpus from the generic Ricoh GR III DNG test. validate-d850-fixtures.ps1 now tests Nikon native NEF samples only; validate-dng-fixture.ps1 remains a generic DNG parser/profile smoke test and is not target-camera coverage.
 - External fixture downloads remain manual/opt-in, not mandatory PR CI. Next action is to run the five-file Windows fixture suite and fix any Rawler decoder failures individually before claiming compatibility.
+
+
+## Current continuation — DNG scalar parity failure (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open against `main`. Do not merge yet.
+- Exact-head Rust CI for commit `3034a5a9cd600729c91d62e5f125f59696da20cb` passed both push run #1806 (`52968532124`) and PR run #1807 (`52968540859`). Formatting, workspace tests, Clippy and GPU checks passed.
+- Manual DNG workflow #17 (`52942039831`) passed on earlier commit `28dea984`, but only asserted successful decode/profile extraction and finite matrix coefficients. It was not a numerical parity test.
+- Manual DNG workflow #19 (`52949928603`) on commit `80899576` decoded the CC0 Ricoh GR III DNG and parsed both ColorMatrices and illuminants 17/21, but the independent scalar assertion at 5000 K failed at [0][0]: actual 0.6258625671863056 vs expected 0.6259451518811678 (Δ ≈ 8.26e-5). The fixture test is therefore currently red at the numerical acceptance layer despite green ordinary CI.
+- Next: instrument the fixture test to print both matrices, AnalogBalance, illuminant CCT values, rawcolor's sorted primary/secondary illuminants and interpolation weights; independently verify the DNG reference formula and matrix ordering. Fix the actual cause, not the tolerance. Then rerun the manual DNG fixture workflow on the exact current head.
+- Native Canon/Nikon/Sony fixture test remains opt-in/ignored and has not yet been executed. Keep target-camera claims gated on per-file Windows fixture results.
+- GPU pipeline is unaffected; no DNG color kernel, GPU dispatch or fan-out has been enabled.
