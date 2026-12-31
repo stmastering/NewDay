@@ -27,7 +27,6 @@ Do not describe the core as complete based on passing unit tests or fixture deco
 | Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
 | CPU image math | Scene-linear RGB image and exposure primitive; integrated DNG develop entry points behind `raw-develop` | Partial pipeline; output/display/export stages remain missing |
 | Graph and CPU tile rendering | Typed deterministic DAG, invalidation, ROI propagation, halo-aware tile planning, priority-scheduled `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame regression | Implemented CPU graph-tile path; global memory/in-flight deduplication and UI render-generation orchestration remain incomplete |
-| CPU scheduling and graph tiles | Priority-aware fixed worker pool, cooperative cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame seam regression | Implemented CPU graph-tile execution; global memory policy, in-flight deduplication and application generation orchestration remain incomplete |
 | GPU | wgpu backend, upload/dispatch/readback, budget, cache, residency, retirement, cancellation and device lifecycle infrastructure | Advanced infrastructure, narrow execution |
 | GPU graph execution | Strict unary, zero-halo linear-chain execution; planner regression for two branches | Not a general GPU DAG executor |
 | Application layer | No desktop shell, document model, edit history, persistent catalog or production export path in workspace | Not present |
