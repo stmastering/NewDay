@@ -81,3 +81,21 @@ The earlier scalar mismatch recorded above is superseded by the corrected indepe
 - The coefficient-by-coefficient scalar reciprocal-CCT interpolation plus AnalogBalance assertion at 5000 K passed with absolute tolerance `1e-10`.
 
 This closes the earlier fixture-level scalar assertion failure. It does **not** establish Adobe DNG SDK parity, camera-specific color accuracy for Canon/Nikon/Sony, or correctness for ForwardMatrix, CameraCalibration, ReductionMatrix or four-plane profiles. Keep those as separate acceptance gates. The DNG fixture workflow remains isolated from mandatory PR CI.
+
+
+## Adobe DNG SDK source-parity correction — 2026-12-31
+
+The earlier passing rawcolor-only scalar check was insufficient to establish Adobe SDK parity. Inspection of Adobe's public DNG SDK source identified two additional rules now implemented by the adapter:
+
+1. `dng_camera_profile::IlluminantToTemperature` maps DNG CalibrationIlluminant codes to nominal calibration temperatures (including Standard A 2850 K and D65 6500 K); it does not use rawcolor's CCT derived directly from the source illuminant chromaticity.
+2. `dng_camera_profile::NormalizeColorMatrix` evaluates the matrix against PCS D50, scales only when the maximum coordinate is outside [0.99, 1.01], then rounds coefficients to four decimal places.
+
+NewDay now maps supported DNG illuminant codes to those nominal temperatures via a Planckian chromaticity accepted by rawcolor, and independently applies the DNG SDK matrix normalization before constructing the profile. The scalar fixture test independently repeats both rules from the SDK source.
+
+Windows DNG fixture run `52979353656` passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`. For the pinned Ricoh GR III DNG at 5000 K, all nine XYZ-to-camera coefficients matched the source-derived Adobe SDK scalar reference; maximum observed absolute delta was approximately `3.85e-14`. The real DNG still decoded as 6112×4064 CFA with three color planes and both 3×3 matrices.
+
+Source references:
+- Adobe DNG SDK `dng_camera_profile.cpp`: `IlluminantToTemperature` and `NormalizeColorMatrix`.
+- Adobe DNG SDK `dng_color_spec.cpp`: reciprocal-temperature interpolation in `FindXYZtoCamera`.
+
+This is source-derived scalar parity for the ColorMatrix-only, three-plane path. An actual Adobe DNG SDK binary end-to-end reference run remains a separate final acceptance check. ForwardMatrix, CameraCalibration, ReductionMatrix and four-plane paths remain gated.
