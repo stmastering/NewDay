@@ -520,3 +520,13 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [ ] Diagnose whether the discrepancy is caused by matrix/illuminant ordering, CCT derivation, AnalogBalance composition or the scalar reference implementation. Add diagnostic values and an independently sourced expected matrix before changing production math.
 - [ ] Rerun the manual DNG workflow on the current PR head after the correction; do not infer success from the older run #17, which only asserted finite coefficients.
 - [ ] Keep PR #81 unmerged until real-fixture scalar parity is demonstrated. Passing standard Rust/GPU CI is necessary but not sufficient.
+
+
+## DNG numerical fixture gate — result update 2026-12-31
+
+- [x] Correct the fixture's scalar reference to use the illuminants' derived CCT values rather than nominal Kelvin labels.
+- [x] Run the focused Windows DNG workflow on exact adapter-branch commit `d9677b317d76fc4de734bfbf7957665766128964`: run `52974381526` passed. The pinned Ricoh GR III DNG decoded as 6112×4064 CFA, three color planes, both 3×3 matrices and illuminants 17/21; scalar reciprocal-CCT interpolation and AnalogBalance comparison passed at `1e-10`.
+- [ ] Compare the complete transform against independently generated Adobe DNG SDK reference output before claiming full DNG numerical parity or merging PR #81.
+- [ ] Validate ForwardMatrix, CameraCalibrationSignature, ReductionMatrix and four-plane handling independently; these remain rejected or unsupported.
+- [ ] Execute the five pinned Canon/Nikon/Sony native RAW fixtures and record per-file outcomes.
+- [x] Keep the DNG fixture workflow separately triggered by pushes to the adapter working branch; external fixture downloads remain outside required PR CI.
