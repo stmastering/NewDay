@@ -24,10 +24,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $uri = "https://www.adobe.com/go/dng_sdk"
+          $uri = "https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip"
           $archive = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-official.zip"
-          $response = Invoke-WebRequest -Uri $uri -OutFile $archive -MaximumRedirection 10 -TimeoutSec 300 -Headers @{
+          $response = Invoke-WebRequest -Uri $uri -OutFile $archive -TimeoutSec 300 -Headers @{
             "User-Agent" = "NewDay-DNG-SDK-reference-audit"
+            "Referer" = "https://www.adobe.com/support/downloads/dng/dng_sdk.html"
           }
           $item = Get-Item $archive
           if ($item.Length -lt 100000) {
@@ -45,7 +46,6 @@ jobs:
             })
             $lines = @(
               "Source URL: $uri"
-              "Final response URI: $($response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri)"
               "Downloaded UTC: $([DateTime]::UtcNow.ToString('o'))"
               "Archive bytes: $($item.Length)"
               "Archive SHA-256: $hash"
