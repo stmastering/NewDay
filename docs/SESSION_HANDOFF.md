@@ -891,3 +891,15 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - The SDK probe is being strengthened to invoke Adobe's own `dng_color_spec::SetWhiteXY` at 5000 K and instrument its internal `FindXYZtoCamera` interpolation output. This avoids treating a separately reimplemented scalar formula as the final binary-parity result.
 - The updated isolated workflow is `53007202920`; its SDK build is in progress. Binary interpolation parity is not yet claimed until the SDK-native 5000 K matrix is emitted and compared coefficient-by-coefficient.
 - This remains temporary SDK instrumentation only; no Adobe SDK source or binary is committed or redistributed. NewDay runtime and GPU code remain unchanged.
+
+
+## Post-merge handoff — PR #81 DNG adapter (2026-12-31)
+
+- PR #81 merged into `main` by squash: `16235974221bf86e192e591177b31226ff082faa`.
+- The merged change adds optional `dng-color` using `rawcolor 0.1.1`, limited to validated three-plane ColorMatrix1/2, dual-illuminant interpolation and AnalogBalance.
+- Adobe DNG SDK 1.7.1 build 2835 binary parity passed in isolated Windows run `53007354789`: NewDay's independent reference and Adobe's internal `FindXYZtoCamera` output match across all nine coefficients at 5000 K; max absolute delta `2.22e-16`.
+- Five pinned native CC0 fixtures passed: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. These exact samples do not establish universal camera/format coverage.
+- Exact-head Rust core CI passed on PR head `7ce854a02dec44bbeff92963f60b75a9c88390c2` (run `53007667642`). Post-merge main CI run `53010839046` was still running when this entry was written; recheck before claiming post-merge success.
+- Adobe SDK source/binaries were not committed, linked or redistributed. The adapter is CPU-only; GPU shaders, dispatch, cache and residency are unchanged.
+- Remaining DNG work: full ForwardMatrix/CameraCalibrationSignature semantics, ReductionMatrix, four-plane profiles, additional DNG profile tables and end-to-end camera characterization. Keep unsupported profiles rejected rather than approximated.
+- Next engineering priority remains GPU runtime safety: executable multi-branch CPU/GPU parity and last-consumer resource retention, then complete VRAM accounting/eviction and native device-loss recovery. Do not enable fan-out before those gates pass.
