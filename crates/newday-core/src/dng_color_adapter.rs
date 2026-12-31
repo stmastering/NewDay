@@ -207,16 +207,13 @@ mod tests {
         let mut metadata = profile();
         metadata.analog_balance = Some(vec![1.1, 1.0, 0.95]);
         let result = build_rawcolor_profile(&metadata, 3).unwrap();
-        assert_eq!(result.primary.illuminant, CalibrationIlluminant::StandardA);
-        assert_eq!(
-            result.secondary.map(|calibration| calibration.illuminant),
-            Some(CalibrationIlluminant::D65)
-        );
+        assert!((result.primary.illuminant.cct() - 2850.0).abs() < 1e-6);
+        assert!((result.secondary.unwrap().illuminant.cct() - 6500.0).abs() < 1e-6);
         assert_eq!(result.analog_balance.0, [1.1, 1.0, 0.95]);
     }
 
     #[test]
-    fn reports_why_forward_matrix_profiles_are_gated() {
+        fn reports_why_forward_matrix_profiles_are_gated() {
         let error = DngColorAdapterError::ForwardMatrixNotValidated;
         assert!(error
             .to_string()
@@ -270,8 +267,8 @@ mod tests {
         metadata.analog_balance = Some(analog_balance.to_vec());
         let result = build_rawcolor_profile(&metadata, 3).unwrap();
 
-        let t1 = CalibrationIlluminant::StandardA.cct();
-        let t2 = CalibrationIlluminant::D65.cct();
+        let t1 = result.primary.illuminant.cct();
+        let t2 = result.secondary.unwrap().illuminant.cct();
         let midpoint_cct = 2.0 / (1.0 / t1 + 1.0 / t2);
         let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         assert!((weight_1 - 0.5).abs() < 1e-12);
@@ -295,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_camera_calibration_until_signature_matching_is_supported() {
+        fn rejects_camera_calibration_until_signature_matching_is_supported() {
         let mut metadata = profile();
         metadata.camera_calibration_1 = Some(vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
         assert_eq!(
