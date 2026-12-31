@@ -25,7 +25,7 @@ The core ImageExecutor accepts packed scene-linear RGBA32F pixels and an explici
 GPU execution validates finite inputs and exposure output ranges before upload, then performs an explicit upload, compute dispatch, synchronization, readback, and release. Host pixels are committed only after the returned payload has the exact expected RGBA32F layout and finite samples. Alpha is preserved by the kernel; RGB remains unclipped to retain negative and HDR scene-linear values.
 ## Executor boundary and limitations
 
-The current ImageExecutor is an operation-level bridge for a packed RGBA32F image. It provides CPU/GPU selection for exposure and explicit transfer ownership, but it does not yet execute ProcessingGraph nodes or partition graph work through the CPU tile scheduler. That integration remains a separate milestone.
+The current `ImageExecutor` remains an operation-level bridge for packed RGBA32F images and does not itself execute `ProcessingGraph` nodes. Separately, `GraphTileExecutor` already evaluates graph-node tiles on the CPU through the shared priority scheduler and bounded CPU tile cache. Do not conflate these two paths: CPU graph/ROI tile execution is implemented; graph-wide GPU execution is not.
 
 Auto selects the GPU only when f32 storage, storage binding size, and dispatch workgroup limits allow the request; otherwise it runs the CPU reference. Forced GPU requests return an explicit capability error. GPU-owned buffers are released on every exit path, and the host image is changed only after successful synchronization, readback validation, and release.
 ## Graph and tile execution
