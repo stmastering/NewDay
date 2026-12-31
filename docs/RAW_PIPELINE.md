@@ -1,5 +1,13 @@
 # RAW pipeline contract
 
+## Current integrated status — PR #85 merged (2026-12-31)
+
+The `raw-develop` feature is now in `main` (merge commit `6df86723441b259c715d086bf4d49554cb925150`). It composes Rawler DNG decode, the guarded three-plane DNG ColorMatrix adapter, pre-demosaic white balance, Bayer demosaic, camera-to-working-space conversion and scene-linear exposure. The API remains intentionally DNG-only: do not infer that a proprietary CR2/CR3, NEF/NRW or ARW frame can pass through this DNG profile path.
+
+Next native-RAW work must establish decoder-specific matrix semantics and provenance for each supported target format/camera. The presence of `xyz_to_camera` or `color_matrices` in a generic metadata structure is not sufficient by itself to claim the values are appropriate for the same `rawcolor` profile constructor. A native adapter must validate matrix direction, illuminant IDs, normalization, WB domain and camera identity, then fail closed on missing/ambiguous data. Keep DNG profile handling independent.
+
+The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. This is pre-merge PR CI; do not represent it as a post-merge main CI run.
+
 ## Required stages
 
 1. Container parsing and metadata extraction.
