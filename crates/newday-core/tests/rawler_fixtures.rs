@@ -267,6 +267,18 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .cfa
             .as_ref()
             .map(|pattern| format!("{}x{} {:?}", pattern.width, pattern.height, pattern.cells));
+        let matrix_shapes = metadata.color_matrices.iter()
+            .map(|matrix| format!("illuminant={} len={}", matrix.illuminant, matrix.values.len()))
+            .collect::<Vec<_>>().join("; ");
+        let matrix_health = metadata.color_matrices.iter().map(|matrix| {
+            let finite = matrix.values.iter().all(|value| value.is_finite());
+            let nonzero = matrix.values.iter().any(|value| value.abs() > f32::EPSILON);
+            let min = matrix.values.iter().copied().fold(f32::INFINITY, f32::min);
+            let max = matrix.values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            format!("illuminant={} finite={} nonzero={} min={} max={}", matrix.illuminant, finite, nonzero, min, max)
+        }).collect::<Vec<_>>().join("; ");
+        let xyz_to_camera_nonzero = metadata.xyz_to_camera.iter().flatten().any(|value| value.abs() > f32::EPSILON);
+        let wb_status = if metadata.camera_white_balance.is_some() { "present" } else { "absent_or_invalid" };
         let matrix_report = metadata
             .color_matrices
             .iter()
@@ -279,10 +291,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .collect::<Vec<_>>()
             .join("; ");
         let audit_record = format!(
-            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\nXYZ_TO_CAMERA_RGBE={:?}\nCOLOR_MATRICES=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
+            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRICES=[{}]\\nCOLOR_MATRIX_SHAPES=[{}]\\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
             expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
             metadata.bits_per_sample, metadata.components_per_pixel, frame.samples.len(), min, max,
-            cfa, metadata.camera_white_balance, metadata.xyz_to_camera, matrix_report,
+            cfa, metadata.camera_white_balance, wb_status, metadata.xyz_to_camera, xyz_to_camera_nonzero, matrix_report, matrix_shapes, matrix_health,
             metadata.black_levels.width, metadata.black_levels.height, metadata.black_levels.components, metadata.black_levels.values,
             metadata.white_levels.width, metadata.white_levels.height, metadata.white_levels.components, metadata.white_levels.values,
             metadata.active_area, metadata.recommended_crop, metadata.masked_areas, metadata.orientation,
