@@ -11,11 +11,18 @@ if (-not (Test-Path -LiteralPath $validatorSource)) {
 }
 
 $source = [System.IO.File]::ReadAllText($validatorSource)
-if (-not $source.Contains("#include <cstdio>")) {
-    $source = $source.Replace(
-        '#include "dng_color_space.h"',
-        '#include <cstdio>' + [Environment]::NewLine + '#include "dng_color_space.h"'
-    )
+foreach ($include in @(
+    '#include <cstdio>',
+    '#include "dng_camera_profile.h"',
+    '#include "dng_color_spec.h"',
+    '#include "dng_temperature.h"'
+)) {
+    if (-not $source.Contains($include)) {
+        $source = $source.Replace(
+            '#include "dng_color_space.h"',
+            $include + [Environment]::NewLine + '#include "dng_color_space.h"'
+        )
+    }
 }
 
 $probeLines = @(
@@ -41,6 +48,10 @@ $probeLines = @(
     '    std::fprintf(stderr, "\n");'
     '    }'
     '}'
+    'dng_camera_profile_id probeProfileId;'
+    'dng_color_spec *probeColorSpec = negative->MakeColorSpec(probeProfileId);'
+    'probeColorSpec->SetWhiteXY(dng_temperature(5000.0, 0.0).Get_xy_coord());'
+    'delete probeColorSpec;'
 )
 $probe = $probeLines -join [Environment]::NewLine
 $anchor = "negative->PostParse (host, stream, info);"
@@ -56,3 +67,41 @@ $source = $source.Replace($anchor, $anchor + [Environment]::NewLine + [Environme
 )
 
 Write-Host "Inserted temporary DNG profile matrix probe into $validatorSource"
+
+
+# Instrument the SDK's own FindXYZtoCamera interpolation, not a reimplementation.
+$colorSpecSource = Join-Path $SdkDirectory "dng_sdk/source/dng_color_spec.cpp"
+if (-not (Test-Path -LiteralPath $colorSpecSource)) {
+    throw "Adobe dng_color_spec.cpp not found: $colorSpecSource"
+}
+$colorSource = [System.IO.File]::ReadAllText($colorSpecSource)
+if (-not $colorSource.Contains("#include <cstdio>")) {
+    $colorSource = $colorSource.Replace(
+        '#include "dng_color_spec.h"',
+        '#include <cstdio>' + [Environment]::NewLine + '#include "dng_color_spec.h"'
+    )
+}
+$matrixAnchor = 'else colorMatrix = (g ) * fColorMatrix1 +'
+if (-not $colorSource.Contains($matrixAnchor)) {
+    throw "Adobe FindXYZtoCamera interpolation anchor was not found."
+}
+$matrixEnd = '        (1.0 - g) * fColorMatrix2;'
+if (-not $colorSource.Contains($matrixEnd)) {
+    throw "Adobe FindXYZtoCamera matrix interpolation terminator was not found."
+}
+$matrixProbe = @(
+    'std::fprintf(stderr, "DNGSDK_INTERPOLATED temperature=%.17g weight1=%.17g rows=%u cols=%u",'
+    '             td.Temperature(), g, colorMatrix.Rows(), colorMatrix.Cols());'
+    'for (uint32 probeRow = 0; probeRow < colorMatrix.Rows(); ++probeRow)'
+    '  for (uint32 probeColumn = 0; probeColumn < colorMatrix.Cols(); ++probeColumn)'
+    '    std::fprintf(stderr, " %.17g", colorMatrix[probeRow][probeColumn]);'
+    'std::fprintf(stderr, "\\n");'
+) -join [Environment]::NewLine
+$colorSource = $colorSource.Replace($matrixEnd, $matrixEnd + [Environment]::NewLine + $matrixProbe)
+[System.IO.File]::WriteAllText(
+    $colorSpecSource,
+    $colorSource,
+    [System.Text.UTF8Encoding]::new($false)
+)
+
+Write-Host "Inserted SDK-native FindXYZtoCamera interpolation probe into $colorSpecSource"
