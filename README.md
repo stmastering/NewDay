@@ -49,3 +49,10 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell. It downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The eight-sample validation has passed on Windows CI.
 
 The Windows desktop shell and installer remain deferred until the image-engine contracts are established and tested.
+
+
+## Target camera ecosystem
+
+NewDay's supported-camera priority is limited to **Canon, Nikon and Sony**. The primary native RAW families are Canon CR2/CR3 (and legacy CRW where feasible), Nikon NEF/NRW, and Sony ARW/SR2/SRF. Exact support is model- and compression-mode-specific and must be demonstrated by real-file fixtures; a brand name alone is not a compatibility guarantee.
+
+Ricoh GR III DNG is retained only as a generic DNG-container/profile-parser smoke fixture. It is not a target camera, does not establish Canon/Nikon/Sony compatibility, and must not be used as the camera-characterization acceptance test. Camera-specific acceptance must use native Canon, Nikon and Sony RAW samples, with separate DNG fixtures only where DNG parsing itself is under test.
