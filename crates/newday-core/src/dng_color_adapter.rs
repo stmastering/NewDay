@@ -195,15 +195,10 @@ mod tests {
     #[test]
     fn uses_a_single_forward_matrix_for_both_illuminant_endpoints() {
         let mut metadata = profile();
-        metadata.forward_matrix_1 = Some(vec![
-            0.4, 0.3, 0.2, 0.2, 0.7, 0.1, 0.1, 0.2, 0.7,
-        ]);
+        metadata.forward_matrix_1 = Some(vec![0.4, 0.3, 0.2, 0.2, 0.7, 0.1, 0.1, 0.2, 0.7]);
         let result = build_rawcolor_profile(&metadata, 3).unwrap();
         let forward = result.primary.forward_matrix.unwrap();
-        assert_eq!(
-            result.secondary.unwrap().forward_matrix,
-            Some(forward)
-        );
+        assert_eq!(result.secondary.unwrap().forward_matrix, Some(forward));
     }
 
     #[test]
@@ -245,14 +240,12 @@ mod tests {
         let t1 = CalibrationIlluminant::StandardA.cct();
         let t2 = CalibrationIlluminant::D65.cct();
         let midpoint_cct = 2.0 / (1.0 / t1 + 1.0 / t2);
-        let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2))
-            / ((1.0 / t1) - (1.0 / t2));
+        let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         assert!((weight_1 - 0.5).abs() < 1e-12);
 
         let cm1 = matrix3(COLOR_MATRIX_1, metadata.color_matrix_1.as_deref().unwrap()).unwrap();
         let cm2 = matrix3(COLOR_MATRIX_2, metadata.color_matrix_2.as_deref().unwrap()).unwrap();
-        let expected = Mat3::from_diagonal(Vec3::new(1.2, 0.9, 1.1))
-            * cm2.lerp(&cm1, weight_1);
+        let expected = Mat3::from_diagonal(Vec3::new(1.2, 0.9, 1.1)) * cm2.lerp(&cm1, weight_1);
         let actual = result.xyz_to_camera_at_cct(midpoint_cct);
         for row in 0..3 {
             for column in 0..3 {
