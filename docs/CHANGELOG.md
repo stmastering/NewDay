@@ -293,3 +293,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Inspected Adobe's shipped `LICENSE.txt` and `DNG_ReadMe.txt`; the documented Windows build configuration is Validate Release with Visual Studio and Clang tools.
 - The acquisition/license audit passed (Actions run `52987655817`). The subsequent official validator build/render run `52987973697` is in progress; no binary numerical parity is claimed yet.
 - SDK archive, source, binaries and rendered TIFF are kept outside the NewDay repository; only the audit log is retained as a short-lived Actions artifact.
+
+
+### 2026-12-31 — Adobe SDK validator build follow-up
+
+- The initial direct validator build isolated a configuration mismatch: JXL references inherited `Validate Release|x64`, while their projects expose `Release|x64` (MSB8013); separate JXL dependency build succeeded.
+- The temporary CI copy of `dng_validate.vcxproj` now maps its JXL project references to `Release|x64`; official SDK files remain unmodified and outside the repository.
+- Corrected workflow run `52991644341` queued; binary execution and matrix parity are still pending.
