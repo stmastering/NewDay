@@ -193,8 +193,7 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         );
 
         // Independently apply the DNG inverse-CCT interpolation formula to
-        // the fixture's extracted coefficients. The Ricoh fixture uses
-        // Standard A (2856 K) and D65 (6504 K); CameraCalibration is absent,
+        // the fixture's extracted coefficients. CameraCalibration is absent,
         // so the DNG transform reduces to AnalogBalance * ColorMatrix.
         assert_eq!(profile.calibration_illuminant_1, Some(17));
         assert_eq!(profile.calibration_illuminant_2, Some(21));
@@ -204,7 +203,13 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
             .analog_balance
             .as_deref()
             .unwrap_or(&[1.0, 1.0, 1.0]);
-        let weight_1 = ((1.0 / 5000.0) - (1.0 / 6504.0)) / ((1.0 / 2856.0) - (1.0 / 6504.0));
+        let t1 = rawcolor::camera::CalibrationIlluminant::from_exif_code(17)
+            .unwrap()
+            .cct();
+        let t2 = rawcolor::camera::CalibrationIlluminant::from_exif_code(21)
+            .unwrap()
+            .cct();
+        let weight_1 = ((1.0 / 5000.0) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
             for (column, actual_value) in actual_row.iter().enumerate() {
                 let index = row * 3 + column;
