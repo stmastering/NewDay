@@ -5,6 +5,26 @@ use newday_core::rawler_adapter::RawlerDecoder;
 use std::fs;
 use std::path::PathBuf;
 
+fn dng_sdk_normalize_matrix(values: &[f64]) -> Vec<f64> {
+    let d50_xyz = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
+    let max_coord = (0..3)
+        .map(|row| {
+            values[row * 3] * d50_xyz[0]
+                + values[row * 3 + 1] * d50_xyz[1]
+                + values[row * 3 + 2] * d50_xyz[2]
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
+    let scale = if max_coord > 0.0 && !(0.99..=1.01).contains(&max_coord) {
+        1.0 / max_coord
+    } else {
+        1.0
+    };
+    values
+        .iter()
+        .map(|value| (value * scale * 10_000.0).round() / 10_000.0)
+        .collect()
+}
+
 #[test]
 #[ignore = "downloads CC0 Nikon D850 NEF fixtures; run scripts/validate-d850-fixtures.ps1"]
 fn decodes_public_nikon_d850_nef_fixture_corpus() {
@@ -121,6 +141,145 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
 }
 
 #[test]
+#[ignore = "downloads CC0 Canon/Nikon/Sony native RAW fixtures; run scripts/validate-target-camera-fixtures.ps1"]
+fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
+    struct ExpectedCamera {
+        file: &'static str,
+        make: &'static str,
+        model: &'static str,
+    }
+
+    const EXPECTED: &[ExpectedCamera] = &[
+        ExpectedCamera {
+            file: "Canon-EOS-R.CR3",
+            make: "canon",
+            model: "eos r",
+        },
+        ExpectedCamera {
+            file: "Canon-5D-Mark-IV.CR2",
+            make: "canon",
+            model: "5d mark iv",
+        },
+        ExpectedCamera {
+            file: "Canon-EOS-D60.CRW",
+            make: "canon",
+            model: "d60",
+        },
+        ExpectedCamera {
+            file: "Nikon-Z6III.NEF",
+            make: "nikon",
+            model: "z63",
+        },
+        ExpectedCamera {
+            file: "Sony-a7III.ARW",
+            make: "sony",
+            model: "ilce-7m3",
+        },
+    ];
+
+    let directory = std::env::var_os("NEWDAY_TARGET_RAW_FIXTURES")
+        .map(PathBuf::from)
+        .expect("set NEWDAY_TARGET_RAW_FIXTURES to the downloaded fixture directory");
+    let decoder = RawlerDecoder;
+
+    for expected in EXPECTED {
+        let path = directory.join(expected.file);
+        assert!(
+            path.is_file(),
+            "missing target-camera fixture: {}",
+            path.display()
+        );
+        let frame = decoder
+            .decode_sensor(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        frame
+            .validate()
+            .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
+
+        let metadata = &frame.metadata;
+        assert!(
+            metadata.make.to_ascii_lowercase().contains(expected.make),
+            "{}: expected make containing {:?}, got {:?}",
+            path.display(),
+            expected.make,
+            metadata.make
+        );
+        let normalized_model: String = metadata
+            .model
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '_'))
+            .collect();
+        let expected_model: String = expected
+            .model
+            .chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '_'))
+            .collect();
+        assert!(
+            normalized_model.contains(&expected_model),
+            "{}: expected model containing {:?}, got {:?}",
+            path.display(),
+            expected.model,
+            metadata.model
+        );
+        assert!(
+            metadata.width > 0 && metadata.height > 0,
+            "{}: invalid dimensions",
+            path.display()
+        );
+        assert_eq!(
+            metadata.components_per_pixel,
+            1,
+            "{}: expected single-channel sensor mosaic",
+            path.display()
+        );
+        assert!(
+            metadata.cfa.is_some(),
+            "{}: missing CFA metadata",
+            path.display()
+        );
+        assert_eq!(
+            frame.samples.len(),
+            metadata.width as usize * metadata.height as usize,
+            "{}: unpacked sample count mismatch",
+            path.display()
+        );
+
+        let min = frame.samples.iter().copied().min().unwrap_or_default();
+        let max = frame.samples.iter().copied().max().unwrap_or_default();
+        assert!(
+            max > min,
+            "{}: decoded sensor buffer has no sample variation",
+            path.display()
+        );
+        let normalized = frame
+            .normalized_samples()
+            .unwrap_or_else(|error| panic!("{}: normalization failed: {error}", path.display()));
+        assert_eq!(normalized.len(), frame.samples.len());
+        assert!(normalized.iter().all(|sample| sample.is_finite()));
+        assert!(
+            normalized.iter().any(|sample| *sample > 0.0),
+            "{}: normalized sensor buffer contains no positive signal",
+            path.display()
+        );
+
+        println!(
+            "{}: make={:?} model={:?} {}x{} bps={} samples={} min={} max={} matrices={}",
+            expected.file,
+            metadata.make,
+            metadata.model,
+            metadata.width,
+            metadata.height,
+            metadata.bits_per_sample,
+            frame.samples.len(),
+            min,
+            max,
+            metadata.color_matrices.len()
+        );
+    }
+}
+
+#[test]
 #[ignore = "downloads CC0 Ricoh GR III DNG fixture; run scripts/validate-dng-fixture.ps1"]
 fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
     use newday_core::dng_profile::DngProfileMetadata;
@@ -170,6 +329,104 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         "{}: expected a calibration illuminant",
         path.display()
     );
+
+    #[cfg(feature = "dng-color")]
+    {
+        let camera_profile =
+            newday_core::dng_color_adapter::build_rawcolor_profile(&profile, color_planes)
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "{}: DNG color adapter rejected fixture: {error}",
+                        path.display()
+                    )
+                });
+        let xyz_to_camera = camera_profile.xyz_to_camera_at_cct(5000.0);
+        assert!(
+            xyz_to_camera
+                .rows
+                .iter()
+                .flatten()
+                .all(|value| value.is_finite()),
+            "{}: camera profile produced non-finite matrix coefficients",
+            path.display()
+        );
+
+        // Independently apply Adobe DNG SDK's reciprocal-CCT interpolation
+        // using its nominal CalibrationIlluminant temperatures. The adapter
+        // maps DNG illuminant codes to those temperatures before calling
+        // rawcolor. CameraCalibration is absent, so XYZtoCamera reduces to
+        // AB * CM for this fixture.
+        assert_eq!(profile.calibration_illuminant_1, Some(17));
+        assert_eq!(profile.calibration_illuminant_2, Some(21));
+        let cm1 = profile.color_matrix_1.as_deref().unwrap();
+        let cm2 = profile.color_matrix_2.as_deref().unwrap();
+        let sdk_cm1 = dng_sdk_normalize_matrix(cm1);
+        let sdk_cm2 = dng_sdk_normalize_matrix(cm2);
+        let analog_balance = profile
+            .analog_balance
+            .as_deref()
+            .unwrap_or(&[1.0, 1.0, 1.0]);
+        let t1 = camera_profile.primary.illuminant.cct();
+        let t2 = camera_profile
+            .secondary
+            .expect("dual-illuminant DNG profile")
+            .illuminant
+            .cct();
+        assert!((t1 - 2850.0).abs() < 1e-6);
+        assert!((t2 - 6500.0).abs() < 1e-6);
+        let weight_1 = ((1.0 / 5000.0) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
+        for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
+            for (column, actual_value) in actual_row.iter().enumerate() {
+                let index = row * 3 + column;
+                let expected = analog_balance[row]
+                    * (weight_1 * sdk_cm1[index] + (1.0 - weight_1) * sdk_cm2[index]);
+                assert!(
+                    (actual_value - expected).abs() < 1e-10,
+                    "{}: rawcolor scalar interpolation mismatch at [{row}][{column}]: actual={} expected={} delta={} primary={:?} secondary={:?} t1={} t2={} weight1={} analog_balance={:?} matrix1={:?} matrix2={:?}",
+                    path.display(),
+                    actual_value,
+                    expected,
+                    (actual_value - expected).abs(),
+                    camera_profile.primary.illuminant,
+                    camera_profile.secondary.map(|calibration| calibration.illuminant),
+                    t1,
+                    t2,
+                    weight_1,
+                    analog_balance,
+                    cm1,
+                    cm2
+                );
+            }
+        }
+
+        // Adobe DNG SDK's published source maps Standard A and D65 to
+        // nominal calibration temperatures 2850 K and 6500 K. Compare the
+        // exact same decoded matrices/AnalogBalance at the requested 5000 K.
+        let sdk_t1 = 2850.0_f64;
+        let sdk_t2 = 6500.0_f64;
+        let sdk_weight_1 = ((1.0 / 5000.0) - (1.0 / sdk_t2)) / ((1.0 / sdk_t1) - (1.0 / sdk_t2));
+        println!(
+            "DNG SDK reference temperatures: t1={} t2={} weight1={}; rawcolor illuminant CCTs: t1={} t2={} weight1={}",
+            sdk_t1, sdk_t2, sdk_weight_1, t1, t2, weight_1
+        );
+        println!(
+            "DNG SDK source inputs: ColorMatrix1={:?} ColorMatrix2={:?} normalized1={:?} normalized2={:?} AnalogBalance={:?}",
+            cm1, cm2, sdk_cm1, sdk_cm2, analog_balance
+        );
+        for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
+            for (column, actual_value) in actual_row.iter().enumerate() {
+                let index = row * 3 + column;
+                let sdk_expected = analog_balance[row]
+                    * (sdk_weight_1 * sdk_cm1[index] + (1.0 - sdk_weight_1) * sdk_cm2[index]);
+                println!(
+                    "DNG SDK scalar comparison [{row}][{column}]: rawcolor_actual={} sdk_expected={} delta={}",
+                    actual_value,
+                    sdk_expected,
+                    actual_value - sdk_expected
+                );
+            }
+        }
+    }
 
     println!(
         "{}: {}x{} CFA={} ColorPlanes={} tags={} matrix1={} matrix2={} illuminant1={:?} illuminant2={:?}",

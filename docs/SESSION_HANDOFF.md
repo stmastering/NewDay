@@ -3,7 +3,7 @@
 Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 is open.
+Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
 
 ## Product direction
 
@@ -717,4 +717,177 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - The D850 + Ricoh DNG combined external-fixture workflow is scheduled/manual because `raw.pixls.us` timed out during download; this is not a decoder failure and does not establish a successful D850 fixture rerun.
 - Upstream-first DNG color evaluation: `rawcolor 0.1.1` is MIT OR Apache-2.0, Rust 1.75, dependency-free and provides 3×3 ColorMatrix/CameraCalibration/ForwardMatrix dual-illuminant handling and white-balance solving. It does not cover 4-plane matrices or DNG ReductionMatrix, and its optional ForwardMatrix interpolation currently requires both illuminant slots. It is a candidate for a guarded 3-plane adapter, not a complete DNG implementation.
 - Rawler/DNGLab remains the preferred upstream for DNG parsing and broader RAW integration (LGPL-2.1). Reuse exact public APIs where possible; avoid copying internal implementation without a specific need.
-- Next: prototype a small 3-plane adapter around rawcolor with D850 real-fixture numerical checks; separately evaluate a mature generic 3×N/N×N matrix path for 4-plane DNG and ReductionMatrix. Keep sensor-domain boundaries and GPU fan-out unchanged.
+- Superseded by the current continuation below: the guarded three-plane ColorMatrix/AnalogBalance adapter is now implemented; ForwardMatrix, CameraCalibration and four-plane handling remain explicitly gated.
+
+
+## Current continuation — guarded DNG color adapter (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`, based on main after PR #80.
+- Added optional `dng-color` feature and upstream `rawcolor = 0.1.1` dependency; default builds remain unchanged.
+- Added `dng_color_adapter::build_rawcolor_profile` for three-plane DNG ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance.
+- Profiles containing ForwardMatrix are rejected until the complete DNG white-balance transform is independently validated. Unsupported illuminants and four-plane profiles fail explicitly.
+- CameraCalibration is deliberately rejected until CameraCalibrationSignature matching is implemented. ReductionMatrix is not yet supported.
+- Unit tests and a real-fixture adapter assertion are authored. Windows CI run #1759 (`52936656506`) passed on code head `df64b454ccfde112c2c6523b0b216bcb49e369ee`; current exact head `28dea984295f873811735ee10a735b437b768c47` also has successful PR/push checks. Manual DNG fixture run #17 (`52942039831`) passed on this exact head: Ricoh GR III decoded as 6112×4064 with three color planes, and the adapter returned finite coefficients. Independent Adobe DNG SDK numerical parity remains outstanding; do not claim that the fixture smoke test establishes it.
+- Next: verify CI compile/test results; add DNG SDK parity tests and a real fixture reference. Then implement the complete ForwardMatrix path, signature-aware CameraCalibration and a general 3×N/N×N matrix path for 4-plane profiles and ReductionMatrix. Keep GPU fan-out disabled.
+
+
+## Target camera policy — 2026-12-31
+
+- Product target is **Canon, Nikon and Sony only**. Prioritize native formats: Canon CR2/CR3 (legacy CRW only if feasible), Nikon NEF/NRW, Sony ARW/SR2/SRF.
+- Compatibility must be stated per camera model and RAW encoding/compression mode, backed by pinned real-file fixtures. Do not infer support for every model in a brand from one fixture.
+- Ricoh GR III DNG is a generic DNG container/profile-parser smoke test only. It is not a target device and must not be treated as proof of Canon/Nikon/Sony support or color accuracy.
+- Separate three test layers: (1) native RAW container/sensor decode per target camera; (2) DNG metadata/profile parser tests; (3) independent camera-color numerical parity against a trusted reference. DNG smoke success is not a substitute for layers 1 or 3.
+- Next: add CC0 native fixtures for Canon CR2/CR3, Nikon NEF/NRW and Sony ARW, preserving fixture manifests and SHA-256 outside Git history. Keep external downloads in scheduled/manual fixture workflows, not the mandatory PR CI gate; network-host outages must not fail ordinary code CI.
+
+
+## Native Canon/Nikon/Sony RAW fixture progress — 2026-12-31
+
+- Added ignored integration test decodes_public_canon_nikon_sony_native_raw_fixtures in crates/newday-core/tests/rawler_fixtures.rs.
+- Added scripts/validate-target-camera-fixtures.ps1: downloads five pinned CC0 release assets and verifies SHA-256 before invoking the test: Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
+- Split the Nikon D850 corpus from the generic Ricoh GR III DNG test. validate-d850-fixtures.ps1 now tests Nikon native NEF samples only; validate-dng-fixture.ps1 remains a generic DNG parser/profile smoke test and is not target-camera coverage.
+- External fixture downloads remain manual/opt-in, not mandatory PR CI. Next action is to run the five-file Windows fixture suite and fix any Rawler decoder failures individually before claiming compatibility.
+
+
+## Current continuation — DNG scalar parity failure (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open against `main`. Do not merge yet.
+- Exact-head Rust CI for commit `3034a5a9cd600729c91d62e5f125f59696da20cb` passed both push run #1806 (`52968532124`) and PR run #1807 (`52968540859`). Formatting, workspace tests, Clippy and GPU checks passed.
+- Manual DNG workflow #17 (`52942039831`) passed on earlier commit `28dea984`, but only asserted successful decode/profile extraction and finite matrix coefficients. It was not a numerical parity test.
+- Manual DNG workflow #19 (`52949928603`) on commit `80899576` decoded the CC0 Ricoh GR III DNG and parsed both ColorMatrices and illuminants 17/21, but the independent scalar assertion at 5000 K failed at [0][0]: actual 0.6258625671863056 vs expected 0.6259451518811678 (Δ ≈ 8.26e-5). The fixture test is therefore currently red at the numerical acceptance layer despite green ordinary CI.
+- Next: instrument the fixture test to print both matrices, AnalogBalance, illuminant CCT values, rawcolor's sorted primary/secondary illuminants and interpolation weights; independently verify the DNG reference formula and matrix ordering. Fix the actual cause, not the tolerance. Then rerun the manual DNG fixture workflow on the exact current head.
+- Native Canon/Nikon/Sony fixture test remains opt-in/ignored and has not yet been executed. Keep target-camera claims gated on per-file Windows fixture results.
+- GPU pipeline is unaffected; no DNG color kernel, GPU dispatch or fan-out has been enabled.
+
+
+## Current continuation — DNG scalar fixture gate passed (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open against `main`. Do not merge until the remaining independent-reference and target-camera gates are assessed.
+- Added a branch-push trigger to the isolated `.github/workflows/dng-fixtures.yml` workflow. It still supports manual dispatch; external DNG downloads do not enter required PR CI.
+- Exact DNG fixture workflow #52974381526 passed on commit `d9677b317d76fc4de734bfbf7957665766128964`. The real CC0 Ricoh GR III DNG decoded as 6112×4064 CFA, three color planes, both 3×3 ColorMatrices, illuminants 17/21. The corrected scalar reciprocal-CCT interpolation and AnalogBalance assertion passed at absolute tolerance `1e-10`.
+- This supersedes the earlier failing fixture assertion in run #52949928603. The earlier expected value used nominal illuminant Kelvin labels; the corrected reference uses CCT derived from each illuminant's chromaticity.
+- This is fixture-level scalar parity against the independently written formula, not a comparison to Adobe DNG SDK output. Do not describe the adapter as fully DNG-spec validated yet.
+- Ordinary Rust CI run #52974381479 was still in progress at the time of this handoff; poll it to completion.
+- Native Canon EOS R CR3, Canon 5D Mark IV CR2, Canon D60 CRW, Nikon Z6III NEF and Sony a7 III ARW fixture test remains opt-in and not yet executed.
+- ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain explicitly gated/unsupported.
+- GPU pipeline is unaffected; no DNG color GPU kernel or fan-out is enabled.
+- Next: confirm ordinary CI; enable the isolated target-camera fixture workflow on branch pushes and execute all five pinned fixtures; then obtain independent Adobe DNG SDK reference output before any merge decision.
+
+
+## Current continuation — target RAW fixture suite passed (2026-12-31)
+
+- Current working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open and unmerged.
+- Corrected the Nikon Z6III expected model token to match Rawler's actual metadata identifier `NIKON Z6_3` (normalized `z63`). This was a fixture assertion mismatch; the decoder successfully decoded the NEF.
+- Windows workflow #52975105406 passed all five pinned CC0 samples on test code commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`:
+  - Canon EOS R CR3 — 6888×4546
+  - Canon 5D Mark IV CR2 — 6880×4544
+  - Canon EOS D60 CRW — 3152×2068
+  - Nikon Z6III NEF (Rawler reports `NIKON Z6_3`) — 6064×4040
+  - Sony a7 III ARW (`ILCE-7M3`) — 6048×4024
+- All five pinned asset SHA-256 checks passed; the integration test verified decoded dimensions, single-channel CFA, sample count/variation and finite normalized samples. This proves these five exact fixture files decode; it does not prove every model or compression mode for the brands.
+- The corrected DNG scalar fixture workflow also passed on the updated code commit: run #52975105413. Ricoh GR III DNG profile extraction and scalar reciprocal-CCT/AnalogBalance assertion passed.
+- Full required Rust CI run #52975105410 was still in progress at the time of this update; poll it to completion before treating the branch as fully green.
+- The DNG adapter remains deliberately limited to three-plane ColorMatrix/AnalogBalance profiles. Adobe DNG SDK numerical parity, ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain open validation/implementation gates.
+- No GPU color kernel or fan-out is enabled; this work remains CPU-side.
+- Next: confirm exact-head required Rust/GPU CI, then continue with an independent Adobe DNG SDK reference fixture. Do not merge PR #81 until the remaining color-transform acceptance criteria are satisfied.
+
+
+## Exact-head CI confirmation — 2026-12-31
+
+- Full required Windows Rust/GPU CI passed on the exact code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`: push run #1829 / `52975105410`, including formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- The documentation-only follow-up head `e6d50cbec3b7c9463e318ccbf0997db75ef84dbc` passed both push CI #1834 / `52975547777` and PR CI #1835 / `52975558733`; documentation diff validation passed.
+- PR #81 is still open, unmerged and mergeable. Base is `main`; branch compare reports no commits behind main. Do not merge yet: independent Adobe DNG SDK numerical reference comparison remains outstanding.
+
+
+## Current continuation — Adobe DNG SDK source-derived scalar parity (2026-12-31)
+
+- Current branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open and unmerged.
+- Root cause of the earlier color-matrix discrepancy: rawcolor's built-in illuminant CCTs are derived from chromaticity, whereas Adobe DNG SDK maps CalibrationIlluminant tags to nominal calibration temperatures. Adobe also normalizes ColorMatrix values against PCS D50 and rounds them to four decimals.
+- Adapter fix: map supported DNG illuminant codes to Adobe SDK nominal temperatures, represent those temperatures as Planckian chromaticities for rawcolor interpolation, and apply the DNG SDK D50 scale guard plus four-decimal ColorMatrix rounding before profile construction.
+- Independent fixture reference: test code independently applies the same source-derived temperature mapping, D50 matrix normalization and reciprocal-CCT interpolation. It does not call the production normalizer for its expected values.
+- Real Ricoh GR III DNG workflow #34 / `52979353656` passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`. At 5000 K all nine coefficients matched the source-derived Adobe SDK scalar reference; maximum observed absolute delta was approximately `3.85e-14`.
+- All five pinned native Canon/Nikon/Sony fixtures passed on the same code/test commit: workflow #15 / `52979353599`.
+- Full Windows Rust/GPU CI passed on the same code/test commit: workflow #1864 / `52979353648` (formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- The documentation updates following this code commit are on newer docs-only commits and must receive their own push/PR CI confirmation.
+- Scope remains limited: three-plane ColorMatrix/AnalogBalance profiles without ForwardMatrix or CameraCalibration. ReductionMatrix and four-plane profiles are not implemented. An actual Adobe DNG SDK binary end-to-end output comparison remains outstanding.
+- GPU pipeline remains unaffected; no camera-color GPU kernel or fan-out is enabled.
+- Do not merge PR #81 until the actual SDK output check and remaining profile gates are reviewed.
+
+
+## Final documentation/PR CI confirmation — 2026-12-31
+
+- Latest documentation head before this handoff update: `044e3d0f3fec8115733f26e7c30a97087e298a07`.
+- Push CI #1876 / `52980144139` passed documentation-diff validation on that head.
+- PR CI #1880 / `52980156479` passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on that same head.
+- Documentation now also records Adobe DNG SDK reference-only provenance in `docs/THIRD_PARTY.md` and the implementation/results in `docs/CHANGELOG.md`.
+- PR #81 remains open, unmerged, base `main`; no changes were made to `main`. The branch is mergeable at the GitHub API level, but do not merge until the actual Adobe DNG SDK binary end-to-end comparison is completed.
+
+
+## Final handoff-head CI — 2026-12-31
+
+- This handoff update is on branch head `a7a7c64d5a4fe69d0387cfd8f048328144a82c73`.
+- Push documentation validation passed: run #1882 / `52980807407`.
+- PR Windows Rust/GPU CI passed on the same head: run #1883 / `52980814724`; formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
+- Code/test acceptance remains anchored to commit `2996004f67418f1bad07048ecc46a1bddc13dff1`, where the DNG source-derived scalar comparison, all five native RAW fixtures and full required Rust/GPU CI passed.
+
+
+## Current continuation — official Adobe DNG SDK binary reference (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open, unmerged, and based on `main`. Do not merge yet.
+- Added `.github/workflows/adobe-dng-sdk-audit.yml` to acquire the official Adobe DNG SDK, verify the archive and DNG fixture hashes, inspect the shipped license/build instructions, and build/run the SDK validator in a Windows runner. The workflow never uploads the SDK archive, SDK source/binaries, or rendered TIFF; only a short-lived text audit and validator log are eligible for artifact upload.
+- Official SDK archive: `https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip`; version 1.7.1 build 2835 (2026-12-08), 80,563,058 bytes, SHA-256 `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`.
+- The same pinned CC0 Ricoh GR III DNG fixture passed SHA-256 verification: `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e`.
+- Adobe's shipped `LICENSE.txt` grants a non-exclusive, worldwide, royalty-free license to use and prepare derivative works subject to retaining notices; commercial product distribution carries an indemnification clause. `DNG_ReadMe.txt` specifies the Windows `Validate Release` configuration and Visual Studio 2022 + optional Clang tools.
+- Acquisition/license audit passed: run `52987655817`. An earlier attempt failed because the Adobe short URL returned Access Denied; using the official versioned download.adobe.com archive URL succeeded.
+- First build attempt failed because MSBuild was not on PATH. The workflow now configures MSBuild using `microsoft/setup-msbuild@v2` and selects Adobe's documented `Validate Release` configuration. Current build-and-render run: `52987973697`, still in progress at the time of this handoff.
+- No Adobe SDK source/binary has been added to the NewDay repository. No SDK binary execution or end-to-end numeric parity is yet claimed.
+- Existing code/test result remains: source-derived scalar parity on the Ricoh fixture with max coefficient delta approximately `3.85e-14`, five pinned native Canon/Nikon/Sony fixtures passed, and full Rust/GPU CI passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`.
+- Next: finish official SDK validator build and run; create a temporary SDK-backed matrix probe using the parsed DNG profile, nominal calibration temperatures and AnalogBalance; compare all nine matrix coefficients at 5000 K; update this handoff and all relevant docs with exact results. Keep ForwardMatrix, CameraCalibration, ReductionMatrix and four-plane profiles gated. GPU behavior remains unchanged.
+
+
+### Latest Adobe SDK validator build correction (2026-12-31)
+
+- Windows SDK acquisition, fixture hash verification and license audit continue to pass.
+- The separate JXL dependency build passed in run `52988804293`. The validator then failed with MSB8013 because its three explicit JXL references inherited the validator's `Validate Release|x64` configuration; those JXL projects only provide `Release|x64`. This was a build-configuration mismatch, not a NewDay adapter failure.
+- Corrected workflow commit: `d6880b424ee1a7c99b97045eafee8237e2c17340`. It modifies only the temporary extracted copy of `dng_validate.vcxproj`, adding `SetConfiguration=Release` and `SetPlatform=x64` metadata to its JXL project references before building. The official SDK archive is not modified in the repository.
+- Corrected audit run `52991644341` and Rust CI run `52991644320` were queued at the time of this update.
+- Next: verify validator build and fixture render; then implement a temporary matrix probe or SDK-backed helper to emit the SDK's effective three-plane matrix at 5000 K. Keep PR #81 unmerged until actual SDK binary coefficient parity is established.
+
+
+## Continuation update — Adobe SDK matrix probe harness (2026-12-31)
+
+- Working branch remains `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open/unmerged. Do not merge; `main` is unchanged.
+- Added `scripts/patch-adobe-dng-sdk-probe.ps1`. It modifies only the temporary SDK extraction on the Windows runner and emits Adobe-parsed ColorMatrix1/2 coefficients, CalibrationIlluminant codes, Adobe calibration temperatures, and AnalogBalance values after `negative->PostParse`.
+- Current validator build retains official Adobe JXL support. JXL dependencies are built from the archive's own solution using Release and mapped to Release on the validator's ProjectReference items. The SDK-bundled zlib C sources are compiled into the temporary validator target to resolve DNG compressed-tile support.
+- XMP is disabled only for this color-profile fixture: the temporary project excludes `dng_xmp.cpp` and `dng_xmp_sdk.cpp`, defines `qDNGUseXMP=0`, and removes XMP static-library link inputs. This avoids treating XMP as a dependency of ColorMatrix parsing.
+- Prior build attempts identified and recorded: MSB8013 when JXL references inherited `Validate Release`; missing XMP static libraries; Visual Studio 17 generator absent on the runner (VS18 is installed); bundled XMP CMake shared-config layout mismatch; and unresolved JXL/zlib symbols when both optional features were disabled. The current workflow addresses those findings rather than claiming success.
+- Current audit run: `52993631358`, head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`. At handoff time, the official JXL dependency build was still running.
+- Next: complete JXL build, build the instrumented official validator, run it against the pinned Ricoh DNG, inspect emitted matrix/temperature/AnalogBalance records, calculate the SDK reciprocal-CCT interpolation at 5000 K and compare all nine coefficients against NewDay. Keep the actual Adobe SDK binary parity gate open until exact output is obtained.
+- Existing already-passed independent checks remain: source-derived scalar parity (~`3.85e-14` max delta), five pinned native RAW fixtures, and Rust/GPU CI on the previously recorded code/test commit. Current Rust CI for this branch is running separately.
+
+
+## Adobe DNG SDK build harness — latest continuation (2026-12-31)
+
+- Current branch head: `3ec86b0d6bbf3671af34b388b319b463c87dae2f`; PR #81 open/unmerged. Base `main` remains `db1de6485340783db3d490a7c815e54fac289c52`; do not merge.
+- Official Adobe DNG SDK archive and pinned CC0 DNG fixture acquisition/hash checks continue to pass.
+- The previous validator build failed because `qDNGUseXMP=0` removed metadata APIs still referenced by Adobe's `dng_jxl.cpp`. Reverted that temporary XMP-disabled approach.
+- New harness builds the bundled Adobe XMPCore and XMPFiles static libraries first, with `/p:PlatformToolset=v143` to retarget legacy project metadata to the installed VS2022 toolchain. This XMP build has passed in run `53000672195`.
+- The same workflow then builds the bundled JPEG XL dependencies in `Release|x64`, maps their references from the validator configuration, builds `dng_validate`, and runs the validator with a temporary matrix probe inserted into the ephemeral SDK source tree.
+- Latest audit run `53000672195`: currently compiling JPEG XL dependencies; validator build and execution are pending. No Adobe SDK binary parity claim yet.
+- Rust CI for head `3ec86b0d6bbf3671af34b388b319b463c87dae2f` is running as `53000679369`; formatting and the isolated cancellation regression have passed, workspace tests are running.
+- Previous SDK harness attempts failed on configuration/build-only issues: VS2010 v100 legacy project toolset, JXL project configuration mapping, and XMP disabled while JXL remained enabled. These are isolated harness failures, not NewDay application test failures.
+- Once the SDK validator emits profile records, compare ColorMatrix1/2, nominal calibration temperatures and AnalogBalance against the independent NewDay scalar reference at 5000 K. Keep PR #81 unmerged until the comparison and exact-head Rust/GPU CI pass.
+
+
+### Adobe DNG SDK binary audit — duplicate zlib link fix (2026-12-31)
+- The isolated SDK audit successfully downloaded and hash-verified the official Adobe SDK and CC0 DNG fixture, built XMPCore/XMPFiles, and built the SDK's JPEG XL dependencies.
+- `dng_validate` linking then failed because the workflow injected a second copy of Adobe's bundled zlib C sources while `XMPFilesStaticRelease.lib` already contained those same zlib objects (`compress`, `inflate`, `uncompress`, etc.). This was a CI harness duplicate-symbol error, not a NewDay runtime failure.
+- Removed the redundant temporary zlib source injection. The official SDK target now relies on the zlib objects already packaged in XMPFilesStaticRelease.lib. No Adobe SDK code/binaries are committed or redistributed; no runtime/GPU code changed.
+- The workflow reruns automatically from this workflow-only commit. Adobe binary matrix parity remains unverified until `dng_validate` builds, executes, and emits the matrix probe output.
+
+
+### Adobe SDK binary probe expansion (2026-12-31)
+- The first fully successful official Adobe DNG SDK audit is run `53005530959`: XMPCore, XMPFiles, JPEG XL and official `dng_validate` all built; the validator parsed the pinned CC0 Ricoh GR III DNG and emitted a 32-bit floating-point TIFF.
+- The instrumented official binary reported three color channels, Standard A/D65 nominal calibration temperatures of 2850/6500 K, both full-precision 3×3 ColorMatrix values, and AnalogBalance `[1, 1, 1]`.
+- The SDK probe is being strengthened to invoke Adobe's own `dng_color_spec::SetWhiteXY` at 5000 K and instrument its internal `FindXYZtoCamera` interpolation output. This avoids treating a separately reimplemented scalar formula as the final binary-parity result.
+- The updated isolated workflow is `53007202920`; its SDK build is in progress. Binary interpolation parity is not yet claimed until the SDK-native 5000 K matrix is emitted and compared coefficient-by-coefficient.
+- This remains temporary SDK instrumentation only; no Adobe SDK source or binary is committed or redistributed. NewDay runtime and GPU code remain unchanged.

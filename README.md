@@ -31,6 +31,7 @@ The default build stays lightweight. Enable a component only when needed:
 | Feature | Purpose |
 | --- | --- |
 | `rawler-decoder` | RAW sensor decoding through Rawler (LGPL-2.1). |
+| `dng-color` | Guarded three-plane DNG ColorMatrix and AnalogBalance adapter through `rawcolor` (MIT OR Apache-2.0). ForwardMatrix, CameraCalibration and four-plane profiles are rejected pending complete reference validation. |
 | `icc-lcms2` | RGB-float ICC transforms and a linear-sRGB working profile through Little CMS (MIT). |
 | `raster-image` | JPEG, PNG, TIFF and WebP decoding through image-rs (MIT OR Apache-2.0). Combine with `icc-lcms2` for explicit raster ICC-to-linear-sRGB conversion. |
 
@@ -48,3 +49,23 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 For optional real-camera testing, run `scripts/validate-d850-fixtures.ps1` in PowerShell. It downloads public CC0 Nikon D850 NEF samples to a temporary directory, records SHA-256 hashes, and runs the ignored fixture integration test. The eight-sample validation has passed on Windows CI.
 
 The Windows desktop shell and installer remain deferred until the image-engine contracts are established and tested.
+
+
+## Target camera ecosystem
+
+NewDay's supported-camera priority is limited to **Canon, Nikon and Sony**. The primary native RAW families are Canon CR2/CR3 (and legacy CRW where feasible), Nikon NEF/NRW, and Sony ARW/SR2/SRF. Exact support is model- and compression-mode-specific and must be demonstrated by real-file fixtures; a brand name alone is not a compatibility guarantee.
+
+Ricoh GR III DNG is retained only as a generic DNG-container/profile-parser smoke fixture. It is not a target camera, does not establish Canon/Nikon/Sony compatibility, and must not be used as the camera-characterization acceptance test. Camera-specific acceptance must use native Canon, Nikon and Sony RAW samples, with separate DNG fixtures only where DNG parsing itself is under test.
+
+
+## Target-camera RAW validation
+
+The supported-camera priority is Canon, Nikon and Sony. Run the manually triggered native RAW fixture suite on Windows with:
+
+```powershell
+./scripts/validate-target-camera-fixtures.ps1
+./scripts/validate-d850-fixtures.ps1
+./scripts/validate-dng-fixture.ps1
+```
+
+The first suite verifies pinned CC0 Canon CR3/CR2/CRW, Nikon Z6III NEF and Sony a7 III ARW samples. The second retains broader Nikon D850 compression-mode coverage. The third is a generic DNG parser smoke test only; Ricoh is not a target camera. External downloads are intentionally excluded from required PR CI.

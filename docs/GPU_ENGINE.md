@@ -391,3 +391,56 @@ PR #78's exact-head Windows GPU feature check and GPU feature tests passed in ru
 ## RAW camera-profile processing boundary (2026-12-31)
 
 DNG profile parsing, illuminant interpolation and camera-to-working-space matrix preparation are CPU-side image/colorimetry work. They must produce a validated color-transform snapshot before any GPU kernel is considered. No GPU operator, dispatch contract, residency behavior or fan-out capability is added by this stage. The CPU reference remains authoritative; GPU integration is deferred until the camera transform is numerically validated and has CPU/GPU parity fixtures.
+
+
+## Color-characterization boundary
+
+The optional `dng-color` feature is CPU-side metadata/math integration only. It does not register a GPU operation, upload profile matrices, or enable GPU fan-out. The CPU path remains the numerical reference. Do not add a GPU camera-transform kernel until the 3-plane adapter passes independent DNG SDK parity tests and the 4-plane/ReductionMatrix policy is explicit.
+
+
+## DNG color numerical validation status — 2026-12-31
+
+The optional three-plane DNG adapter remains CPU-side and does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. A real Ricoh DNG fixture exposed an unresolved CPU numerical discrepancy in the scalar dual-illuminant reference (workflow #19 / run `52949928603`, Δ ≈ 8.26e-5 at coefficient [0][0]). This is a colorimetry acceptance failure, not a GPU regression. Keep CPU numerical validation authoritative and do not implement or enable a GPU camera-color kernel until the mismatch is diagnosed and independent DNG reference parity is established. GPU fan-out remains disabled.
+
+
+## DNG scalar fixture gate — result update 2026-12-31
+
+The earlier Ricoh DNG scalar-reference mismatch recorded above has been superseded: the corrected scalar test passed on Windows in workflow run `52974381526`, exact commit `d9677b317d76fc4de734bfbf7957665766128964`. This remains CPU-only colorimetry validation. It does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. No camera-color kernel is enabled. Full Adobe DNG SDK parity and target-camera color validation remain outstanding; GPU fan-out stays disabled.
+
+
+## Native Canon/Nikon/Sony fixture validation — 2026-12-31
+
+The opt-in Windows RAW fixture suite passed all five pinned CC0 samples (workflow `52975105406`): Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. This validates Rawler's CPU sensor decode and metadata/normalization checks for these exact files only. It adds no GPU operation, shader, scheduling, cache, allocation, dispatch or fan-out behavior. The DNG camera-color adapter remains CPU-side; GPU fan-out remains disabled.
+
+
+## Exact-head GPU regression check — 2026-12-31
+
+The full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de` (run `52975105410`), including GPU feature check and GPU feature tests. The DNG and native RAW fixture additions remain CPU-side test/metadata work; this result confirms no regression in the existing GPU test surface. It does not enable camera-color GPU processing or fan-out.
+
+
+## DNG SDK source-parity implementation — 2026-12-31
+
+The CPU DNG color adapter now applies Adobe DNG SDK's nominal CalibrationIlluminant temperature mapping and `NormalizeColorMatrix` rules (D50 PCS scale guard plus four-decimal coefficient rounding) before constructing the rawcolor profile. The real Ricoh GR III DNG source-derived scalar comparison passed for all nine coefficients at 5000 K (maximum absolute delta approximately `3.85e-14`, workflow `52979353656`). The full Windows Rust/GPU CI also passed (workflow `52979353648`).
+
+These are CPU-side profile and matrix operations. They introduce no shader, GPU allocation, cache, scheduling, dispatch or fan-out changes. GPU feature tests passed; camera-color GPU processing remains disabled.
+
+
+## Adobe DNG SDK reference validation — 2026-12-31
+
+The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. The official SDK execution and matrix-level parity check are still pending.
+
+
+### SDK build follow-up (2026-12-31)
+
+The latest validator build adjustment is isolated to the temporary CPU-only Windows reference workflow: map Adobe validator's three JXL project references to their supported Release configuration. It does not modify NewDay's GPU engine or SDK source. Corrected run `52991644341` is queued; no SDK binary result is claimed.
+
+
+### Adobe SDK reference harness update (2026-12-31)
+
+The new SDK matrix probe and validator build remain CPU-only test infrastructure. The temporary build retains Adobe's JXL code path and adds bundled zlib sources solely to make the official validator executable; XMP is disabled because it is unrelated to ColorMatrix profile parsing. No production NewDay code, GPU shader, dispatch path, cache, or GPU fan-out behavior changes. GPU validation requirements remain unchanged.
+
+
+### DNG Color Adapter reference audit (2026-12-31)
+- The three-plane DNG ColorMatrix/AnalogBalance adapter and its Adobe SDK binary reference harness are CPU-side metadata/color-math validation only.
+- No GPU shaders, wgpu resources, dispatch, graph scheduling, cache keys, tile processing, VRAM lifetime, or RAW sensor sample paths were changed by this work.
+- The Adobe SDK binary is downloaded and built only in an isolated Windows CI runner; it is not linked into NewDay and is not included in application artifacts.

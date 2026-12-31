@@ -1,0 +1,161 @@
+name: Adobe DNG SDK acquisition audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/rawcolor-three-plane-adapter-v1
+    paths:
+      - '.github/workflows/adobe-dng-sdk-audit.yml'
+      - 'scripts/patch-adobe-dng-sdk-probe.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  audit-official-sdk:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout NewDay validation script
+        uses: actions/checkout@v4
+      - name: Download official Adobe SDK archive and CC0 DNG fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkUri = "https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip"
+          $sdkArchive = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-official.zip"
+          Invoke-WebRequest -Uri $sdkUri -OutFile $sdkArchive -TimeoutSec 300 -Headers @{
+            "User-Agent" = "NewDay-DNG-SDK-reference-audit"
+            "Referer" = "https://www.adobe.com/support/downloads/dng/dng_sdk.html"
+          }
+          $sdkBytes = (Get-Item $sdkArchive).Length
+          if ($sdkBytes -lt 100000) { throw "Official SDK archive unexpectedly small: $sdkBytes bytes." }
+          $sdkHash = (Get-FileHash -Algorithm SHA256 $sdkArchive).Hash.ToLowerInvariant()
+          $sdkRoot = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk"
+          Expand-Archive -LiteralPath $sdkArchive -DestinationPath $sdkRoot -Force
+          $sdkDir = Join-Path $sdkRoot "dng_sdk_1_7_1"
+          if (-not (Test-Path (Join-Path $sdkDir "LICENSE.txt"))) { throw "SDK LICENSE.txt is missing." }
+          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
+          $fixtureUri = "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Ricoh-GR-III.DNG"
+          Invoke-WebRequest -Uri $fixtureUri -OutFile $fixture -TimeoutSec 180 -Headers @{
+            "User-Agent" = "NewDay-DNG-SDK-reference-audit"
+          }
+          $fixtureHash = (Get-FileHash -Algorithm SHA256 $fixture).Hash.ToLowerInvariant()
+          $expectedFixtureHash = "05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e"
+          if ($fixtureHash -ne $expectedFixtureHash) { throw "DNG fixture SHA-256 mismatch: $fixtureHash" }
+          $audit = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt"
+          @(
+            "Official source: $sdkUri"
+            "SDK archive bytes: $sdkBytes"
+            "SDK archive SHA-256: $sdkHash"
+            "SDK version directory: $sdkDir"
+            "DNG fixture: $fixtureUri"
+            "DNG fixture SHA-256: $fixtureHash"
+            ""
+            "=== Adobe LICENSE.txt (first 200 lines) ==="
+          ) | Set-Content -Path $audit -Encoding UTF8
+          Get-Content (Join-Path $sdkDir "LICENSE.txt") -TotalCount 200 | Add-Content -Path $audit
+          Add-Content -Path $audit "=== DNG_ReadMe.txt (first 160 lines) ==="
+          Get-Content (Join-Path $sdkDir "DNG_ReadMe.txt") -TotalCount 160 | Add-Content -Path $audit
+          Add-Content -Path $audit "=== Windows validator project ==="
+          $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
+          if (-not (Test-Path $project)) { throw "Official dng_validate.vcxproj not found." }
+          Add-Content -Path $audit $project
+          Add-Content -Path $audit "=== dng_validate project build properties ==="
+          Get-Content $project |
+            Select-String -Pattern "ConfigurationType|PlatformToolset|TargetName|AdditionalDependencies|AdditionalIncludeDirectories|PreprocessorDefinitions|ProjectReference" |
+            ForEach-Object { $_.Line } | Add-Content -Path $audit
+          Write-Host "SDK SHA-256: $sdkHash"
+          Write-Host "Fixture SHA-256: $fixtureHash"
+          Write-Host "Official SDK license and build files extracted for audit."
+      - name: Configure MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: Build bundled Adobe XMP static libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $coreSolution = Join-Path $sdkDir "xmp/toolkit/XMPCore/build/CMake64Static_VC16/XMPCore64.sln"
+          $filesSolution = Join-Path $sdkDir "xmp/toolkit/XMPFiles/build/CMake64Static_VC16/XMPFiles64.sln"
+          msbuild $coreSolution /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMPCore static library build failed: $LASTEXITCODE" }
+          msbuild $filesSolution /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMPFiles static library build failed: $LASTEXITCODE" }
+      - name: Build official Adobe JPEG XL dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $jxlSolution = Join-Path $sdkDir "libjxl/client_projects/win/jxl.sln"
+          msbuild $jxlSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe JPEG XL dependency build failed: $LASTEXITCODE" }
+      - name: Build official Adobe dng_validate project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
+          & (Join-Path $env:GITHUB_WORKSPACE "scripts/patch-adobe-dng-sdk-probe.ps1") -SdkDirectory $sdkDir
+          # Keep Adobe's JXL code path and map its prebuilt references to Release.
+          [xml]$projectXml = Get-Content -LiteralPath $project
+          $ns = New-Object System.Xml.XmlNamespaceManager($projectXml.NameTable)
+          $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+          foreach ($reference in @($projectXml.SelectNodes("//m:ProjectReference", $ns))) {
+            $setConfiguration = $projectXml.CreateElement("SetConfiguration", $ns.LookupNamespace("m"))
+            $setConfiguration.InnerText = "Configuration=Release"
+            $setPlatform = $projectXml.CreateElement("SetPlatform", $ns.LookupNamespace("m"))
+            $setPlatform.InnerText = "Platform=x64"
+            [void]$reference.AppendChild($setConfiguration)
+            [void]$reference.AppendChild($setPlatform)
+          }
+          # Keep Adobe XMP enabled and compile its original adapter sources.
+          # The XMPCore and XMPFiles static libraries were built above.
+          # XMPFilesStaticRelease.lib already contains Adobe's bundled zlib objects.
+          # Do not compile a second copy into dng_validate: that creates duplicate
+          # linker symbols (compress/inflate/uncompress) in the official SDK target.
+          $projectXml.Save($project)
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
+          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
+            Where-Object { $_.Name -eq "dng_validate.exe" } |
+            Select-Object -First 1
+          if (-not $validator) { throw "Built dng_validate.exe was not found." }
+          "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          Write-Host "Official Adobe validator executable built: $($validator.FullName)"
+      - name: Run official Adobe DNG validation and floating-point render
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
+            Where-Object { $_.Name -eq "dng_validate.exe" } |
+            Select-Object -First 1
+          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
+          $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
+          & $validator.FullName -v -32 -tif $render $fixture 2>&1 |
+            Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
+          if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
+          if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
+          $renderItem = Get-Item $render
+          $renderHash = (Get-FileHash -Algorithm SHA256 $render).Hash.ToLowerInvariant()
+          @(
+            ""
+            "=== Official Adobe dng_validate result ==="
+            "Validator: $($validator.FullName)"
+            "Rendered TIFF bytes: $($renderItem.Length)"
+            "Rendered TIFF SHA-256: $renderHash"
+          ) | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          Write-Host "Adobe SDK floating-point render bytes: $($renderItem.Length)"
+          Write-Host "Adobe SDK floating-point render SHA-256: $renderHash"
+      - name: Upload audit and validator log only (never SDK files or render)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adobe-dng-sdk-acquisition-audit
+          path: |
+            ${{ runner.temp }}/adobe-dng-sdk-audit.txt
+            ${{ runner.temp }}/adobe-dng-sdk-validator.log
+          if-no-files-found: warn
+          retention-days: 14
+
+# SDK-native matrix probe was refined; this commit reruns the isolated audit.
