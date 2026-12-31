@@ -307,8 +307,6 @@ impl RawDecoder for RawlerDecoder {
         };
         // Rawler uses RGBE storage for every Bayer decoder; ordinary RGB Bayer
         // samples intentionally carry NaN in the unused fourth ("E") slot.
-        // Rawler uses RGBE storage for every Bayer decoder; ordinary RGB Bayer
-        // samples intentionally carry NaN in the unused fourth ("E") slot.
         let camera_white_balance_rgb_valid = image.wb_coeffs[..3]
             .iter()
             .all(|value| value.is_finite() && *value > 0.0);
