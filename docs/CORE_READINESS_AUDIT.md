@@ -1,7 +1,7 @@
 # NewDay core readiness audit
 
 Date: 2026-12-31
-Audited revision: `main` at `7f5d38a5389becb9b50207a41a2dd0fd6dd2e4ea`
+Audited revision: `main` at `54e5b1775a379612264d825bb327184b72013100`
 Purpose: establish the real maturity of the image core and finish it as a dependable RAW-development engine, not expand GPU graph research for its own sake.
 
 ## Executive verdict
