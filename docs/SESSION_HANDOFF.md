@@ -757,3 +757,17 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Next: instrument the fixture test to print both matrices, AnalogBalance, illuminant CCT values, rawcolor's sorted primary/secondary illuminants and interpolation weights; independently verify the DNG reference formula and matrix ordering. Fix the actual cause, not the tolerance. Then rerun the manual DNG fixture workflow on the exact current head.
 - Native Canon/Nikon/Sony fixture test remains opt-in/ignored and has not yet been executed. Keep target-camera claims gated on per-file Windows fixture results.
 - GPU pipeline is unaffected; no DNG color kernel, GPU dispatch or fan-out has been enabled.
+
+
+## Current continuation — DNG scalar fixture gate passed (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open against `main`. Do not merge until the remaining independent-reference and target-camera gates are assessed.
+- Added a branch-push trigger to the isolated `.github/workflows/dng-fixtures.yml` workflow. It still supports manual dispatch; external DNG downloads do not enter required PR CI.
+- Exact DNG fixture workflow #52974381526 passed on commit `d9677b317d76fc4de734bfbf7957665766128964`. The real CC0 Ricoh GR III DNG decoded as 6112×4064 CFA, three color planes, both 3×3 ColorMatrices, illuminants 17/21. The corrected scalar reciprocal-CCT interpolation and AnalogBalance assertion passed at absolute tolerance `1e-10`.
+- This supersedes the earlier failing fixture assertion in run #52949928603. The earlier expected value used nominal illuminant Kelvin labels; the corrected reference uses CCT derived from each illuminant's chromaticity.
+- This is fixture-level scalar parity against the independently written formula, not a comparison to Adobe DNG SDK output. Do not describe the adapter as fully DNG-spec validated yet.
+- Ordinary Rust CI run #52974381479 was still in progress at the time of this handoff; poll it to completion.
+- Native Canon EOS R CR3, Canon 5D Mark IV CR2, Canon D60 CRW, Nikon Z6III NEF and Sony a7 III ARW fixture test remains opt-in and not yet executed.
+- ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain explicitly gated/unsupported.
+- GPU pipeline is unaffected; no DNG color GPU kernel or fan-out is enabled.
+- Next: confirm ordinary CI; enable the isolated target-camera fixture workflow on branch pushes and execute all five pinned fixtures; then obtain independent Adobe DNG SDK reference output before any merge decision.
