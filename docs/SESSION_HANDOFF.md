@@ -4,7 +4,7 @@ Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150` (integrated CPU DNG develop path).
-Current work: `work/post-pr85-raw-develop-handoff-v1`; documentation follow-up only. No feature PR is open at this snapshot.
+Current work: `work/native-raw-metadata-audit-v1`; PR for native RAW metadata diagnostics is being prepared.
 
 ## Current verified state — 2026-12-31
 
