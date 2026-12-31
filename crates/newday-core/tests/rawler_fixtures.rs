@@ -331,9 +331,12 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
             path.display()
         );
 
-        // Independently apply the DNG inverse-CCT interpolation formula to
-        // the fixture's extracted coefficients. CameraCalibration is absent,
-        // so the DNG transform reduces to AnalogBalance * ColorMatrix.
+        // Check rawcolor's own reciprocal-CCT interpolation mechanics against
+        // a scalar expression. This is not yet Adobe DNG SDK parity: Adobe's
+        // DNG SDK maps CalibrationIlluminant 17/21 to nominal 2850/6500 K
+        // (dng_camera_profile.cpp::IlluminantToTemperature). Log that separate
+        // reference below so the two illuminant-temperature models are visible.
+        // CameraCalibration is absent, so XYZtoCamera reduces to AB * CM.
         assert_eq!(profile.calibration_illuminant_1, Some(17));
         assert_eq!(profile.calibration_illuminant_2, Some(21));
         let cm1 = profile.color_matrix_1.as_deref().unwrap();
@@ -356,7 +359,7 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
                     analog_balance[row] * (weight_1 * cm1[index] + (1.0 - weight_1) * cm2[index]);
                 assert!(
                     (actual_value - expected).abs() < 1e-10,
-                    "{}: DNG scalar reference mismatch at [{row}][{column}]: actual={} expected={} delta={} primary={:?} secondary={:?} t1={} t2={} weight1={} analog_balance={:?} matrix1={:?} matrix2={:?}",
+                    "{}: rawcolor scalar interpolation mismatch at [{row}][{column}]: actual={} expected={} delta={} primary={:?} secondary={:?} t1={} t2={} weight1={} analog_balance={:?} matrix1={:?} matrix2={:?}",
                     path.display(),
                     actual_value,
                     expected,
@@ -369,6 +372,31 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
                     analog_balance,
                     cm1,
                     cm2
+                );
+            }
+        }
+
+        // Adobe DNG SDK's published source maps Standard A and D65 to
+        // nominal calibration temperatures 2850 K and 6500 K. Compare the
+        // exact same decoded matrices/AnalogBalance at the requested 5000 K.
+        let sdk_t1 = 2850.0_f64;
+        let sdk_t2 = 6500.0_f64;
+        let sdk_weight_1 =
+            ((1.0 / 5000.0) - (1.0 / sdk_t2)) / ((1.0 / sdk_t1) - (1.0 / sdk_t2));
+        println!(
+            "DNG SDK reference temperatures: t1={} t2={} weight1={}; rawcolor illuminant CCTs: t1={} t2={} weight1={}",
+            sdk_t1, sdk_t2, sdk_weight_1, t1, t2, weight_1
+        );
+        for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
+            for (column, actual_value) in actual_row.iter().enumerate() {
+                let index = row * 3 + column;
+                let sdk_expected = analog_balance[row]
+                    * (sdk_weight_1 * cm1[index] + (1.0 - sdk_weight_1) * cm2[index]);
+                println!(
+                    "DNG SDK scalar comparison [{row}][{column}]: rawcolor_actual={} sdk_expected={} delta={}",
+                    actual_value,
+                    sdk_expected,
+                    actual_value - sdk_expected
                 );
             }
         }
