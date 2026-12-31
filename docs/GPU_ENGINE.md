@@ -444,3 +444,8 @@ The new SDK matrix probe and validator build remain CPU-only test infrastructure
 - The three-plane DNG ColorMatrix/AnalogBalance adapter and its Adobe SDK binary reference harness are CPU-side metadata/color-math validation only.
 - No GPU shaders, wgpu resources, dispatch, graph scheduling, cache keys, tile processing, VRAM lifetime, or RAW sensor sample paths were changed by this work.
 - The Adobe SDK binary is downloaded and built only in an isolated Windows CI runner; it is not linked into NewDay and is not included in application artifacts.
+
+
+## PR #81 DNG Color Adapter — merged (2026-12-31)
+
+The guarded three-plane DNG ColorMatrix/AnalogBalance adapter was merged as `16235974221bf86e192e591177b31226ff082faa`. Its numerical validation is CPU-only. The isolated Adobe DNG SDK 1.7.1 binary probe exercised Adobe's own `FindXYZtoCamera` interpolation at 5000 K and matched all nine NewDay reference coefficients within `2.22e-16` maximum absolute error (run `53007354789`). Five pinned Canon/Nikon/Sony native RAW fixture samples also passed decode-contract checks. No shader, wgpu resource, GPU operation, cache, dispatch, scheduling or fan-out behavior changed. The adapter does not provide complete DNG/DCP support; unsupported profile combinations remain rejected.

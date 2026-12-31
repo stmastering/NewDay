@@ -612,3 +612,17 @@ Latest audit run `53000672195`: XMP static libraries passed; JPEG XL build is in
 - The SDK probe is being strengthened to invoke Adobe's own `dng_color_spec::SetWhiteXY` at 5000 K and instrument its internal `FindXYZtoCamera` interpolation output. This avoids treating a separately reimplemented scalar formula as the final binary-parity result.
 - The updated isolated workflow is `53007202920`; its SDK build is in progress. Binary interpolation parity is not yet claimed until the SDK-native 5000 K matrix is emitted and compared coefficient-by-coefficient.
 - This remains temporary SDK instrumentation only; no Adobe SDK source or binary is committed or redistributed. NewDay runtime and GPU code remain unchanged.
+
+
+## DNG three-plane adapter — PR #81 merged (2026-12-31)
+
+- [x] Add the optional `dng-color` adapter using `rawcolor 0.1.1` for validated three-plane ColorMatrix1/2, dual-illuminant interpolation and AnalogBalance.
+- [x] Validate five pinned CC0 native RAW fixtures: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. This is exact-file decoder coverage, not universal brand support.
+- [x] Match Adobe DNG SDK source normalization and reciprocal-CCT interpolation in independent scalar tests.
+- [x] Build and run the official Adobe DNG SDK 1.7.1 build 2835 in isolated Windows CI; invoke Adobe's own `SetWhiteXY` / `FindXYZtoCamera` path at 5000 K.
+- [x] Compare all nine SDK-emitted matrix coefficients with the NewDay independent reference; maximum absolute difference: `2.22e-16`.
+- [x] Merge PR #81 by squash as `16235974221bf86e192e591177b31226ff082faa`.
+- [ ] Extend DNG support to ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix, four-plane profiles and additional profile tables. Keep unsupported combinations explicitly rejected until independently validated.
+- [ ] Validate camera color accuracy against target-camera reference captures and complete end-to-end RAW develop integration.
+
+The Adobe SDK is reference-only and was used in a temporary Windows runner. No Adobe SDK source or binary is included in NewDay. This adapter is CPU-only; no GPU color kernel or fan-out capability was introduced.
