@@ -863,3 +863,16 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Current audit run: `52993631358`, head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`. At handoff time, the official JXL dependency build was still running.
 - Next: complete JXL build, build the instrumented official validator, run it against the pinned Ricoh DNG, inspect emitted matrix/temperature/AnalogBalance records, calculate the SDK reciprocal-CCT interpolation at 5000 K and compare all nine coefficients against NewDay. Keep the actual Adobe SDK binary parity gate open until exact output is obtained.
 - Existing already-passed independent checks remain: source-derived scalar parity (~`3.85e-14` max delta), five pinned native RAW fixtures, and Rust/GPU CI on the previously recorded code/test commit. Current Rust CI for this branch is running separately.
+
+
+## Adobe DNG SDK build harness — latest continuation (2026-12-31)
+
+- Current branch head: `3ec86b0d6bbf3671af34b388b319b463c87dae2f`; PR #81 open/unmerged. Base `main` remains `db1de6485340783db3d490a7c815e54fac289c52`; do not merge.
+- Official Adobe DNG SDK archive and pinned CC0 DNG fixture acquisition/hash checks continue to pass.
+- The previous validator build failed because `qDNGUseXMP=0` removed metadata APIs still referenced by Adobe's `dng_jxl.cpp`. Reverted that temporary XMP-disabled approach.
+- New harness builds the bundled Adobe XMPCore and XMPFiles static libraries first, with `/p:PlatformToolset=v143` to retarget legacy project metadata to the installed VS2022 toolchain. This XMP build has passed in run `53000672195`.
+- The same workflow then builds the bundled JPEG XL dependencies in `Release|x64`, maps their references from the validator configuration, builds `dng_validate`, and runs the validator with a temporary matrix probe inserted into the ephemeral SDK source tree.
+- Latest audit run `53000672195`: currently compiling JPEG XL dependencies; validator build and execution are pending. No Adobe SDK binary parity claim yet.
+- Rust CI for head `3ec86b0d6bbf3671af34b388b319b463c87dae2f` is running as `53000679369`; formatting and the isolated cancellation regression have passed, workspace tests are running.
+- Previous SDK harness attempts failed on configuration/build-only issues: VS2010 v100 legacy project toolset, JXL project configuration mapping, and XMP disabled while JXL remained enabled. These are isolated harness failures, not NewDay application test failures.
+- Once the SDK validator emits profile records, compare ColorMatrix1/2, nominal calibration temperatures and AnalogBalance against the independent NewDay scalar reference at 5000 K. Keep PR #81 unmerged until the comparison and exact-head Rust/GPU CI pass.
