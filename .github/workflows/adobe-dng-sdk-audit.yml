@@ -76,9 +76,9 @@ jobs:
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $coreSolution = Join-Path $sdkDir "xmp/toolkit/XMPCore/build/CMake64Static_VC16/XMPCore64.sln"
           $filesSolution = Join-Path $sdkDir "xmp/toolkit/XMPFiles/build/CMake64Static_VC16/XMPFiles64.sln"
-          msbuild $coreSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          msbuild $coreSolution /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe XMPCore static library build failed: $LASTEXITCODE" }
-          msbuild $filesSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          msbuild $filesSolution /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe XMPFiles static library build failed: $LASTEXITCODE" }
       - name: Build official Adobe JPEG XL dependencies
         shell: pwsh
