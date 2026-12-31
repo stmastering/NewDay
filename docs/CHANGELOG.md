@@ -5,7 +5,7 @@
 - The real CC0 Ricoh GR III DNG scalar reference passed all nine coefficients at 5000 K with maximum absolute delta approximately 3.85e-14 (workflow #52979353656).
 - Five pinned CC0 Canon/Nikon/Sony native RAW fixtures passed (workflow #52979353599).
 - Full Windows Rust/GPU CI passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1` (workflow #52979353648).
-- Adobe DNG SDK is recorded as reference-only provenance; no SDK code or binaries are linked or redistributed. An actual SDK binary end-to-end comparison remains outstanding.
+- Adobe DNG SDK is recorded as reference-only provenance; no SDK code or binaries are linked or redistributed. The later isolated official-binary comparison completed for the supported three-plane interpolation case at 5000 K, with maximum coefficient delta `2.22e-16` (run `53007354789`); this does not establish full DNG/DCP conformance.
 
 ## 2026-12-28 — PR #17 merged: explicit color pipeline adapter
 
