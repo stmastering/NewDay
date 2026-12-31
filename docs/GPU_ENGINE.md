@@ -401,3 +401,8 @@ The optional `dng-color` feature is CPU-side metadata/math integration only. It 
 ## DNG color numerical validation status — 2026-12-31
 
 The optional three-plane DNG adapter remains CPU-side and does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. A real Ricoh DNG fixture exposed an unresolved CPU numerical discrepancy in the scalar dual-illuminant reference (workflow #19 / run `52949928603`, Δ ≈ 8.26e-5 at coefficient [0][0]). This is a colorimetry acceptance failure, not a GPU regression. Keep CPU numerical validation authoritative and do not implement or enable a GPU camera-color kernel until the mismatch is diagnosed and independent DNG reference parity is established. GPU fan-out remains disabled.
+
+
+## DNG scalar fixture gate — result update 2026-12-31
+
+The earlier Ricoh DNG scalar-reference mismatch recorded above has been superseded: the corrected scalar test passed on Windows in workflow run `52974381526`, exact commit `d9677b317d76fc4de734bfbf7957665766128964`. This remains CPU-only colorimetry validation. It does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. No camera-color kernel is enabled. Full Adobe DNG SDK parity and target-camera color validation remain outstanding; GPU fan-out stays disabled.
