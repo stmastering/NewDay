@@ -742,6 +742,67 @@ mod tests {
     }
 }
 
+
+    #[test]
+    fn gpu_fan_out_plan_retains_shared_intermediate_through_both_gpu_consumers() {
+        let mut graph = ProcessingGraph::default();
+        insert(&mut graph, 1, &[], "source", true, RoiHalo::default());
+        insert(&mut graph, 2, &[1], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 3, &[2], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 4, &[2], "exposure", true, RoiHalo::default());
+        insert(&mut graph, 5, &[3, 4], "combine", true, RoiHalo::default());
+
+        let supported = BTreeSet::from(["exposure".to_string()]);
+        let plan = GpuGraphPlan::compile(&graph, NodeId(5), roi(), &supported).unwrap();
+
+        assert_eq!(
+            plan.passes.iter().map(|pass| pass.execution).collect::<Vec<_>>(),
+            vec![
+                NodeExecution::Cpu,
+                NodeExecution::Gpu,
+                NodeExecution::Gpu,
+                NodeExecution::Gpu,
+                NodeExecution::Cpu,
+            ]
+        );
+        // The source is uploaded once; both branches consume the same resident
+        // intermediate without an intervening host readback.
+        assert_eq!(
+            plan.transfers
+                .iter()
+                .filter(|transfer| transfer.resource == NodeId(1)
+                    && transfer.kind == TransferKind::Upload)
+                .count(),
+            1
+        );
+        assert!(!plan.transfers.iter().any(|transfer| {
+            transfer.resource == NodeId(2) && transfer.kind == TransferKind::Readback
+        }));
+
+        let shared = plan
+            .resources
+            .iter()
+            .find(|resource| resource.resource == NodeId(2))
+            .unwrap();
+        assert_eq!(shared.last_use, 3);
+        assert!(shared.gpu_resident);
+
+        for branch in [NodeId(3), NodeId(4)] {
+            assert!(plan.transfers.contains(&GpuTransfer {
+                resource: branch,
+                at_node: NodeId(5),
+                kind: TransferKind::Readback,
+            }));
+            let resource = plan
+                .resources
+                .iter()
+                .find(|resource| resource.resource == branch)
+                .unwrap();
+            assert_eq!(resource.last_use, 4);
+            assert!(resource.gpu_resident);
+        }
+    }
+
 #[cfg(test)]
 mod preflight_tests {
     use super::*;
