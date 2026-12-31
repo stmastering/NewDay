@@ -610,6 +610,37 @@ mod tests {
     }
 
     #[test]
+    fn white_balance_gains_are_applied_to_observed_cfa_samples_before_mhc() {
+        let source = frame(rggb(), 12, 12);
+        let baseline = demosaic_malvar_he_cutler(&source).unwrap();
+        let gains = [2.0, 1.5, 0.5];
+        let balanced = demosaic_with_white_balance(
+            &source,
+            DemosaicMethod::MalvarHeCutler,
+            gains,
+        )
+        .unwrap();
+
+        for y in 0..source.metadata.height {
+            for x in 0..source.metadata.width {
+                let channel = match source.metadata.cfa.as_ref().unwrap().color_at(x, y).unwrap() {
+                    CfaColor::Red => 0,
+                    CfaColor::Green => 1,
+                    CfaColor::Blue => 2,
+                    _ => unreachable!(),
+                };
+                let index = (y * source.metadata.width + x) as usize;
+                let expected = baseline.pixels()[index][channel] * gains[channel];
+                let actual = balanced.pixels()[index][channel];
+                assert!(
+                    (actual - expected).abs() < 1e-6,
+                    "observed CFA value changed at ({x},{y}) channel {channel}: {actual} != {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn bilinear_bayer_reconstructs_constant_color_without_clipping() {
         let image = demosaic_bilinear(&frame(rggb(), 8, 8)).unwrap();
         assert_eq!((image.width(), image.height()), (8, 8));
