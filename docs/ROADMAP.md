@@ -642,6 +642,6 @@ The new test validates planning only; it is not evidence that multi-branch GPU e
 ## Core readiness audit — 2026-12-31
 
 - Added [CORE_READINESS_AUDIT.md](CORE_READINESS_AUDIT.md), an evidence-based inventory of implemented subsystems, explicit limitations, comparison with Lightroom Classic / RawTherapee / RapidRAW, and acceptance gates for a first usable RAW core.
-- Current verdict: early engine alpha / research-grade foundations. The repository has RAW decoding contracts, Bayer demosaic baselines, partial DNG camera characterization, ICC/raster input, CPU graph/ROI/cache and GPU resource infrastructure, but no demonstrated end-to-end native RAW develop → tagged raster output path.
+- Current verdict: early engine alpha / research-grade foundations. The repository has RAW decoding contracts, Bayer demosaic baselines, partial DNG camera characterization, ICC/raster input, CPU graph/ROI execution with a priority-aware scheduler and bounded tile cache, and GPU resource infrastructure with a strict unary execution path. There is still no demonstrated end-to-end native RAW develop → tagged raster output path.
 - Priority is now end-to-end CPU RAW development and golden-stage tests, then raster output/ICC, preview tiers, bounded CPU tile rendering and camera image-quality validation. GPU branch execution is not the next product milestone; keep existing unary execution and add GPU paths only behind CPU parity and measured benefit.
 - No runtime code changed in this audit-only branch. `main` remains untouched.
