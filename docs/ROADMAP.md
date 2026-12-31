@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-30. PR #24 is merged at `33849688c57262b8e9f87d58a6c34c72fe82798d`.
+Updated 2026-12-31. Latest code merge: PR #79 at `29b75cb72f4b850566781119c44f9141a3c8f4d9`; documentation synchronization PR #80 is open.
 
 ## Core foundation
 
