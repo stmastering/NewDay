@@ -98,19 +98,13 @@ pub fn build_rawcolor_profile(
         .color_matrix_1
         .as_deref()
         .ok_or(DngColorAdapterError::MissingField(COLOR_MATRIX_1))?;
-    let illuminant_1 = illuminant(
-        metadata.calibration_illuminant_1,
-        CALIBRATION_ILLUMINANT_1,
-    )?;
+    let illuminant_1 = illuminant(metadata.calibration_illuminant_1, CALIBRATION_ILLUMINANT_1)?;
     let matrix_1 = matrix3(COLOR_MATRIX_1, color_matrix_1)?;
 
     let calibration_1 = Calibration::new(illuminant_1, matrix_1);
 
     let mut profile = if let Some(color_matrix_2) = metadata.color_matrix_2.as_deref() {
-        let illuminant_2 = illuminant(
-            metadata.calibration_illuminant_2,
-            CALIBRATION_ILLUMINANT_2,
-        )?;
+        let illuminant_2 = illuminant(metadata.calibration_illuminant_2, CALIBRATION_ILLUMINANT_2)?;
         let matrix_2 = matrix3(COLOR_MATRIX_2, color_matrix_2)?;
         let calibration_2 = Calibration::new(illuminant_2, matrix_2);
         CameraProfile::dual(calibration_1, calibration_2)
@@ -128,7 +122,10 @@ pub fn build_rawcolor_profile(
                 actual: balance.len(),
             });
         }
-        if balance.iter().any(|value| !value.is_finite() || *value <= 0.0) {
+        if balance
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
+        {
             return Err(DngColorAdapterError::InvalidNumericValue(ANALOG_BALANCE));
         }
         profile = profile.with_analog_balance(Vec3::new(balance[0], balance[1], balance[2]));
@@ -156,10 +153,7 @@ mod tests {
         let mut metadata = profile();
         metadata.analog_balance = Some(vec![1.1, 1.0, 0.95]);
         let result = build_rawcolor_profile(&metadata, 3).unwrap();
-        assert_eq!(
-            result.primary.illuminant,
-            CalibrationIlluminant::StandardA
-        );
+        assert_eq!(result.primary.illuminant, CalibrationIlluminant::StandardA);
         assert_eq!(
             result.secondary.map(|calibration| calibration.illuminant),
             Some(CalibrationIlluminant::D65)
