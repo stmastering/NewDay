@@ -557,3 +557,13 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [x] The five pinned Canon/Nikon/Sony native RAW fixtures passed on the same code/test commit: run `52979353599`.
 - [ ] Run an actual Adobe DNG SDK binary/reference pipeline against the same fixture and compare the emitted transform; source-derived scalar parity is not a substitute for end-to-end SDK output.
 - [ ] Keep PR #81 unmerged until the independent SDK output check and remaining profile gates are reviewed.
+
+
+## Official Adobe DNG SDK binary reference — 2026-12-31
+
+- [x] Resolve and download the official Adobe DNG SDK 1.7.1 build 2835 archive from Adobe's versioned download endpoint; verify archive SHA-256 `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`.
+- [x] Verify the pinned CC0 Ricoh GR III DNG fixture hash `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e` in the same Windows runner.
+- [x] Inspect the official SDK license and build instructions. The archive supplies a Windows `dng_validate.sln`; the documented configuration is `Validate Release` with Visual Studio 2022 + Clang tools.
+- [ ] Build and execute the official `dng_validate` binary against the fixture, recording its validation and floating-point render result.
+- [ ] Add a temporary SDK-backed matrix probe (outside the NewDay repository) that emits Adobe-parsed/normalized ColorMatrix values, calibration temperatures and AnalogBalance composition; compare all nine coefficients with NewDay's adapter at 5000 K.
+- [ ] Complete the actual SDK binary comparison before any merge decision for PR #81. Source-derived scalar parity (`3.85e-14` maximum delta) remains a separate, already-passed check.
