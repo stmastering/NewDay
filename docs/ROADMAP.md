@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-31. Latest code merge: PR #79 at `29b75cb72f4b850566781119c44f9141a3c8f4d9`; documentation synchronization PR #80 is open.
+Updated 2026-12-31. Latest code merge: PR #79 at `29b75cb72f4b850566781119c44f9141a3c8f4d9`; documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
 
 ## Core foundation
 
@@ -477,8 +477,8 @@ A source review found that Rawler 0.8.0's DNG decoder constructs `RawImage` with
 ## DNG camera color processing — upstream evaluation (2026-12-31)
 
 - [x] Confirm DNG tag extraction from real Ricoh DNG and full post-merge Rust/GPU CI after PR #79.
-- [ ] Evaluate and prototype `rawcolor` as a dependency-free MIT OR Apache-2.0 3-plane camera-profile/WB engine; it supports dual-illuminant interpolation, CameraCalibration and ForwardMatrix but is not a complete 4-plane/ReductionMatrix implementation.
-- [ ] Reuse Rawler/DNGLab public DNG profile and matrix facilities where they fit the existing sensor-data boundary; audit exact API/version and LGPL-2.1 obligations.
+- [x] Evaluate upstream `rawcolor 0.1.1` and integrate its guarded three-plane ColorMatrix/AnalogBalance path; its ForwardMatrix path remains gated pending complete DNG white-balance parity.
+- [x] Confirm Rawler 0.8.0 public TIFF reader is used for typed DNG tag extraction; retain LGPL-2.1 notices and prefer public APIs.
 - [ ] Establish a separate 4-plane path covering ColorPlanes, CameraCalibration, ForwardMatrix and ReductionMatrix with independent reference fixtures.
 - [ ] Compare CPU outputs against Adobe DNG SDK reference behavior before wiring camera-to-working-space transforms into the render graph.
 
