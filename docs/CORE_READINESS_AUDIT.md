@@ -26,7 +26,7 @@ Do not describe the core as complete based on passing unit tests or fixture deco
 | Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
 | CPU image math | Scene-linear RGB image and exposure primitive | Very small operation set |
 | Graph | Typed deterministic DAG, invalidation, ROI propagation, tile planning and bounded tile cache | Planner/reference foundation |
-| CPU scheduling | Priority queue and cooperative cancellation for worker tasks | General task scheduler; not yet proven as full image-tile render scheduler |
+| CPU scheduling and graph tiles | Priority-aware fixed worker pool, cooperative cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame seam regression | Implemented CPU graph-tile execution; global memory policy, in-flight deduplication and application generation orchestration remain incomplete |
 | GPU | wgpu backend, upload/dispatch/readback, budget, cache, residency, retirement, cancellation and device lifecycle infrastructure | Advanced infrastructure, narrow execution |
 | GPU graph execution | Strict unary, zero-halo linear-chain execution; planner regression for two branches | Not a general GPU DAG executor |
 | Application layer | No desktop shell, document model, edit history, persistent catalog or production export path in workspace | Not present |
@@ -189,8 +189,8 @@ Until these gates pass, report the project as an engine prototype with validated
 ## Immediate implementation order
 
 1. Add an end-to-end CPU RAW develop integration path and golden-stage tests.
-2. Complete output encoding/ICC embedding and preview quality tiers.
-3. Integrate the CPU tile scheduler with the graph renderer and prove bounded-memory execution.
+2. Complete raster output encoding and ICC embedding, then define preview quality tiers.
+3. Harden and measure the existing CPU graph-tile path: establish end-to-end memory bounds, in-flight deduplication policy, cancellation behavior under real render generations and performance baselines.
 4. Expand camera characterization and target-camera image-quality fixtures.
 5. Connect existing GPU execution to the same operation contracts; only then decide whether branch-aware execution is actually needed.
 6. Add edit recipe/document/history persistence.
