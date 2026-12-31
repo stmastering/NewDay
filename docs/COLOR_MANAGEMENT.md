@@ -47,7 +47,7 @@ The first reuse candidate is [rawcolor](https://github.com/john-baxter-dev/rawco
 Rawler/DNGLab is already present for RAW decoding and is LGPL-2.1; prefer its public DNG/profile APIs for parsing and other reusable capabilities. Use Adobe DNG SDK behavior as a numerical reference for matrix composition and interpolation. Any copied source must retain its exact license/attribution and be isolated where required. No transform has yet been adopted or applied to RAW pixels; this section records evaluation only.
 
 
-## Guarded DNG camera-matrix adapter (working branch)
+## Guarded DNG camera-matrix adapter — merged PR #81
 
 The optional `dng-color` feature adapts validated three-plane DNG metadata to the upstream `rawcolor 0.1.1` color-science implementation. It preserves the sensor-domain boundary: white balance and camera transforms are calculated for later pipeline stages; this adapter does not mutate or develop RAW sensor samples.
 
