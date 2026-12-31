@@ -3,7 +3,36 @@
 Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: `54e5b1775a379612264d825bb327184b72013100` (PR #84; core readiness audit/docs correction). Current feature PR: #85, `work/raw-develop-pipeline-foundation-v1`.
+Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150` (integrated CPU DNG develop path).
+Current work: `work/post-pr85-raw-develop-handoff-v1`; documentation follow-up only. No feature PR is open at this snapshot.
+
+## Current verified state — 2026-12-31
+
+- PR #84 merged: `54e5b1775a379612264d825bb327184b72013100`.
+- PR #85 merged by squash: `6df86723441b259c715d086bf4d49554cb925150`.
+- PR #85 exact-head Windows Rust/GPU CI run `53020355660` succeeded on `bddf95f4bcb86df8af5793e280814f5f457b306d`; its only job completed successfully, including GPU feature tests.
+- `main` currently points to the PR #85 merge commit. The post-merge combined status endpoint reports `pending` with no individual status entries; do not claim a post-merge CI run has passed.
+- The opt-in `raw-develop` feature currently handles three-plane Bayer DNG inputs only. It stops at unclipped scene-linear working RGB.
+- Native Canon/Nikon/Sony RAW decode fixtures are smoke/contract coverage only. They are not validated full camera-characterized image output or universal model/format support.
+- Do not use DNG-only profile logic as a generic proprietary RAW path. Build a separate validated native camera-characterization adapter using actual decoder metadata and fail closed when matrix semantics or illuminant provenance are insufficient.
+- Existing code already includes Rawler metadata/matrix extraction, typed DNG metadata, guarded DNG ColorMatrix adapter, pre-demosaic WB, Bayer demosaic, CPU graph tile execution and the narrow unary GPU executor. Extend these; do not duplicate them.
+
+## Immediate next engineering increment
+
+1. Inspect the exact Rawler 0.8.0 fields and semantics populated for the pinned Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF, Sony a7 III ARW and separate Nikon D850 fixtures.
+2. Establish what `xyz_to_camera`, `color_matrix`, white-balance coefficients, illuminant identifiers, black/white maps, active area, recommended crop and orientation actually mean in Rawler for each format. Verify with a small diagnostic test or pinned fixture metadata report; do not infer missing matrix provenance.
+3. Implement a native-RAW camera adapter only for a clearly specified, validated matrix contract. Keep DNG-specific tags and DCP behavior separate. Reject missing/ambiguous matrix or illuminant metadata instead of synthesizing camera profiles.
+4. Add per-camera golden-stage tests for normalized mosaic, pre-demosaic WB, demosaic and camera-to-working conversion. Record source fixture license/hash and expected provenance. Decode smoke tests remain separate.
+5. Next add active-area/masked-pixel/crop/orientation stages with explicit geometry contracts; then tagged TIFF/PNG/JPEG output and ICC embedding.
+6. Reconcile all affected docs and run exact-head Windows Rust/GPU CI before merge. Do not change `main` directly.
+
+## Merge and release discipline
+
+- Never edit `main` directly. Work in a task-specific branch and PR.
+- Before every merge, refresh PR head, base SHA, mergeability, reviews and all applicable checks; use expected-head SHA on merge.
+- Keep source fixtures externally pinned where licensing permits; do not commit proprietary camera samples or Adobe SDK assets.
+- Verify per-file licenses and redistribution conditions for every reused library, algorithm or model. The non-commercial research purpose does not waive upstream license conditions.
+- Communicate in Russian. Do real implementation and validation rather than progress narration; do not claim unrun tests, post-merge CI or unsupported camera coverage.
 
 ## Product direction
 
