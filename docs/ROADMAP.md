@@ -495,3 +495,10 @@ A source review found that Rawler 0.8.0's DNG decoder constructs `RawImage` with
 - [ ] Parse and implement DNG ReductionMatrix and full four-plane matrix handling.
 - [ ] Extend DNG metadata coverage for three-illuminant profiles and profile hue/saturation/look tables.
 - [ ] Keep camera characterization CPU-authoritative until reference parity is proven; GPU fan-out remains disabled.
+
+
+## Target camera validation policy (2026-12-31)
+
+NewDay's target camera ecosystem is **Canon, Nikon and Sony only**. Build a model/format/compression fixture matrix for native Canon CR2/CR3 (legacy CRW only if practical), Nikon NEF/NRW, and Sony ARW/SR2/SRF. Include multiple generations and compression modes, and pin fixture provenance, license and SHA-256. Do not claim universal brand support from one camera sample.
+
+The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It is not a target camera and is not evidence of Canon/Nikon/Sony RAW support. Keep generic DNG-container tests distinct from native-camera decode and camera-color validation. Next validation increment: acquire/pin CC0 native fixtures for Canon, Nikon and Sony; retain the existing Nikon D850 NEF corpus; test each supported format/model on Windows. Public CC0 sample inventory includes Sony a7 III ARW, Canon EOS R CR3 and Nikon Z6/Z6III NEF in the sample corpus catalog; verify the exact current release manifest and hashes before pinning files.
