@@ -214,6 +214,26 @@ pub fn build_rawcolor_profile(
 mod tests {
     use super::*;
 
+    fn sdk_normalize_matrix(values: &[f64]) -> Vec<f64> {
+        let d50_xyz = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
+        let max_coord = (0..3)
+            .map(|row| {
+                values[row * 3] * d50_xyz[0]
+                    + values[row * 3 + 1] * d50_xyz[1]
+                    + values[row * 3 + 2] * d50_xyz[2]
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
+        let scale = if max_coord > 0.0 && !(0.99..=1.01).contains(&max_coord) {
+            1.0 / max_coord
+        } else {
+            1.0
+        };
+        values
+            .iter()
+            .map(|value| (value * scale * 10_000.0).round() / 10_000.0)
+            .collect()
+    }
+
     fn profile() -> DngProfileMetadata {
         DngProfileMetadata {
             color_matrix_1: Some(vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
@@ -295,8 +315,8 @@ mod tests {
         let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         assert!((weight_1 - 0.5).abs() < 1e-12);
 
-        let cm1 = metadata.color_matrix_1.as_deref().unwrap();
-        let cm2 = metadata.color_matrix_2.as_deref().unwrap();
+        let cm1 = sdk_normalize_matrix(metadata.color_matrix_1.as_deref().unwrap());
+        let cm2 = sdk_normalize_matrix(metadata.color_matrix_2.as_deref().unwrap());
         let actual = result.xyz_to_camera_at_cct(midpoint_cct);
         for (row, actual_row) in actual.rows.iter().enumerate() {
             for (column, actual_value) in actual_row.iter().enumerate() {
