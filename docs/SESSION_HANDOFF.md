@@ -828,3 +828,17 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Push documentation validation passed: run #1882 / `52980807407`.
 - PR Windows Rust/GPU CI passed on the same head: run #1883 / `52980814724`; formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
 - Code/test acceptance remains anchored to commit `2996004f67418f1bad07048ecc46a1bddc13dff1`, where the DNG source-derived scalar comparison, all five native RAW fixtures and full required Rust/GPU CI passed.
+
+
+## Current continuation — official Adobe DNG SDK binary reference (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open, unmerged, and based on `main`. Do not merge yet.
+- Added `.github/workflows/adobe-dng-sdk-audit.yml` to acquire the official Adobe DNG SDK, verify the archive and DNG fixture hashes, inspect the shipped license/build instructions, and build/run the SDK validator in a Windows runner. The workflow never uploads the SDK archive, SDK source/binaries, or rendered TIFF; only a short-lived text audit and validator log are eligible for artifact upload.
+- Official SDK archive: `https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip`; version 1.7.1 build 2835 (2026-12-08), 80,563,058 bytes, SHA-256 `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`.
+- The same pinned CC0 Ricoh GR III DNG fixture passed SHA-256 verification: `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e`.
+- Adobe's shipped `LICENSE.txt` grants a non-exclusive, worldwide, royalty-free license to use and prepare derivative works subject to retaining notices; commercial product distribution carries an indemnification clause. `DNG_ReadMe.txt` specifies the Windows `Validate Release` configuration and Visual Studio 2022 + optional Clang tools.
+- Acquisition/license audit passed: run `52987655817`. An earlier attempt failed because the Adobe short URL returned Access Denied; using the official versioned download.adobe.com archive URL succeeded.
+- First build attempt failed because MSBuild was not on PATH. The workflow now configures MSBuild using `microsoft/setup-msbuild@v2` and selects Adobe's documented `Validate Release` configuration. Current build-and-render run: `52987973697`, still in progress at the time of this handoff.
+- No Adobe SDK source/binary has been added to the NewDay repository. No SDK binary execution or end-to-end numeric parity is yet claimed.
+- Existing code/test result remains: source-derived scalar parity on the Ricoh fixture with max coefficient delta approximately `3.85e-14`, five pinned native Canon/Nikon/Sony fixtures passed, and full Rust/GPU CI passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`.
+- Next: finish official SDK validator build and run; create a temporary SDK-backed matrix probe using the parsed DNG profile, nominal calibration temperatures and AnalogBalance; compare all nine matrix coefficients at 5000 K; update this handoff and all relevant docs with exact results. Keep ForwardMatrix, CameraCalibration, ReductionMatrix and four-plane profiles gated. GPU behavior remains unchanged.
