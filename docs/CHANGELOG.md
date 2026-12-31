@@ -365,3 +365,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Replaced stale working-branch/pending language with the merged PR #81 status and completed Adobe DNG SDK binary parity result (`2.22e-16` maximum coefficient delta at 5000 K).
 - Clarified that this validates only the supported three-plane ColorMatrix interpolation path; unsupported DNG profile cases and end-to-end RAW camera characterization remain open.
 - Documentation-only correction; no runtime behavior changed.
+
+
+## 2026-12-31 — Initial integrated CPU DNG develop path (PR #85)
+
+- Added opt-in `raw-develop`, composing Rawler DNG decode, typed DNG metadata, guarded three-plane DNG profile interpretation, As Shot/CCT-Duv white balance, Bayer demosaic, camera-to-working-space conversion and scene-linear exposure.
+- Added `demosaic_with_white_balance` so gains are applied to normalized CFA samples before MHC/RCD reconstruction rather than approximated as a post-demosaic multiplier.
+- Added synthetic DNG develop, manual WB/exposure, unsupported non-DNG rejection, observed-CFA gain-ordering and optional RCD path tests.
+- Output remains unclipped scene-linear RGB; display transform, orientation/crop, native proprietary RAW camera characterization and raster output are not included.
+- Exact-head CI run `53019429092` passed all workspace/all-feature tests, Clippy and GPU checks on code head `a26d3ab431ef7a3f73f9384052e12169d432701a`; documentation follow-up requires a fresh final-head run.
