@@ -191,11 +191,9 @@ mod tests {
     #[test]
     fn reports_why_forward_matrix_profiles_are_gated() {
         let error = DngColorAdapterError::ForwardMatrixNotValidated;
-        assert!(
-            error
-                .to_string()
-                .contains("full transform parity validation")
-        );
+        assert!(error
+            .to_string()
+            .contains("full transform parity validation"));
     }
 
     #[test]
