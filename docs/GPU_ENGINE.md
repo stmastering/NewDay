@@ -449,3 +449,8 @@ The new SDK matrix probe and validator build remain CPU-only test infrastructure
 ## PR #81 DNG Color Adapter — merged (2026-12-31)
 
 The guarded three-plane DNG ColorMatrix/AnalogBalance adapter was merged as `16235974221bf86e192e591177b31226ff082faa`. Its numerical validation is CPU-only. The isolated Adobe DNG SDK 1.7.1 binary probe exercised Adobe's own `FindXYZtoCamera` interpolation at 5000 K and matched all nine NewDay reference coefficients within `2.22e-16` maximum absolute error (run `53007354789`). Five pinned Canon/Nikon/Sony native RAW fixture samples also passed decode-contract checks. No shader, wgpu resource, GPU operation, cache, dispatch, scheduling or fan-out behavior changed. The adapter does not provide complete DNG/DCP support; unsupported profile combinations remain rejected.
+
+
+## Dual-GPU-branch planner regression — 2026-12-31
+
+Added a planner-level regression for a shared GPU intermediate feeding two sibling GPU passes before a CPU-only two-input join. The test verifies one source upload, no premature readback of the shared intermediate, retention through the later sibling consumer, and readback of both branch outputs at the CPU join. This is coverage of the existing CPU-side planner and logical lifetime model only: it does not execute a multi-branch GPU DAG, add a multi-input GPU kernel, or enable fan-out in `GpuLinearChainExecutor`. Runtime fan-out remains disabled until execution, cancellation, cache-pin retention and CPU/GPU parity are implemented and validated.

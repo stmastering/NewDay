@@ -626,3 +626,14 @@ Latest audit run `53000672195`: XMP static libraries passed; JPEG XL build is in
 - [ ] Validate camera color accuracy against target-camera reference captures and complete end-to-end RAW develop integration.
 
 The Adobe SDK is reference-only and was used in a temporary Windows runner. No Adobe SDK source or binary is included in NewDay. This adapter is CPU-only; no GPU color kernel or fan-out capability was introduced.
+
+
+## GPU DAG planning follow-up — 2026-12-31
+
+- [x] Add a planner regression for one shared GPU intermediate consumed by two GPU branches and then joined by a CPU node.
+- [x] Verify one source upload, no premature shared-intermediate readback, last-consumer lifetime, and explicit readback of both GPU branch results at the CPU boundary.
+- [ ] Implement a runtime multi-branch executor with independently owned branch outputs and last-consumer retirement.
+- [ ] Add executable CPU/GPU parity and cancellation/cache-retention regressions before enabling fan-out.
+- [ ] Keep arbitrary multi-input GPU dispatch disabled until a concrete kernel contract and supported operation semantics exist.
+
+The new test validates planning only; it is not evidence that multi-branch GPU execution is implemented.
