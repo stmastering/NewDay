@@ -110,3 +110,10 @@ The fixture validator also downloads the CC0 Ricoh GR III native DNG (raw.pixls.
 A feature-gated three-plane adapter (`dng-color`) now stages typed DNG ColorMatrix, CalibrationIlluminant and AnalogBalance metadata through upstream `rawcolor 0.1.1`. It does not alter normalized sensor samples or apply the transform during decode.
 
 The adapter rejects four-plane DNG, rejects unknown illuminants, and currently refuses CameraCalibration until camera-signature matching is implemented. Manual DNG fixture workflow run #17 (`52942039831`) passed on head `28dea984295f873811735ee10a735b437b768c47`: the CC0 Ricoh GR III file decoded as 6112×4064 with CFA and three color planes, and the adapter produced finite coefficients at 5000 K. This confirms fixture decoding and adapter acceptance, not independent numerical parity against Adobe DNG SDK output. DNG ReductionMatrix and three-illuminant profiles remain unsupported. Profiles containing ForwardMatrix are rejected until the full white-balance transform is shown to match DNG SDK reference behavior. The CPU reference remains authoritative; GPU integration is deferred until numerical parity is demonstrated.
+
+
+## Target camera formats and fixture policy (2026-12-31)
+
+The target camera ecosystem is restricted to Canon, Nikon and Sony. Native RAW validation must cover Canon CR2/CR3 (legacy CRW where feasible), Nikon NEF/NRW, and Sony ARW/SR2/SRF. Support is recorded by exact camera model, bit depth and compression mode after real-file decode tests. The existing Nikon D850 NEF fixtures remain relevant but do not establish coverage for all Nikon cameras or for Canon/Sony.
+
+The Ricoh GR III DNG fixture exercises the generic DNG TIFF/profile parsing path only. Ricoh is not a target camera. Keep this test separate from native Canon/Nikon/Sony decode fixtures and from color-transform reference-parity tests. Pin external fixture source, license and SHA-256; keep network-dependent downloads out of required pull-request CI and run them manually or on a schedule.
