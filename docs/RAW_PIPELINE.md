@@ -107,6 +107,6 @@ The fixture validator also downloads the CC0 Ricoh GR III native DNG (raw.pixls.
 
 ## DNG camera characterization status
 
-A feature-gated three-plane adapter (`dng-color`) now stages typed DNG ColorMatrix, CalibrationIlluminant, ForwardMatrix and AnalogBalance metadata through upstream `rawcolor 0.1.1`. It does not alter normalized sensor samples or apply the transform during decode.
+A feature-gated three-plane adapter (`dng-color`) now stages typed DNG ColorMatrix, CalibrationIlluminant and AnalogBalance metadata through upstream `rawcolor 0.1.1`. It does not alter normalized sensor samples or apply the transform during decode.
 
-The adapter rejects four-plane DNG, rejects unknown illuminants, and currently refuses CameraCalibration until camera-signature matching is implemented. DNG ReductionMatrix and three-illuminant profiles remain unsupported. A single present ForwardMatrix is reused for both endpoints, following Adobe DNG SDK single-matrix behavior. The CPU reference remains authoritative; GPU integration is deferred until numerical parity is demonstrated.
+The adapter rejects four-plane DNG, rejects unknown illuminants, and currently refuses CameraCalibration until camera-signature matching is implemented. DNG ReductionMatrix and three-illuminant profiles remain unsupported. Profiles containing ForwardMatrix are rejected until the full white-balance transform is shown to match DNG SDK reference behavior. The CPU reference remains authoritative; GPU integration is deferred until numerical parity is demonstrated.
