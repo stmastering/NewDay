@@ -406,3 +406,8 @@ The optional three-plane DNG adapter remains CPU-side and does not change GPU sc
 ## DNG scalar fixture gate — result update 2026-12-31
 
 The earlier Ricoh DNG scalar-reference mismatch recorded above has been superseded: the corrected scalar test passed on Windows in workflow run `52974381526`, exact commit `d9677b317d76fc4de734bfbf7957665766128964`. This remains CPU-only colorimetry validation. It does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. No camera-color kernel is enabled. Full Adobe DNG SDK parity and target-camera color validation remain outstanding; GPU fan-out stays disabled.
+
+
+## Native Canon/Nikon/Sony fixture validation — 2026-12-31
+
+The opt-in Windows RAW fixture suite passed all five pinned CC0 samples (workflow `52975105406`): Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. This validates Rawler's CPU sensor decode and metadata/normalization checks for these exact files only. It adds no GPU operation, shader, scheduling, cache, allocation, dispatch or fan-out behavior. The DNG camera-color adapter remains CPU-side; GPU fan-out remains disabled.
