@@ -484,14 +484,18 @@ pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
 /// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
 pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     frame.validate().map_err(DemosaicError::InvalidFrame)?;
-    let normalized = frame.normalized_samples().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
     demosaic_bilinear_normalized(frame, &normalized)
 }
 
 /// Demosaic a normalized Bayer sensor frame with Malvar-He-Cutler 5x5 filters.
 pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     frame.validate().map_err(DemosaicError::InvalidFrame)?;
-    let normalized = frame.normalized_samples().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
     demosaic_mhc_normalized(frame, &normalized)
 }
 
