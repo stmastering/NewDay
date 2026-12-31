@@ -343,7 +343,12 @@ mod tests {
         frame.metadata.white_balance_rgb_applicable = true;
         let result = develop_dng_frame(&frame, RawDevelopSettings::default()).unwrap();
         assert_eq!(result.white_balance_coefficients, [2.0, 1.0, 1.5]);
-        assert!(result.image.pixels().iter().flatten().all(|value| value.is_finite()));
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|value| value.is_finite()));
     }
 
     #[test]
