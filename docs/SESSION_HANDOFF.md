@@ -717,7 +717,7 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - The D850 + Ricoh DNG combined external-fixture workflow is scheduled/manual because `raw.pixls.us` timed out during download; this is not a decoder failure and does not establish a successful D850 fixture rerun.
 - Upstream-first DNG color evaluation: `rawcolor 0.1.1` is MIT OR Apache-2.0, Rust 1.75, dependency-free and provides 3×3 ColorMatrix/CameraCalibration/ForwardMatrix dual-illuminant handling and white-balance solving. It does not cover 4-plane matrices or DNG ReductionMatrix, and its optional ForwardMatrix interpolation currently requires both illuminant slots. It is a candidate for a guarded 3-plane adapter, not a complete DNG implementation.
 - Rawler/DNGLab remains the preferred upstream for DNG parsing and broader RAW integration (LGPL-2.1). Reuse exact public APIs where possible; avoid copying internal implementation without a specific need.
-- Next: prototype a small 3-plane adapter around rawcolor with D850 real-fixture numerical checks; separately evaluate a mature generic 3×N/N×N matrix path for 4-plane DNG and ReductionMatrix. Keep sensor-domain boundaries and GPU fan-out unchanged.
+- Superseded by the current continuation below: the guarded three-plane ColorMatrix/AnalogBalance adapter is now implemented; ForwardMatrix, CameraCalibration and four-plane handling remain explicitly gated.
 
 
 ## Current continuation — guarded DNG color adapter (2026-12-31)
