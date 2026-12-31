@@ -796,3 +796,18 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Full required Windows Rust/GPU CI passed on the exact code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`: push run #1829 / `52975105410`, including formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - The documentation-only follow-up head `e6d50cbec3b7c9463e318ccbf0997db75ef84dbc` passed both push CI #1834 / `52975547777` and PR CI #1835 / `52975558733`; documentation diff validation passed.
 - PR #81 is still open, unmerged and mergeable. Base is `main`; branch compare reports no commits behind main. Do not merge yet: independent Adobe DNG SDK numerical reference comparison remains outstanding.
+
+
+## Current continuation — Adobe DNG SDK source-derived scalar parity (2026-12-31)
+
+- Current branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open and unmerged.
+- Root cause of the earlier color-matrix discrepancy: rawcolor's built-in illuminant CCTs are derived from chromaticity, whereas Adobe DNG SDK maps CalibrationIlluminant tags to nominal calibration temperatures. Adobe also normalizes ColorMatrix values against PCS D50 and rounds them to four decimals.
+- Adapter fix: map supported DNG illuminant codes to Adobe SDK nominal temperatures, represent those temperatures as Planckian chromaticities for rawcolor interpolation, and apply the DNG SDK D50 scale guard plus four-decimal ColorMatrix rounding before profile construction.
+- Independent fixture reference: test code independently applies the same source-derived temperature mapping, D50 matrix normalization and reciprocal-CCT interpolation. It does not call the production normalizer for its expected values.
+- Real Ricoh GR III DNG workflow #34 / `52979353656` passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`. At 5000 K all nine coefficients matched the source-derived Adobe SDK scalar reference; maximum observed absolute delta was approximately `3.85e-14`.
+- All five pinned native Canon/Nikon/Sony fixtures passed on the same code/test commit: workflow #15 / `52979353599`.
+- Full Windows Rust/GPU CI passed on the same code/test commit: workflow #1864 / `52979353648` (formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- The documentation updates following this code commit are on newer docs-only commits and must receive their own push/PR CI confirmation.
+- Scope remains limited: three-plane ColorMatrix/AnalogBalance profiles without ForwardMatrix or CameraCalibration. ReductionMatrix and four-plane profiles are not implemented. An actual Adobe DNG SDK binary end-to-end output comparison remains outstanding.
+- GPU pipeline remains unaffected; no camera-color GPU kernel or fan-out is enabled.
+- Do not merge PR #81 until the actual SDK output check and remaining profile gates are reviewed.
