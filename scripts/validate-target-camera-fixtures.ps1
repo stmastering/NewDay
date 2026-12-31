@@ -74,10 +74,16 @@ Write-Host "Pinned target-camera fixture manifest: $manifestPath"
 Push-Location $repoRoot
 try {
     $env:NEWDAY_TARGET_RAW_FIXTURES = $fixtureDir
+    $env:NEWDAY_TARGET_RAW_AUDIT_OUTPUT = Join-Path $fixtureDir "RAW-CAMERA-METADATA-AUDIT.txt"
+    Remove-Item -LiteralPath $env:NEWDAY_TARGET_RAW_AUDIT_OUTPUT -Force -ErrorAction SilentlyContinue
     cargo test -p newday-core --features rawler-decoder --test rawler_fixtures decodes_public_canon_nikon_sony_native_raw_fixtures -- --ignored --exact --nocapture
+    if ($LASTEXITCODE -eq 0 -and -not (Test-Path -LiteralPath $env:NEWDAY_TARGET_RAW_AUDIT_OUTPUT)) {
+        throw "Native RAW metadata audit report was not produced"
+    }
     if ($LASTEXITCODE -ne 0) { throw "Canon/Nikon/Sony RAW fixture validation failed with exit code $LASTEXITCODE" }
 }
 finally {
     Remove-Item Env:NEWDAY_TARGET_RAW_FIXTURES -ErrorAction SilentlyContinue
+    Remove-Item Env:NEWDAY_TARGET_RAW_AUDIT_OUTPUT -ErrorAction SilentlyContinue
     Pop-Location
 }
