@@ -345,12 +345,14 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
             .analog_balance
             .as_deref()
             .unwrap_or(&[1.0, 1.0, 1.0]);
-        let t1 = rawcolor::camera::CalibrationIlluminant::from_exif_code(17)
-            .unwrap()
+        let t1 = camera_profile.primary.illuminant.cct();
+        let t2 = camera_profile
+            .secondary
+            .expect("dual-illuminant DNG profile")
+            .illuminant
             .cct();
-        let t2 = rawcolor::camera::CalibrationIlluminant::from_exif_code(21)
-            .unwrap()
-            .cct();
+        assert!((t1 - 2850.0).abs() < 1e-6);
+        assert!((t2 - 6500.0).abs() < 1e-6);
         let weight_1 = ((1.0 / 5000.0) - (1.0 / t2)) / ((1.0 / t1) - (1.0 / t2));
         for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
             for (column, actual_value) in actual_row.iter().enumerate() {
