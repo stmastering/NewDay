@@ -157,3 +157,5 @@ jobs:
             ${{ runner.temp }}/adobe-dng-sdk-validator.log
           if-no-files-found: warn
           retention-days: 14
+
+# SDK-native matrix probe was refined; this commit reruns the isolated audit.
