@@ -1,0 +1,71 @@
+name: Adobe DNG SDK acquisition audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/rawcolor-three-plane-adapter-v1
+    paths:
+      - '.github/workflows/adobe-dng-sdk-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit-official-sdk:
+    runs-on: windows-latest
+    steps:
+      - name: Download official Adobe SDK archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $uri = "https://www.adobe.com/go/dng_sdk"
+          $archive = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-official.zip"
+          $response = Invoke-WebRequest -Uri $uri -OutFile $archive -MaximumRedirection 10 -TimeoutSec 300 -Headers @{
+            "User-Agent" = "NewDay-DNG-SDK-reference-audit"
+          }
+          $item = Get-Item $archive
+          if ($item.Length -lt 100000) {
+            throw "Official SDK download is unexpectedly small ($($item.Length) bytes)."
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            $entries = @($zip.Entries | ForEach-Object { $_.FullName } | Sort-Object)
+            $licenseEntries = @($zip.Entries | Where-Object {
+              $_.FullName -match '(?i)(license|copyright|readme|notice|patent|eula|terms)'
+            })
+            $buildEntries = @($zip.Entries | Where-Object {
+              $_.FullName -match '(?i)(\.sln$|\.vcxproj$|CMakeLists\.txt$|makefile$|\.mak$|meson\.build$|dng_validate\.cpp$)'
+            })
+            $lines = @(
+              "Source URL: $uri"
+              "Final response URI: $($response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri)"
+              "Downloaded UTC: $([DateTime]::UtcNow.ToString('o'))"
+              "Archive bytes: $($item.Length)"
+              "Archive SHA-256: $hash"
+              "Archive entries: $($entries.Count)"
+              ""
+              "License / notice / readme candidates:"
+            ) + @($licenseEntries | ForEach-Object { $_.FullName }) + @("", "Build-system / validator candidates:") + @($buildEntries | ForEach-Object { $_.FullName }) + @("", "Top-level archive entries:") + @($entries | Where-Object { ($_ -split '/').Count -le 2 })
+            $audit = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt"
+            $lines | Set-Content -Path $audit -Encoding UTF8
+            Write-Host ($lines -join "`n")
+            if ($licenseEntries.Count -eq 0) {
+              Write-Warning "No obvious license/notice file name was found; inspect the full archive contents manually."
+            }
+            if ($buildEntries.Count -eq 0) {
+              Write-Warning "No obvious Windows build project or dng_validate source was found."
+            }
+          }
+          finally {
+            $zip.Dispose()
+          }
+      - name: Upload archive audit only (never the SDK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adobe-dng-sdk-acquisition-audit
+          path: ${{ runner.temp }}/adobe-dng-sdk-audit.txt
+          if-no-files-found: warn
+          retention-days: 14
