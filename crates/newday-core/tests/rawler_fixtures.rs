@@ -6,13 +6,18 @@ use std::fs;
 use std::path::PathBuf;
 
 fn dng_sdk_normalize_matrix(values: &[f64]) -> Vec<f64> {
-    let matrix = rawcolor::math::Mat3::new([
-        [values[0], values[1], values[2]],
-        [values[3], values[4], values[5]],
-        [values[6], values[7], values[8]],
-    ]);
-    let d50_xyz = rawcolor::math::Vec3::new(0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585);
-    let max_coord = (matrix * d50_xyz).max_component();
+    let d50_xyz = [
+        0.3457 / 0.3585,
+        1.0,
+        (1.0 - 0.3457 - 0.3585) / 0.3585,
+    ];
+    let max_coord = (0..3)
+        .map(|row| {
+            values[row * 3] * d50_xyz[0]
+                + values[row * 3 + 1] * d50_xyz[1]
+                + values[row * 3 + 2] * d50_xyz[2]
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
     let scale = if max_coord > 0.0 && !(0.99..=1.01).contains(&max_coord) {
         1.0 / max_coord
     } else {
