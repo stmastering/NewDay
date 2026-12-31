@@ -87,7 +87,7 @@ jobs:
           $validatorSource = Join-Path $sdkDir "dng_sdk/source/dng_validate.cpp"
           $source = Get-Content -LiteralPath $validatorSource -Raw
           if (-not $source.Contains("#include <stdio.h>")) {
-            $source = $source.Replace("#include \"dng_color_space.h\"", "#include <stdio.h>`r`n#include \"dng_color_space.h\"")
+            $source = $source.Replace('#include "dng_color_space.h"', '#include <stdio.h>' + "`r`n" + '#include "dng_color_space.h"')
           }
           $probe = @'
           std::fprintf(stderr, "DNGSDK_COLOR_CHANNELS %u\\n", negative->ColorChannels());
