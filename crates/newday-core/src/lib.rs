@@ -368,9 +368,21 @@ pub mod raw {
                 }
             }
             if let Some(wb) = m.camera_white_balance {
-                if wb.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+                if wb[..3].iter().any(|v| !v.is_finite() || *v <= 0.0) {
                     return Err(RawError::InvalidWhiteBalance);
                 }
+                if m.white_balance_rgb_applicable
+                    && m.cfa.as_ref().is_none_or(|cfa| {
+                        cfa.cells.iter().any(|color| {
+                            !matches!(color, CfaColor::Red | CfaColor::Green | CfaColor::Blue)
+                        })
+                    })
+                {
+                    return Err(RawError::InvalidWhiteBalance);
+                }
+            }
+            if m.white_balance_rgb_applicable && m.camera_white_balance.is_none() {
+                return Err(RawError::InvalidWhiteBalance);
             }
             if m.xyz_to_camera
                 .iter()
