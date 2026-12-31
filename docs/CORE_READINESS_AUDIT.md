@@ -1,15 +1,11 @@
 ## Native RAW audit results — 2026-12-31
 
-The five target fixtures decoded successfully. All five report a one-channel 2×2 RGGB CFA, paired 3×3 ColorMatrix entries for illuminants 17 and 21, nonzero finite coefficients, and nonempty sensor-level/geometry metadata. The current NewDay Rawler adapter filters WB coefficients as absent/invalid and exposes a zero-filled 4×3 `xyz_to_camera` matrix for every fixture. These values are not suitable for a native develop transform. The camera-database ColorMatrix is promising but still requires source-path and semantic validation per decoder before it can be composed into a camera profile. No native color rendering claim is made.
+The five target fixtures decoded successfully. All five report a one-channel 2×2 RGGB CFA, paired 3×3 Rawler camera-database ColorMatrix entries for illuminants 17 and 21, finite/nonzero coefficients, and sensor-level/geometry metadata. The validated NewDay WB field is absent/invalid and the 4×3 `xyz_to_camera` matrix is zero-filled for every fixture. Neither value is suitable for the native develop path. The ColorMatrix records are promising observations, but their provenance and semantics remain unverified for use as a native camera transform.
 
-
-
-## Native RAW metadata audit — PR #87 work branch
-
-- The existing five pinned native RAW samples are still decoder smoke/contract fixtures, not image-quality references.
-- Work branch `work/native-raw-metadata-audit-v1` adds a manual Windows fixture artifact with unmodified Rawler RGBE WB, XYZ-to-camera RGBE, color-matrix, CFA, sensor-level and geometry observations.
-- Do not use any of these values for a native camera-to-working transform until source semantics, normalization, channel mapping and camera-specific provenance are verified against Rawler/upstream and fixture evidence.
-- Next gate is a real artifact review across Canon EOS R CR3, Canon 5D Mark IV CR2, Canon D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. Add golden stages and profile logic only where evidence is sufficient.
+- Exact-head Rust core PR workflow `53033608435` passed on `4d964960947f102b95b282b8ce854b9923d88201`.
+- Exact-head Windows fixture workflow `53033600463` passed and uploaded artifact `18355379876`.
+- PR #87 is open, not merged. The report represents decoder metadata/smoke coverage only, not image-quality or camera-color validation.
+- Next: trace Rawler 0.8.0 per-format color-metadata population and compare it with a second decoder on the same fixtures before defining any new profile contract.
 ## Post-PR #85 main-branch status — 2026-12-31
 
 Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.
