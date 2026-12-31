@@ -738,3 +738,11 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Ricoh GR III DNG is a generic DNG container/profile-parser smoke test only. It is not a target device and must not be treated as proof of Canon/Nikon/Sony support or color accuracy.
 - Separate three test layers: (1) native RAW container/sensor decode per target camera; (2) DNG metadata/profile parser tests; (3) independent camera-color numerical parity against a trusted reference. DNG smoke success is not a substitute for layers 1 or 3.
 - Next: add CC0 native fixtures for Canon CR2/CR3, Nikon NEF/NRW and Sony ARW, preserving fixture manifests and SHA-256 outside Git history. Keep external downloads in scheduled/manual fixture workflows, not the mandatory PR CI gate; network-host outages must not fail ordinary code CI.
+
+
+## Native Canon/Nikon/Sony RAW fixture progress — 2026-12-31
+
+- Added ignored integration test decodes_public_canon_nikon_sony_native_raw_fixtures in crates/newday-core/tests/rawler_fixtures.rs.
+- Added scripts/validate-target-camera-fixtures.ps1: downloads five pinned CC0 release assets and verifies SHA-256 before invoking the test: Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
+- Split the Nikon D850 corpus from the generic Ricoh GR III DNG test. validate-d850-fixtures.ps1 now tests Nikon native NEF samples only; validate-dng-fixture.ps1 remains a generic DNG parser/profile smoke test and is not target-camera coverage.
+- External fixture downloads remain manual/opt-in, not mandatory PR CI. Next action is to run the five-file Windows fixture suite and fix any Rawler decoder failures individually before claiming compatibility.
