@@ -75,9 +75,9 @@ Current top-level licenses for darktable, RawTherapee and ART are GPL-family; Ra
 
 ### Current implementation priority
 
-1. Stabilize the MHC/Bilinear CPU demosaic contract and RAW sensor fixtures.
-2. Add raster import/export and explicit orientation handling.
-3. Integrate mature camera/DCP and ICC transforms through a maintained library, rather than inventing color management.
+1. Extend the new DNG-only `raw-develop` path to validated native Canon/Nikon/Sony RAW camera characterization, with intermediate golden-stage fixtures.
+2. Apply active-area, recommended-crop, masked-area and orientation metadata at explicit, tested pipeline stages.
+3. Add tagged raster output, output ICC embedding and preview quality tiers.
 4. Integrate high-quality noise reduction, sharpening and other photographic operations as graph nodes.
-5. Add a GPU backend by porting validated node kernels; do not make GPU the only execution path.
+5. Add GPU kernels only for validated operations with CPU parity; keep CPU as the correctness reference.
 6. Build the Windows shell, history and preview/export workflow over the existing graph/scheduler contracts.
