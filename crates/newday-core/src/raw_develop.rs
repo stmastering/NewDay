@@ -130,11 +130,8 @@ pub fn develop_dng_path(
 /// Develop a decoded DNG frame through normalization, Bayer demosaic, camera white
 /// balance, DNG camera characterization, working-space conversion and scene exposure.
 ///
-/// White balance is applied after demosaic for the linear Bilinear/MHC algorithms;
-/// because those filters are linear and channel-separable, this is mathematically
-/// equivalent to applying the per-channel gains to the mosaic before reconstruction.
-/// Nonlinear RCD is intentionally rejected here until its pre-demosaic WB path is
-/// separately integrated and regression-tested.
+/// White balance is applied to normalized camera-native CFA samples before demosaic.
+/// This ordering is required by MHC and nonlinear RCD as well as by the camera matrix.
 pub fn develop_dng_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,
@@ -143,12 +140,6 @@ pub fn develop_dng_frame(
     if !settings.exposure_stops.is_finite() {
         return Err(RawDevelopError::InvalidExposure);
     }
-    match settings.demosaic {
-        DemosaicMethod::Bilinear | DemosaicMethod::MalvarHeCutler => {}
-        #[cfg(feature = "rawtherapee-rcd")]
-        DemosaicMethod::Rcd => return Err(RawDevelopError::UnsupportedDemosaicMethod),
-    }
-
     let has_cfa = frame.metadata.cfa.is_some();
     let color_planes = dng_profile::dng_color_plane_count(&frame.metadata.dng_tags, has_cfa)?
         .ok_or(RawDevelopError::MissingDngProfile)?;
@@ -188,22 +179,18 @@ pub fn develop_dng_frame(
             )
         }
     }
-    .map_err(|_| RawDevelopError::MissingAsShotWhiteBalance)?;
+    .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
 
     let gains = white_balance.coefficients_f32();
     let matrix = white_balance.matrix_f32();
-    let mut image = demosaic::demosaic(frame, settings.demosaic)?;
+    let mut image = demosaic::demosaic_with_white_balance(frame, settings.demosaic, gains)?;
     for pixel in image.pixels_mut() {
-        let balanced = [
-            pixel[0] * gains[0],
-            pixel[1] * gains[1],
-            pixel[2] * gains[2],
-        ];
         // rawcolor returns a column-major matrix: each inner array is one input column.
+        let input = *pixel;
         let converted = [
-            matrix[0][0] * balanced[0] + matrix[1][0] * balanced[1] + matrix[2][0] * balanced[2],
-            matrix[0][1] * balanced[0] + matrix[1][1] * balanced[1] + matrix[2][1] * balanced[2],
-            matrix[0][2] * balanced[0] + matrix[1][2] * balanced[1] + matrix[2][2] * balanced[2],
+            matrix[0][0] * input[0] + matrix[1][0] * input[1] + matrix[2][0] * input[2],
+            matrix[0][1] * input[0] + matrix[1][1] * input[1] + matrix[2][1] * input[2],
+            matrix[0][2] * input[0] + matrix[1][2] * input[1] + matrix[2][2] * input[2],
         ];
         if converted.iter().any(|value| !value.is_finite()) {
             return Err(RawDevelopError::InvalidExposure);
@@ -310,11 +297,10 @@ mod tests {
 
     #[cfg(feature = "rawtherapee-rcd")]
     #[test]
-    fn nonlinear_rcd_is_not_silently_run_with_post_demosaic_white_balance() {
+    fn rcd_uses_the_pre_demosaic_white_balance_path() {
         let settings = RawDevelopSettings { demosaic: DemosaicMethod::Rcd, ..RawDevelopSettings::default() };
-        assert_eq!(
-            develop_dng_frame(&test_frame(), settings),
-            Err(RawDevelopError::UnsupportedDemosaicMethod)
-        );
+        let result = develop_dng_frame(&test_frame(), settings).unwrap();
+        assert_eq!((result.image.width(), result.image.height()), (8, 8));
+        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
     }
 }
