@@ -191,6 +191,32 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
             "{}: camera profile produced non-finite matrix coefficients",
             path.display()
         );
+
+        // Independently apply the DNG inverse-CCT interpolation formula to
+        // the fixture's extracted coefficients. The Ricoh fixture uses
+        // Standard A (2856 K) and D65 (6504 K); CameraCalibration is absent,
+        // so the DNG transform reduces to AnalogBalance * ColorMatrix.
+        assert_eq!(profile.calibration_illuminant_1, Some(17));
+        assert_eq!(profile.calibration_illuminant_2, Some(21));
+        let cm1 = profile.color_matrix_1.as_deref().unwrap();
+        let cm2 = profile.color_matrix_2.as_deref().unwrap();
+        let analog_balance = profile.analog_balance.as_deref().unwrap_or(&[1.0, 1.0, 1.0]);
+        let weight_1 =
+            ((1.0 / 5000.0) - (1.0 / 6504.0)) / ((1.0 / 2856.0) - (1.0 / 6504.0));
+        for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
+            for (column, actual_value) in actual_row.iter().enumerate() {
+                let index = row * 3 + column;
+                let expected = analog_balance[row]
+                    * (weight_1 * cm1[index] + (1.0 - weight_1) * cm2[index]);
+                assert!(
+                    (actual_value - expected).abs() < 1e-10,
+                    "{}: DNG scalar reference mismatch at [{row}][{column}]: {} vs {}",
+                    path.display(),
+                    actual_value,
+                    expected
+                );
+            }
+        }
     }
 
     println!(
