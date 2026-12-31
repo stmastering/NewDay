@@ -1,3 +1,10 @@
+## 2026-12-31 — Native RAW fixture audit results
+
+- Ran the pinned Windows Canon/Nikon/Sony fixture audit (workflow `53028274881`) for five proprietary RAW files.
+- All five decode as single-plane RGGB mosaics with two finite/nonzero 3×3 camera ColorMatrix entries for illuminants 17 and 21.
+- Rawler `wb_coeffs` is unavailable/invalid and `xyz_to_cam` is zero-filled across these five files; the native develop path must not use these fields for WB/profile transforms.
+- This is metadata/decode evidence only, not golden image-quality or colorimetric validation. Per-format Rawler paths and camera database semantics remain the next investigation.
+
 
 
 ## 2026-12-31 — Native RAW metadata audit harness
