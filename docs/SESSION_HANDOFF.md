@@ -4,7 +4,7 @@ Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150` (integrated CPU DNG develop path).
-Current work: `work/native-raw-metadata-audit-v1`; PR for native RAW metadata diagnostics is being prepared.
+Current work: `work/native-raw-metadata-audit-v1`; PR #87 is open with exact-head CI and native fixture workflows passing at `4d964960947f102b95b282b8ce854b9923d88201`.
 
 ## Current verified state — 2026-12-31
 
@@ -36,34 +36,22 @@ Current work: `work/native-raw-metadata-audit-v1`; PR for native RAW metadata di
 
 
 
-## Native RAW metadata audit — current work branch
+## Native RAW metadata audit — verified current state
 
-Working branch: `work/native-raw-metadata-audit-v1`.
+- PR #87: https://github.com/stmastering/NewDay/pull/87
+- Branch: `work/native-raw-metadata-audit-v1`; verified head: `4d964960947f102b95b282b8ce854b9923d88201`; open, not merged.
+- Rust core exact-head PR run `53033608435` passed. Windows native fixture run `53033600463` passed. Artifact `18355379876` contains `RAW-CAMERA-METADATA-AUDIT.txt` and `SHA256SUMS.csv`.
+- Five fixtures: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. All decode to a single-plane 2×2 RGGB mosaic.
+- All five expose two finite/nonzero 3×3 Rawler `color_matrix` records (illuminants 17 and 21); NewDay's validated `camera_white_balance` is absent/invalid and `xyz_to_camera` is all zeros.
+- This is decode/metadata evidence only. Do not use any of these results as proof of accurate rendering or substitute these camera database matrices into the DNG profile adapter.
 
-The branch adds a report to the existing manual Canon/Nikon/Sony fixture validator. For the five pinned CC0 samples, the report records Rawler's original RGBE white-balance coefficients, 4×3 XYZ-to-camera RGBE matrix, per-illuminant matrix entries, CFA, black/white level maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It deliberately does not convert or interpret any matrix, build a camera profile or run a develop pipeline. The fixture workflow must be triggered and its artifact inspected before the next implementation decision.
+## Immediate next engineering increment
 
-Next step: obtain the Windows Actions artifact, inspect every camera result and compare exact matrix shape, finite/nonzero status, WB channel order and area semantics. Add a validated native profile adapter only after those semantics are confirmed; otherwise retain fail-closed behavior.
-
-
-## Latest native RAW audit findings — run 53028274881
-
-- Windows fixture workflow succeeded and produced `RAW-CAMERA-METADATA-AUDIT.txt` plus `SHA256SUMS.csv` for five external fixtures.
-- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to 2×2 RGGB single-plane mosaics.
-- Each exposed two finite/nonzero 9-element camera ColorMatrix database entries for illuminants 17 and 21.
-- WB coefficients are absent/invalid in the current NewDay validation, and all four rows of `xyz_to_camera` are zero. Do not feed either into a develop step.
-- This confirms RAW decoding and matrix-database availability only; it is not camera rendering validation. Audit per-format code paths in Rawler 0.8.0 and camera TOML/config provenance before implementing native color transforms.
-- PR #87 head `6107228bf5551f29f504406e12de6b9a69714ef7` passed exact-head Rust core and native fixture workflows. PR #87 is still open.
-
-
-
-## Latest native RAW audit findings — run 53028274881
-
-- Windows fixture workflow succeeded and produced `RAW-CAMERA-METADATA-AUDIT.txt` plus `SHA256SUMS.csv` for five external fixtures.
-- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to 2×2 RGGB single-plane mosaics.
-- Each exposed two finite/nonzero 9-element camera ColorMatrix database entries for illuminants 17 and 21.
-- WB coefficients are absent/invalid in the current NewDay validation, and all four rows of `xyz_to_camera` are zero. Do not feed either into a develop step.
-- This confirms RAW decoding and matrix-database availability only; it is not camera rendering validation. Audit per-format code paths in Rawler 0.8.0 and camera TOML/config provenance before implementing native color transforms.
-- PR #87 head is being revalidated after the diagnostic report formatting correction.
+1. Inspect the pinned Rawler 0.8.0 source paths for CR3, CR2/CRW, NEF and ARW, identifying whether each `color_matrix` originates from camera database or file metadata and how its channel/matrix domains are defined.
+2. Compare metadata on the same external fixtures with a second decoder (LibRaw) in a diagnostic-only harness; record version, license, decoder warnings, WB values, matrix values and exact fixture hashes.
+3. Establish camera WB and matrix semantics before touching the RAW develop graph. Preserve independent WB and camera characterization domains; fail closed if either is missing or ambiguous.
+4. Add color-chart/neutral reference images and per-stage golden tests before claiming image quality or camera support beyond decode.
+5. Keep `main` untouched until PR #87 is cleanly reviewed and merged; then open a separate PR for the next implementation increment.
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
