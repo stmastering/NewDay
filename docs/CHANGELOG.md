@@ -264,7 +264,7 @@ The isolated regression now runs and exposed a test expectation error: the backe
 ## 2026-12-31 — Guarded three-plane DNG color adapter (working branch)
 
 - Added optional `dng-color` feature backed by upstream `rawcolor 0.1.1` (MIT OR Apache-2.0; zero runtime dependencies).
-- Added three-plane conversion from validated DNG ColorMatrix1/2, CalibrationIlluminant1/2, ForwardMatrix1/2 and AnalogBalance metadata to a `rawcolor::CameraProfile`.
-- A single available ForwardMatrix is reused for both dual-illuminant endpoints; unsupported illuminants and four-plane profiles are rejected explicitly.
+- Added three-plane conversion from validated DNG ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance metadata to a `rawcolor::CameraProfile`.
+- Profiles containing ForwardMatrix are rejected pending full DNG white-balance transform parity; unsupported illuminants and four-plane profiles are rejected explicitly.
 - CameraCalibration is deliberately rejected pending CameraCalibrationSignature matching; ReductionMatrix and four-plane transforms remain future work.
 - CPU-side only; RAW sensor samples and GPU execution are unchanged. Exact-head CI and independent numerical parity validation are pending.
