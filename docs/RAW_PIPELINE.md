@@ -10,20 +10,11 @@ The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4b
 
 
 
-## Native RAW metadata audit — working branch `work/native-raw-metadata-audit-v1`
+## Native RAW metadata audit — PR #87
 
-The native Canon/Nikon/Sony fixture workflow now emits a machine-downloadable diagnostic report containing Rawler's source values for each pinned sample: camera identity, raster/sensor dimensions, decoded bit-depth field, component count, CFA, WB coefficients in RGBE order, the decoder XYZ-to-camera RGBE matrix, per-illuminant matrices, black/white maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It records observations only: it does not normalize or reinterpret matrices, infer missing metadata, construct camera profiles or render images. These exact fixture observations are an input to a later contract review, not proof of camera color accuracy.
+The exact-head native Canon/Nikon/Sony fixture workflow `53033600463` passed on commit `4d964960947f102b95b282b8ce854b9923d88201`; artifact `18355379876` contains `RAW-CAMERA-METADATA-AUDIT.txt` and the fixture SHA-256 manifest. The five fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) decode to one-plane RGGB mosaics. All five expose two finite/nonzero nine-element `color_matrix` entries for illuminants 17 and 21. NewDay's validated Rawler WB field is absent/invalid, while the 4×3 `xyz_to_camera` field is all zeros.
 
-
-## Native RAW fixture observations — run 53028274881 (2026-12-31)
-
-The five pinned proprietary RAW samples all decode as one-plane RGGB Bayer frames and expose paired 3×3 ColorMatrix database entries for illuminants 17 and 21. In these five files, Rawler's WB coefficients are unavailable/invalid in NewDay's filtered contract and its 4×3 `xyz_to_camera` field is zero-filled. Therefore neither value is suitable as the native WB source or a camera-to-working transform. The per-illuminant ColorMatrix values are finite and nonzero but remain decoder camera-database observations; they are not yet proven interchangeable with the DNG ColorMatrix tags. The report also shows 16-bit decoder output containers (not necessarily sensor precision), black/white maps, active/crop areas and masked areas. No WB or profile is guessed from these results. Next inspect each Rawler format decoder and its camera database metadata population before writing any native profile adapter.
-
-
-
-## Native RAW fixture observations — run 53028274881 (2026-12-31)
-
-The five pinned proprietary RAW samples all decode as one-plane RGGB Bayer frames and expose paired 3×3 ColorMatrix database entries for illuminants 17 and 21. In these files, Rawler's WB coefficients are unavailable/invalid in NewDay's filtered contract and its 4×3 `xyz_to_camera` field is zero-filled. Therefore neither value is suitable as the native WB source or a camera-to-working transform. The per-illuminant ColorMatrix values are finite and nonzero but remain decoder camera-database observations; they are not yet proven interchangeable with the DNG ColorMatrix tags. The report also shows 16-bit decoder output containers (not necessarily sensor precision), black/white maps, active/crop areas and masked areas. No WB or profile is guessed from these results. Next inspect each Rawler format decoder and its camera database metadata population before writing any native profile adapter.
+Treat this as a metadata audit, not a camera pipeline. Do not reuse the camera database `color_matrix` entries as DNG ColorMatrix tags or construct a native profile until the exact Rawler 0.8.0 format decoder and camera database paths establish matrix provenance, direction, normalization, channel ordering and model/mode identity. Compare alternate decoder metadata against the same pinned fixture set. The report's 16-bit decoder output containers do not establish native sensor precision.
 ## Required stages
 
 1. Container parsing and metadata extraction.
