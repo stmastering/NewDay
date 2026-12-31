@@ -18,7 +18,7 @@ Rawler 0.8.0 exposes `wb_coeffs` in RGBE layout. On these ordinary RGB Bayer fil
 
 The five fixtures' 4×3 `xyz_to_camera` values remain all-zero. Their finite/nonzero per-illuminant 3×3 `color_matrix` entries are Rawler camera-database observations, not proof of a proprietary camera profile and not automatically interchangeable with embedded DNG profile tags. Do not feed them into the DNG `rawcolor` profile builder or create a native camera-to-working transform until source provenance, direction, normalization, channel mapping, illuminant semantics and camera/mode identity are validated. The 16-bit decoder/config bit-depth field does not establish true sensor precision. This is still decoder/WB metadata coverage, not native color-rendering or image-quality validation.
 
-Exact-head CI passed on the final PR head: push workflow `53045466473` and PR workflow `53045470975` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Exact-head CI passed on the final PR head: push workflow `53046990006` and PR workflow `53046996752` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
 ## Required stages
 
 1. Container parsing and metadata extraction.

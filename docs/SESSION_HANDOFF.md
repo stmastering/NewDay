@@ -1,17 +1,17 @@
 # NewDay — session handoff
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150` (integrated CPU DNG develop path).
-Current work: `work/native-raw-metadata-audit-v1`; PR #87 is open, fully green at head `d7451048f294e6de4c14e0447620ebbd2ac1943c`. Exact-head push CI `53045466473`, PR CI `53045470975` and native fixture run `53045466461` all passed.
+Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
+Current work: PR #87 has been merged into `main`; next work is Rawler native camera-matrix provenance audit.
 
 ## Current verified state — 2026-12-31
 
 - PR #84 merged: `54e5b1775a379612264d825bb327184b72013100`.
 - PR #85 merged by squash: `6df86723441b259c715d086bf4d49554cb925150`.
 - PR #85 exact-head Windows Rust/GPU CI run `53020355660` succeeded on `bddf95f4bcb86df8af5793e280814f5f457b306d`; its only job completed successfully, including GPU feature tests.
-- `main` currently points to the PR #85 merge commit. The post-merge combined status endpoint reports `pending` with no individual status entries; do not claim a post-merge CI run has passed.
+- `main` currently points to the PR #87 merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. The post-merge combined status endpoint reports `pending` with no individual status entries; do not claim a post-merge CI run has passed.
 - The opt-in `raw-develop` feature currently handles three-plane Bayer DNG inputs only. It stops at unclipped scene-linear working RGB.
 - Native Canon/Nikon/Sony RAW decode fixtures are smoke/contract coverage only. They are not validated full camera-characterized image output or universal model/format support.
 - Do not use DNG-only profile logic as a generic proprietary RAW path. Build a separate validated native camera-characterization adapter using actual decoder metadata and fail closed when matrix semantics or illuminant provenance are insufficient.
@@ -36,15 +36,15 @@ Current work: `work/native-raw-metadata-audit-v1`; PR #87 is open, fully green a
 
 
 
-## Native RAW metadata audit — verified current state
+## Native RAW metadata audit — verified merged state
 
-- PR #87: https://github.com/stmastering/NewDay/pull/87
-- Branch `work/native-raw-metadata-audit-v1`; verified head `d7451048f294e6de4c14e0447620ebbd2ac1943c`; PR is open, not merged.
-- Exact-head push Rust/GPU run `53045466473` and PR Rust/GPU run `53045470975` passed: formatting, isolated cached cancellation regression, full workspace tests, Clippy, GPU feature check and GPU feature tests.
-- Exact-head five-camera fixture run `53045466461` passed and uploaded artifact `18361474516` (`RAW-CAMERA-METADATA-AUDIT.txt`, `SHA256SUMS.csv`).
+- PR #87: https://github.com/stmastering/NewDay/pull/87 — merged by squash.
+- Merge commit: `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Final PR head before merge: `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`.
+- Exact-head push Rust/GPU run `53046990006` and PR Rust/GPU run `53046996752` passed: formatting, isolated cached cancellation regression, full workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Exact-head five-camera fixture run `53046990007` passed and uploaded artifact `18361474516` (`RAW-CAMERA-METADATA-AUDIT.txt`, `SHA256SUMS.csv`).
 - Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decode to a single-plane 2×2 RGGB mosaic.
-- For all five, Rawler provides finite positive RGB WB multipliers in RGBE layout. The E slot is `NaN` because no fourth color plane is present; NewDay correctly preserves the RGB gains and marks WB applicable only for matching one-plane `[R,G,B]` RGB Bayer mapping. The final report records `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five.
-- DNG `AsShotNeutral` is still preferred when present; Rawler decoder WB is the fallback. White balance is applied before demosaic.
+- For all five, Rawler provides finite positive RGB WB multipliers in RGBE layout. The E slot is `NaN` because no fourth color plane is present; NewDay correctly preserves RGB gains and marks WB applicable only for matching one-plane `[R,G,B]` RGB Bayer mapping. The final report records `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five.
+- DNG `AsShotNeutral` is still preferred when present; Rawler decoder WB is fallback. White balance is applied before demosaic.
 - All five have zero-filled `xyz_to_camera`. Their nonzero 3×3 per-illuminant `color_matrix` entries are loaded from Rawler camera database; source/direction/normalization and camera/mode semantics are not yet sufficiently validated to construct native profiles.
 - Decode and WB metadata correctness is validated; native proprietary camera color rendering, chart/golden image quality, full sensor precision and universal camera coverage are not yet claimed.
 
@@ -54,7 +54,7 @@ Current work: `work/native-raw-metadata-audit-v1`; PR #87 is open, fully green a
 2. Compare the same five external fixtures with a second backend such as LibRaw in a diagnostic-only harness; record versions, licenses, warnings, hashes, RGB WB, sensor geometry and matrix source/domain.
 3. Do not construct native camera-to-working transforms from Rawler ColorMatrix entries until matrix direction, interpolation, normalization, channel order, illuminant mapping and camera/mode identity are validated.
 4. Add chart/neutral references and per-stage golden tests before claiming image quality or full native camera development.
-5. Keep `main` untouched until PR #87 has final review and is merged. Then open the next bounded implementation PR.
+5. Continue from `main` at `75d2feefbbb3c7e213073ca0447b12f3d22879e0`; keep the next bounded increment in a new branch and PR.
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
