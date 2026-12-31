@@ -45,3 +45,18 @@ This adapter was ported from the earlier `work/color-pipeline-integration` branc
 The first reuse candidate is [rawcolor](https://github.com/john-baxter-dev/rawcolor): version 0.1.1 is MIT OR Apache-2.0, declares Rust 1.75 and has no runtime dependencies. Its public API models 3×3 DNG ColorMatrix, CameraCalibration, optional ForwardMatrix, AnalogBalance, reciprocal-CCT interpolation and neutral-to-white-point solving. It is a focused candidate for the three-plane path, not a complete DNG engine: its matrix types are 3×3, it has no ReductionMatrix support, and its current dual-profile ForwardMatrix interpolation requires both slots. Do not silently route four-plane profiles through it.
 
 Rawler/DNGLab is already present for RAW decoding and is LGPL-2.1; prefer its public DNG/profile APIs for parsing and other reusable capabilities. Use Adobe DNG SDK behavior as a numerical reference for matrix composition and interpolation. Any copied source must retain its exact license/attribution and be isolated where required. No transform has yet been adopted or applied to RAW pixels; this section records evaluation only.
+
+
+## Guarded DNG camera-matrix adapter (working branch)
+
+The optional `dng-color` feature adapts validated three-plane DNG metadata to the upstream `rawcolor 0.1.1` color-science implementation. It preserves the sensor-domain boundary: white balance and camera transforms are calculated for later pipeline stages; this adapter does not mutate or develop RAW sensor samples.
+
+- Supports 3×3 ColorMatrix1/2, dual-illuminant reciprocal-temperature interpolation, optional 3×3 ForwardMatrix and three-channel AnalogBalance.
+- A single available ForwardMatrix is supplied to both illuminant endpoints, matching Adobe DNG SDK behavior when only one matrix is present.
+- Unknown/unsupported illuminant codes fail explicitly.
+- Four-plane profiles are rejected, never truncated.
+- CameraCalibration is currently rejected until CameraCalibrationSignature matching is implemented; ReductionMatrix is not yet parsed or applied.
+- The adapter is CPU-only. No GPU operation or fan-out is enabled by this feature.
+- Dependency: `rawcolor = 0.1.1`, optional, MIT OR Apache-2.0, zero runtime dependencies. The feature is not enabled by default.
+
+This is an initial guarded integration, not yet a complete DNG profile implementation. Numeric parity against independent Adobe DNG SDK fixtures and a real camera profile remains a merge gate.
