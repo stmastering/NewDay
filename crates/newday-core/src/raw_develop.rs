@@ -313,6 +313,8 @@ mod tests {
     #[test]
     fn as_shot_white_balance_uses_rgb_coefficients_when_e_slot_is_nan() {
         let mut frame = test_frame();
+        // Exercise the decoder-WB fallback: a valid DNG AsShotNeutral takes priority.
+        frame.metadata.dng_tags.retain(|tag| tag.tag != 50_728);
         frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
         frame.metadata.white_balance_rgb_applicable = true;
         let result = develop_dng_frame(&frame, RawDevelopSettings::default()).unwrap();
@@ -339,6 +341,8 @@ mod tests {
     #[test]
     fn dng_as_shot_wb_uses_raw_rgb_coefficients_when_e_slot_is_nan() {
         let mut frame = test_frame();
+        // Exercise the decoder-WB fallback: a valid DNG AsShotNeutral takes priority.
+        frame.metadata.dng_tags.retain(|tag| tag.tag != 50_728);
         frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
         frame.metadata.white_balance_rgb_applicable = true;
         let result = develop_dng_frame(&frame, RawDevelopSettings::default()).unwrap();
