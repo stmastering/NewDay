@@ -724,8 +724,8 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 
 - Working branch: `work/rawcolor-three-plane-adapter-v1`, based on main after PR #80.
 - Added optional `dng-color` feature and upstream `rawcolor = 0.1.1` dependency; default builds remain unchanged.
-- Added `dng_color_adapter::build_rawcolor_profile` for three-plane DNG ColorMatrix1/2, CalibrationIlluminant1/2, ForwardMatrix1/2 and AnalogBalance.
-- A single available ForwardMatrix is reused for both dual-illuminant endpoints, matching Adobe DNG SDK behavior. Unsupported illuminants and four-plane profiles fail explicitly.
+- Added `dng_color_adapter::build_rawcolor_profile` for three-plane DNG ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance.
+- Profiles containing ForwardMatrix are rejected until the complete DNG white-balance transform is independently validated. Unsupported illuminants and four-plane profiles fail explicitly.
 - CameraCalibration is deliberately rejected until CameraCalibrationSignature matching is implemented. ReductionMatrix is not yet supported.
 - Tests are authored but have not yet been validated by CI. Do not merge before exact-head formatting, workspace tests, Clippy, GPU checks and numerical reference tests pass.
-- Next: verify CI compile/test results; add DNG SDK parity tests and a real fixture reference. Then implement signature-aware CameraCalibration and a general 3×N/N×N matrix path for 4-plane profiles and ReductionMatrix. Keep GPU fan-out disabled.
+- Next: verify CI compile/test results; add DNG SDK parity tests and a real fixture reference. Then implement the complete ForwardMatrix path, signature-aware CameraCalibration and a general 3×N/N×N matrix path for 4-plane profiles and ReductionMatrix. Keep GPU fan-out disabled.
