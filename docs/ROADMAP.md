@@ -511,3 +511,12 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [x] Separate generic Ricoh DNG parser smoke validation from Nikon D850 native RAW validation; DNG tests are not camera-support evidence.
 - [ ] Execute the new five-file suite on Windows and record exact per-file decoder outcomes. Do not claim support for a format/model until the decode test passes.
 - [ ] Expand each vendor matrix across newer/older bodies, bit depth, lossless/lossy/uncompressed modes and crop/small RAW modes where available.
+
+
+## DNG numerical parity gate — update 2026-12-31
+
+- [x] Add an independent scalar interpolation assertion to the real CC0 Ricoh GR III DNG fixture test.
+- [x] Execute the focused manual DNG fixture workflow against a real file (workflow #19, run `52949928603`). The RAW decode and typed profile extraction completed, but the scalar reference failed at [0][0] for 5000 K: actual 0.6258625671863056 vs expected 0.6259451518811678 (Δ ≈ 8.26e-5).
+- [ ] Diagnose whether the discrepancy is caused by matrix/illuminant ordering, CCT derivation, AnalogBalance composition or the scalar reference implementation. Add diagnostic values and an independently sourced expected matrix before changing production math.
+- [ ] Rerun the manual DNG workflow on the current PR head after the correction; do not infer success from the older run #17, which only asserted finite coefficients.
+- [ ] Keep PR #81 unmerged until real-fixture scalar parity is demonstrated. Passing standard Rust/GPU CI is necessary but not sufficient.
