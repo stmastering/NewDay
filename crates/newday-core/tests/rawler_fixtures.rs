@@ -351,7 +351,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             camera_real_bps, camera_declared_bps, camera_mode, plane_color, camera_model_key,
             metadata.components_per_pixel, frame.samples.len(), min, max, cfa, source_wb,
             source_wb_valid_rgb, source_wb_valid_rgbe, source_wb_extra_unused,
-            metadata.camera_white_balance, wb_status, metadata.white_balance_rgb_applicable,
+            metadata.camera_white_balance, metadata.white_balance_rgb_applicable, wb_status,
             metadata.xyz_to_camera, xyz_to_camera_nonzero, source_matrix_illuminants, matrix_report, matrix_shapes, matrix_health,
             metadata.black_levels.width, metadata.black_levels.height, metadata.black_levels.components, metadata.black_levels.values,
             metadata.white_levels.width, metadata.white_levels.height, metadata.white_levels.components, metadata.white_levels.values,
