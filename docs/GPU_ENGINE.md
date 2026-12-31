@@ -411,3 +411,8 @@ The earlier Ricoh DNG scalar-reference mismatch recorded above has been supersed
 ## Native Canon/Nikon/Sony fixture validation — 2026-12-31
 
 The opt-in Windows RAW fixture suite passed all five pinned CC0 samples (workflow `52975105406`): Canon EOS R CR3, Canon 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. This validates Rawler's CPU sensor decode and metadata/normalization checks for these exact files only. It adds no GPU operation, shader, scheduling, cache, allocation, dispatch or fan-out behavior. The DNG camera-color adapter remains CPU-side; GPU fan-out remains disabled.
+
+
+## Exact-head GPU regression check — 2026-12-31
+
+The full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de` (run `52975105410`), including GPU feature check and GPU feature tests. The DNG and native RAW fixture additions remain CPU-side test/metadata work; this result confirms no regression in the existing GPU test surface. It does not enable camera-color GPU processing or fan-out.
