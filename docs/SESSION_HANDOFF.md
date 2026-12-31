@@ -932,3 +932,14 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Current product gaps remain: end-to-end RAW decode → demosaic → white balance/camera characterization → scene-linear working image → tone/output transform → tagged raster export; complete DCP profile semantics; preview/export orchestration; non-destructive document/history; catalog; Windows UI and packaging.
 - Next work should map and connect existing modules into the end-to-end CPU RAW develop path with intermediate golden fixtures, not reimplement existing parser/decoder/demosaic/scheduler/graph/GPU-lifetime foundations.
 - This audit changes documentation only. `main` remains untouched; PR #84 must receive fresh exact-head CI after these documentation commits.
+
+
+## Current continuation snapshot — PR #85 (2026-12-31)
+
+- PR #84 (core readiness audit and documentation reconciliation) has been merged into `main`; its docs now correctly mark the CPU scheduler, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and cooperative cancellation as implemented.
+- Current development branch: `work/raw-develop-pipeline-foundation-v1`; PR #85: https://github.com/stmastering/NewDay/pull/85.
+- Added feature-gated `raw_develop` module and `raw-develop` Cargo feature. It composes Rawler DNG decode, typed DNG metadata, the guarded three-plane DNG profile adapter, As Shot or CCT/Duv white balance, pre-demosaic CFA gains, Bilinear/MHC/optional RCD demosaic, camera-to-working-space matrix and scene-linear exposure.
+- The output is unclipped scene-linear RGB in linear sRGB, Rec.2020 or ProPhoto primaries. It intentionally does not apply display tone mapping, orientation/crop, raster output or ICC embedding.
+- This is a DNG-only first vertical slice. Native proprietary Canon/Nikon/Sony RAW characterization and end-to-end golden image-quality fixtures remain the next major RAW task; do not claim the full RAW engine is complete.
+- Exact-head push CI run `53019429092` passed formatting, isolated cancellation regression, workspace/all-target/all-feature tests, Clippy, GPU feature check and GPU feature tests on head `a26d3ab431ef7a3f73f9384052e12169d432701a` before the documentation-only follow-up commits.
+- Next: finish the docs sync in this PR, rerun exact-head CI, then merge only if the final PR head remains green. After merge, continue with native Canon/Nikon/Sony camera characterization and golden-stage RAW tests.
