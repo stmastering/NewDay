@@ -90,13 +90,13 @@ jobs:
             $source = $source.Replace('#include "dng_color_space.h"', '#include <stdio.h>' + "`r`n" + '#include "dng_color_space.h"')
           }
           $probe = @'
-          std::fprintf(stderr, "DNGSDK_COLOR_CHANNELS %u\\n", negative->ColorChannels());
+          std::fprintf(stderr, "DNGSDK_COLOR_CHANNELS %u\n", negative->ColorChannels());
           for (uint32 channel = 0; channel < negative->ColorChannels(); ++channel)
-            std::fprintf(stderr, "DNGSDK_ANALOG_BALANCE %u %.17g\\n", channel, negative->AnalogBalance(channel));
+            std::fprintf(stderr, "DNGSDK_ANALOG_BALANCE %u %.17g\n", channel, negative->AnalogBalance(channel));
           for (uint32 profileIndex = 0; profileIndex < negative->ProfileCount(); ++profileIndex)
             {
             const dng_camera_profile &profile = negative->ProfileByIndex(profileIndex);
-            std::fprintf(stderr, "DNGSDK_PROFILE %u ILLUMINANTS %u %u TEMPERATURES %.17g %.17g\\n",
+            std::fprintf(stderr, "DNGSDK_PROFILE %u ILLUMINANTS %u %u TEMPERATURES %.17g %.17g\n",
               profileIndex, profile.CalibrationIlluminant1(), profile.CalibrationIlluminant2(),
               profile.CalibrationTemperature1(), profile.CalibrationTemperature2());
             const dng_matrix *matrices[2] = { &profile.ColorMatrix1(), &profile.ColorMatrix2() };
@@ -108,7 +108,7 @@ jobs:
               for (uint32 row = 0; row < matrix.Rows(); ++row)
                 for (uint32 column = 0; column < matrix.Cols(); ++column)
                   std::fprintf(stderr, " %.17g", matrix[row][column]);
-              std::fprintf(stderr, "\\n");
+              std::fprintf(stderr, "\n");
               }
             }
 '@
