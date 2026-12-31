@@ -162,7 +162,8 @@ pub fn develop_dng_frame(
                     &working,
                     Cat::Bradford,
                 )
-            } else if let Some(gains) = frame.metadata.camera_white_balance {
+            } else if frame.metadata.white_balance_rgb_applicable
+                && let Some(gains) = frame.metadata.camera_white_balance {
                 WhiteBalance::from_coefficients(
                     &profile,
                     Vec3::new(
@@ -258,6 +259,7 @@ mod tests {
                     values: vec![4095.0],
                 },
                 camera_white_balance: None,
+                white_balance_rgb_applicable: false,
                 xyz_to_camera: [[0.0; 3]; 4],
                 color_matrices: vec![],
                 dng_tags: vec![
