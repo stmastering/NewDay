@@ -263,19 +263,30 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             path.display()
         );
 
-        println!(
-            "{}: make={:?} model={:?} {}x{} bps={} samples={} min={} max={} matrices={}",
-            expected.file,
-            metadata.make,
-            metadata.model,
-            metadata.width,
-            metadata.height,
-            metadata.bits_per_sample,
-            frame.samples.len(),
-            min,
-            max,
-            metadata.color_matrices.len()
+        let cfa = metadata.cfa.as_ref().map(|pattern| {
+            format!("{}x{} {:?}", pattern.width, pattern.height, pattern.cells)
+        });
+        let matrix_report = metadata.color_matrices.iter()
+            .map(|matrix| format!("illuminant={} values={:?}", matrix.illuminant, matrix.values))
+            .collect::<Vec<_>>().join("; ");
+        let audit_record = format!(
+            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\nXYZ_TO_CAMERA_RGBE={:?}\nCOLOR_MATRICES=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
+            expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
+            metadata.bits_per_sample, metadata.components_per_pixel, frame.samples.len(), min, max,
+            cfa, metadata.camera_white_balance, metadata.xyz_to_camera, matrix_report,
+            metadata.black_levels.width, metadata.black_levels.height, metadata.black_levels.components, metadata.black_levels.values,
+            metadata.white_levels.width, metadata.white_levels.height, metadata.white_levels.components, metadata.white_levels.values,
+            metadata.active_area, metadata.recommended_crop, metadata.masked_areas, metadata.orientation,
+            metadata.dng_tags.iter().map(|tag| tag.tag).collect::<Vec<_>>()
         );
+        println!("{audit_record}");
+        if let Some(output) = std::env::var_os("NEWDAY_TARGET_RAW_AUDIT_OUTPUT") {
+            use std::io::Write;
+            let mut file = fs::OpenOptions::new().create(true).append(true).open(output)
+                .expect("target-camera metadata audit output should be writable");
+            file.write_all(audit_record.as_bytes())
+                .expect("target-camera metadata audit record should be written");
+        }
     }
 }
 
