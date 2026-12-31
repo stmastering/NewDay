@@ -423,3 +423,8 @@ The full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9
 The CPU DNG color adapter now applies Adobe DNG SDK's nominal CalibrationIlluminant temperature mapping and `NormalizeColorMatrix` rules (D50 PCS scale guard plus four-decimal coefficient rounding) before constructing the rawcolor profile. The real Ricoh GR III DNG source-derived scalar comparison passed for all nine coefficients at 5000 K (maximum absolute delta approximately `3.85e-14`, workflow `52979353656`). The full Windows Rust/GPU CI also passed (workflow `52979353648`).
 
 These are CPU-side profile and matrix operations. They introduce no shader, GPU allocation, cache, scheduling, dispatch or fan-out changes. GPU feature tests passed; camera-color GPU processing remains disabled.
+
+
+## Adobe DNG SDK reference validation — 2026-12-31
+
+The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. The official SDK execution and matrix-level parity check are still pending.
