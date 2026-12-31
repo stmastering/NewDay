@@ -316,3 +316,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Retargeted the temporary XMP build to the VS2022-compatible v143 toolset.
 - The latest run `53000672195` passed XMP static-library compilation; JPEG XL dependency compilation is ongoing. The official validator and numerical comparison remain pending.
 - No NewDay runtime, RAW pipeline or GPU implementation was changed.
+
+
+### Adobe DNG SDK binary audit — duplicate zlib link fix (2026-12-31)
+- The isolated SDK audit successfully downloaded and hash-verified the official Adobe SDK and CC0 DNG fixture, built XMPCore/XMPFiles, and built the SDK's JPEG XL dependencies.
+- `dng_validate` linking then failed because the workflow injected a second copy of Adobe's bundled zlib C sources while `XMPFilesStaticRelease.lib` already contained those same zlib objects (`compress`, `inflate`, `uncompress`, etc.). This was a CI harness duplicate-symbol error, not a NewDay runtime failure.
+- Removed the redundant temporary zlib source injection. The official SDK target now relies on the zlib objects already packaged in XMPFilesStaticRelease.lib. No Adobe SDK code/binaries are committed or redistributed; no runtime/GPU code changed.
+- The workflow reruns automatically from this workflow-only commit. Adobe binary matrix parity remains unverified until `dng_validate` builds, executes, and emits the matrix probe output.
