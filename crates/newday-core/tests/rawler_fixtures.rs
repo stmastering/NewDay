@@ -6,11 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 fn dng_sdk_normalize_matrix(values: &[f64]) -> Vec<f64> {
-    let d50_xyz = [
-        0.3457 / 0.3585,
-        1.0,
-        (1.0 - 0.3457 - 0.3585) / 0.3585,
-    ];
+    let d50_xyz = [0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585];
     let max_coord = (0..3)
         .map(|row| {
             values[row * 3] * d50_xyz[0]
