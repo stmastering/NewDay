@@ -87,6 +87,11 @@ jobs:
         if: steps.scope.outputs.run_rust == 'true'
         run: cargo test --workspace --all-targets --all-features -- --test-threads=1
 
+      - name: Validate DNG camera-profile fixture
+        if: steps.scope.outputs.run_rust == 'true'
+        shell: pwsh
+        run: ./scripts/validate-dng-fixture.ps1
+
       - name: Clippy
         if: steps.scope.outputs.run_rust == 'true'
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
