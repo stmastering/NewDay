@@ -1,3 +1,11 @@
+
+
+## Native RAW metadata audit — PR #87 work branch
+
+- The existing five pinned native RAW samples are still decoder smoke/contract fixtures, not image-quality references.
+- Work branch `work/native-raw-metadata-audit-v1` adds a manual Windows fixture artifact with unmodified Rawler RGBE WB, XYZ-to-camera RGBE, color-matrix, CFA, sensor-level and geometry observations.
+- Do not use any of these values for a native camera-to-working transform until source semantics, normalization, channel mapping and camera-specific provenance are verified against Rawler/upstream and fixture evidence.
+- Next gate is a real artifact review across Canon EOS R CR3, Canon 5D Mark IV CR2, Canon D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. Add golden stages and profile logic only where evidence is sufficient.
 ## Post-PR #85 main-branch status — 2026-12-31
 
 Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.
