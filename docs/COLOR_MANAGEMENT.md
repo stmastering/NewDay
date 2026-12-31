@@ -65,3 +65,8 @@ This is an initial guarded integration, not yet a complete DNG profile implement
 ## Camera-color validation scope
 
 NewDay's target camera ecosystem is Canon, Nikon and Sony. Camera characterization must be validated against profiles/metadata from those target cameras and compared numerically with a trusted reference implementation. A generic Ricoh GR III DNG parser smoke test only demonstrates that one DNG profile can be parsed and adapted; it does not validate camera-specific color for Canon, Nikon or Sony. Keep generic DNG parser tests, native camera metadata tests and numerical color-parity tests as separate acceptance gates.
+
+
+## DNG numerical regression discovered — 2026-12-31
+
+The manual DNG fixture workflow #19 (`52949928603`, commit `80899576ae8481a4be6a3b7df9d40cec00bb250a`) decoded the pinned CC0 Ricoh GR III DNG and extracted both 3×3 ColorMatrices, illuminants 17/21 and the profile metadata, but the newly added independent scalar interpolation assertion failed at matrix coefficient [0][0] for 5000 K: actual 0.6258625671863056, expected 0.6259451518811678 (absolute delta ≈ 8.26e-5). The earlier successful run #17 only checked finite output and did not establish numerical parity. Treat this as an unresolved color-math regression until the fixture's matrix ordering, illuminant CCT values, AnalogBalance composition and the DNG scalar reference are logged and reconciled. Do not loosen the tolerance or mark the adapter numerically validated. PR #81 remains unmerged; the required Rust/GPU CI success does not supersede this manual numerical gate.
