@@ -433,3 +433,8 @@ The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated 
 ### SDK build follow-up (2026-12-31)
 
 The latest validator build adjustment is isolated to the temporary CPU-only Windows reference workflow: map Adobe validator's three JXL project references to their supported Release configuration. It does not modify NewDay's GPU engine or SDK source. Corrected run `52991644341` is queued; no SDK binary result is claimed.
+
+
+### Adobe SDK reference harness update (2026-12-31)
+
+The new SDK matrix probe and validator build remain CPU-only test infrastructure. The temporary build retains Adobe's JXL code path and adds bundled zlib sources solely to make the official validator executable; XMP is disabled because it is unrelated to ColorMatrix profile parsing. No production NewDay code, GPU shader, dispatch path, cache, or GPU fan-out behavior changes. GPU validation requirements remain unchanged.
