@@ -1,6 +1,6 @@
 # GPU engine design
 
-Updated: 2026-12-29 (PR #22 merged)
+Updated: 2026-12-31 (PR #83 GPU DAG planning regression; runtime fan-out still disabled)
 
 ## Current implementation
 
@@ -459,3 +459,8 @@ Added a planner-level regression for a shared GPU intermediate feeding two sibli
 ## Core readiness audit — 2026-12-31
 
 The new [core readiness audit](CORE_READINESS_AUDIT.md) reclassifies the next product milestone: stop expanding GPU graph infrastructure in isolation and establish the first end-to-end native RAW develop path. Existing GPU resource lifetime, cache, budget, cancellation and strict unary execution remain valuable foundations. Multi-branch runtime is not required for the first usable core and remains disabled until a real operation graph needs it and CPU parity is proven. The core is currently an early engine alpha, not a finished RAW engine.
+
+
+## Current status correction — 2026-12-31
+
+The CPU-side `GpuGraphPlan` now has regression coverage for a shared GPU intermediate consumed by two GPU branches and joined by a CPU node. The test verifies planned upload/readback boundaries and last-consumer lifetime. This is planning/lifetime validation only: it does not add a runtime multi-branch executor, GPU cache integration, or arbitrary multi-input dispatch. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains strict unary/zero-halo. Keep fan-out disabled until executable CPU/GPU parity, cancellation, cache-pin and last-consumer retirement tests pass.
