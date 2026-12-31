@@ -1,15 +1,16 @@
 # Roadmap
 
-Updated 2027-01-01. Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150`. PR #87 (`work/native-raw-metadata-audit-v1`) is open and fully validated on head `d7451048f294e6de4c14e0447620ebbd2ac1943c`; push Rust/GPU CI `53045466473`, PR Rust/GPU CI `53045470975`, and five-camera fixture workflow `53045466461` all passed. Next engineering increment: trace and validate Rawler camera-matrix provenance and compare a second decoder. Keep unsupported profile cases fail-closed.
+Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit). PR #87 is merged into `main`. Exact-head push/PR Rust-GPU CI (`53046990006`, `53046996752`) and five-camera fixture workflow (`53046990007`) passed on branch head `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`. Next engineering increment: trace and validate Rawler camera-matrix provenance and compare a second decoder. Keep unsupported profile cases fail-closed.
 
 ## Native RAW decoder metadata audit — result and next gate
 
-- [x] Five-file native Canon/Nikon/Sony audit completed in Windows workflow `53045466461`; artifact `18361474516` contains the SHA-256 manifest and `RAW-CAMERA-METADATA-AUDIT.txt`.
+- [x] Five-file native Canon/Nikon/Sony audit completed in Windows workflow `53046990007`; artifact `18361474516` contains the SHA-256 manifest and `RAW-CAMERA-METADATA-AUDIT.txt`.
 - [x] Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decode to a single-plane 2×2 RGGB mosaic.
 - [x] All five report finite, positive Rawler RGB white-balance multipliers. The fourth RGBE slot is `NaN` (unused E plane); NewDay validates RGB separately and marks RGB WB applicable only for the matching single-plane RGB Bayer layout.
 - [x] The final audit report confirms `WB_NEW_DAY_WB_RGB_APPLICABLE=true` and `WB_STATUS=present` for each of the five cameras.
 - [x] Rawler's 4×3 `xyz_to_camera` remains zero-filled across all five. Its two finite/nonzero 3×3 `color_matrix` entries for illuminants A(17) and D65(21) originate from Rawler's camera database; do not treat them as proven native render transforms or DNG ColorMatrix tags.
-- [x] Exact-head Windows Rust/GPU CI passed on `d7451048f294e6de4c14e0447620ebbd2ac1943c`: formatting, cached cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests. Native fixture workflow passed on the same head.
+- [x] Exact-head Windows Rust/GPU CI passed on `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`: formatting, cached cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests. Native fixture workflow passed on the same head.
+- [x] PR #87 merged by squash into `main` as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`.
 - [ ] Establish each decoder's matrix source, direction, precision, normalization, channel mapping and camera/mode identity before native camera-profile construction.
 - [ ] Compare an alternate metadata/decode backend on identical external fixtures; preserve decoder provenance and fail closed on disagreement.
 - [ ] Add neutral/chart reference imagery and per-stage golden tests before asserting native color rendering quality.
