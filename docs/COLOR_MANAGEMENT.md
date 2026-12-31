@@ -60,3 +60,8 @@ The optional `dng-color` feature adapts validated three-plane DNG metadata to th
 - Dependency: `rawcolor = 0.1.1`, optional, MIT OR Apache-2.0, zero runtime dependencies. The feature is not enabled by default.
 
 This is an initial guarded integration, not yet a complete DNG profile implementation. Manual workflow run #17 (`52942039831`) accepted the real CC0 Ricoh GR III profile and produced finite coefficients at 5000 K. Independent numeric parity against Adobe DNG SDK reference output remains a merge gate.
+
+
+## Camera-color validation scope
+
+NewDay's target camera ecosystem is Canon, Nikon and Sony. Camera characterization must be validated against profiles/metadata from those target cameras and compared numerically with a trusted reference implementation. A generic Ricoh GR III DNG parser smoke test only demonstrates that one DNG profile can be parsed and adapted; it does not validate camera-specific color for Canon, Nikon or Sony. Keep generic DNG parser tests, native camera metadata tests and numerical color-parity tests as separate acceptance gates.
