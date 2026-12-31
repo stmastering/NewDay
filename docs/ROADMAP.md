@@ -567,3 +567,11 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [ ] Build and execute the official `dng_validate` binary against the fixture, recording its validation and floating-point render result.
 - [ ] Add a temporary SDK-backed matrix probe (outside the NewDay repository) that emits Adobe-parsed/normalized ColorMatrix values, calibration temperatures and AnalogBalance composition; compare all nine coefficients with NewDay's adapter at 5000 K.
 - [ ] Complete the actual SDK binary comparison before any merge decision for PR #81. Source-derived scalar parity (`3.85e-14` maximum delta) remains a separate, already-passed check.
+
+
+### Adobe SDK binary build — follow-up (2026-12-31)
+
+- [x] Isolate the failure in the first validator build: the JXL project references inherited `Validate Release|x64`, unavailable in those projects (MSB8013); the JXL Release dependency build itself succeeded.
+- [x] Update the temporary Windows CI project copy to explicitly map the validator's JXL references to `Release|x64`, leaving the official SDK archive untouched.
+- [ ] Verify corrected validator build and run. Workflow `52991644341` queued at last update.
+- [ ] Produce a matrix-level reference and compare all nine coefficients at 5000 K. No Adobe SDK binary parity claim yet.
