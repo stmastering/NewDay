@@ -38,3 +38,10 @@ No AgX or implicit tone mapper is part of this design.
 The optional `color_pipeline` module is exposed with `icc-lcms2`. It separates transfer-curve operations from ICC profile transforms and labels the initial scene-linear sRGB and display-encoded sRGB spaces. It does not perform RAW camera characterization, DCP interpolation, tone mapping, or output-profile embedding. Raster source-profile conversion still requires the source profile's encoded coordinates; scene-linear values must not be sent through an encoded-profile transform.
 
 This adapter was ported from the earlier `work/color-pipeline-integration` branch onto current `main` without carrying over its stale manifest or unrelated documentation changes.
+
+
+## Upstream DNG camera-color engine evaluation (2026-12-31)
+
+The first reuse candidate is [rawcolor](https://github.com/john-baxter-dev/rawcolor): version 0.1.1 is MIT OR Apache-2.0, declares Rust 1.75 and has no runtime dependencies. Its public API models 3×3 DNG ColorMatrix, CameraCalibration, optional ForwardMatrix, AnalogBalance, reciprocal-CCT interpolation and neutral-to-white-point solving. It is a focused candidate for the three-plane path, not a complete DNG engine: its matrix types are 3×3, it has no ReductionMatrix support, and its current dual-profile ForwardMatrix interpolation requires both slots. Do not silently route four-plane profiles through it.
+
+Rawler/DNGLab is already present for RAW decoding and is LGPL-2.1; prefer its public DNG/profile APIs for parsing and other reusable capabilities. Use Adobe DNG SDK behavior as a numerical reference for matrix composition and interpolation. Any copied source must retain its exact license/attribution and be isolated where required. No transform has yet been adopted or applied to RAW pixels; this section records evaluation only.
