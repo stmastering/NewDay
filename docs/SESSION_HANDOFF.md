@@ -842,3 +842,12 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - No Adobe SDK source/binary has been added to the NewDay repository. No SDK binary execution or end-to-end numeric parity is yet claimed.
 - Existing code/test result remains: source-derived scalar parity on the Ricoh fixture with max coefficient delta approximately `3.85e-14`, five pinned native Canon/Nikon/Sony fixtures passed, and full Rust/GPU CI passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`.
 - Next: finish official SDK validator build and run; create a temporary SDK-backed matrix probe using the parsed DNG profile, nominal calibration temperatures and AnalogBalance; compare all nine matrix coefficients at 5000 K; update this handoff and all relevant docs with exact results. Keep ForwardMatrix, CameraCalibration, ReductionMatrix and four-plane profiles gated. GPU behavior remains unchanged.
+
+
+### Latest Adobe SDK validator build correction (2026-12-31)
+
+- Windows SDK acquisition, fixture hash verification and license audit continue to pass.
+- The separate JXL dependency build passed in run `52988804293`. The validator then failed with MSB8013 because its three explicit JXL references inherited the validator's `Validate Release|x64` configuration; those JXL projects only provide `Release|x64`. This was a build-configuration mismatch, not a NewDay adapter failure.
+- Corrected workflow commit: `d6880b424ee1a7c99b97045eafee8237e2c17340`. It modifies only the temporary extracted copy of `dng_validate.vcxproj`, adding `SetConfiguration=Release` and `SetPlatform=x64` metadata to its JXL project references before building. The official SDK archive is not modified in the repository.
+- Corrected audit run `52991644341` and Rust CI run `52991644320` were queued at the time of this update.
+- Next: verify validator build and fixture render; then implement a temporary matrix probe or SDK-backed helper to emit the SDK's effective three-plane matrix at 5000 K. Keep PR #81 unmerged until actual SDK binary coefficient parity is established.
