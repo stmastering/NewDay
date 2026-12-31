@@ -820,3 +820,11 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - PR CI #1880 / `52980156479` passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests on that same head.
 - Documentation now also records Adobe DNG SDK reference-only provenance in `docs/THIRD_PARTY.md` and the implementation/results in `docs/CHANGELOG.md`.
 - PR #81 remains open, unmerged, base `main`; no changes were made to `main`. The branch is mergeable at the GitHub API level, but do not merge until the actual Adobe DNG SDK binary end-to-end comparison is completed.
+
+
+## Final handoff-head CI — 2026-12-31
+
+- This handoff update is on branch head `a7a7c64d5a4fe69d0387cfd8f048328144a82c73`.
+- Push documentation validation passed: run #1882 / `52980807407`.
+- PR Windows Rust/GPU CI passed on the same head: run #1883 / `52980814724`; formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded.
+- Code/test acceptance remains anchored to commit `2996004f67418f1bad07048ecc46a1bddc13dff1`, where the DNG source-derived scalar comparison, all five native RAW fixtures and full required Rust/GPU CI passed.
