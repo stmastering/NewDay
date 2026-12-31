@@ -740,8 +740,6 @@ mod tests {
         assert_eq!(plan.passes[0].roi.width, roi().width + 5);
         assert_eq!(plan.passes[0].roi.height, roi().height + 5);
     }
-}
-
 
     #[test]
     fn gpu_fan_out_plan_retains_shared_intermediate_through_both_gpu_consumers() {
@@ -802,6 +800,7 @@ mod tests {
             assert!(resource.gpu_resident);
         }
     }
+}
 
 #[cfg(test)]
 mod preflight_tests {
