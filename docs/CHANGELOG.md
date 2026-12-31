@@ -350,3 +350,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Recorded current state as early engine alpha / research-grade foundations, not a finished RAW core.
 - Reprioritized work toward end-to-end CPU RAW development, golden-stage validation, raster output/ICC, preview quality tiers, bounded CPU tile rendering and target-camera image-quality tests.
 - Explicitly kept GPU branch execution out of the immediate product critical path; no runtime code changed.
+
+
+## 2026-12-31 — Documentation consistency correction (PR #84 follow-up)
+
+- Corrected `docs/GPU.md`, `docs/RAW_PIPELINE.md`, `docs/ARCHITECTURE.md` and `docs/CORE_READINESS_AUDIT.md` to reflect the existing priority-aware CPU scheduler and graph-aware ROI tile executor; these are implemented and must not be recreated.
+- Clarified the boundary between CPU graph-tile execution and the separate strict unary GPU executor. Graph-wide GPU DAG execution/fan-out remains unimplemented.
+- Updated roadmap and handoff priorities: complete the end-to-end CPU RAW develop path, raster writer/output color management, preview tiers, and validation/measurement of the existing tile path.
+- Documentation-only changes; no runtime code or `main` changes.
