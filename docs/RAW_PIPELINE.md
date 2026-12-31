@@ -117,3 +117,8 @@ The adapter rejects four-plane DNG, rejects unknown illuminants, and currently r
 The target camera ecosystem is restricted to Canon, Nikon and Sony. Native RAW validation must cover Canon CR2/CR3 (legacy CRW where feasible), Nikon NEF/NRW, and Sony ARW/SR2/SRF. Support is recorded by exact camera model, bit depth and compression mode after real-file decode tests. The existing Nikon D850 NEF fixtures remain relevant but do not establish coverage for all Nikon cameras or for Canon/Sony.
 
 The Ricoh GR III DNG fixture exercises the generic DNG TIFF/profile parsing path only. Ricoh is not a target camera. Keep this test separate from native Canon/Nikon/Sony decode fixtures and from color-transform reference-parity tests. Pin external fixture source, license and SHA-256; keep network-dependent downloads out of required pull-request CI and run them manually or on a schedule.
+
+
+## Native camera fixture coverage — 2026-12-31
+
+The opt-in native target suite now covers five pinned samples: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. The test validates camera make/model, CFA presence, mosaic dimensions, unpacked sample count, sample variation and finite normalized sensor values. This is a decoder smoke/contract test, not yet a full image-quality or color-accuracy benchmark. Nikon D850 compression-mode tests remain a separate suite. Generic Ricoh GR III DNG parsing is isolated in validate-dng-fixture.ps1 and is not used as evidence for target camera support.
