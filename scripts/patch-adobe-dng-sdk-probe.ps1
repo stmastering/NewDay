@@ -81,14 +81,7 @@ if (-not $colorSource.Contains("#include <cstdio>")) {
         '#include <cstdio>' + [Environment]::NewLine + '#include "dng_color_spec.h"'
     )
 }
-$matrixAnchor = 'else colorMatrix = (g ) * fColorMatrix1 +'
-if (-not $colorSource.Contains($matrixAnchor)) {
-    throw "Adobe FindXYZtoCamera interpolation anchor was not found."
-}
-$matrixEnd = '        (1.0 - g) * fColorMatrix2;'
-if (-not $colorSource.Contains($matrixEnd)) {
-    throw "Adobe FindXYZtoCamera matrix interpolation terminator was not found."
-}
+$matrixPattern = 'else\\s+colorMatrix\\s*=\\s*\\(\\s*g\\s*\\)\\s*\\*\\s*fColorMatrix1\\s*\\+\\s*\\(1.0\\s*-\\s*g\\)\\s*\\*\\s*fColorMatrix2;'
 $matrixProbe = @(
     'std::fprintf(stderr, "DNGSDK_INTERPOLATED temperature=%.17g weight1=%.17g rows=%u cols=%u",'
     '             td.Temperature(), g, colorMatrix.Rows(), colorMatrix.Cols());'
@@ -97,7 +90,18 @@ $matrixProbe = @(
     '    std::fprintf(stderr, " %.17g", colorMatrix[probeRow][probeColumn]);'
     'std::fprintf(stderr, "\\n");'
 ) -join [Environment]::NewLine
-$colorSource = $colorSource.Replace($matrixEnd, $matrixEnd + [Environment]::NewLine + $matrixProbe)
+$colorSource = [System.Text.RegularExpressions.Regex]::Replace(
+    $colorSource,
+    $matrixPattern,
+    [System.Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        $match.Value + [Environment]::NewLine + $matrixProbe
+    },
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+)
+if (-not $colorSource.Contains("DNGSDK_INTERPOLATED")) {
+    throw "Failed to instrument Adobe FindXYZtoCamera interpolation."
+}
 [System.IO.File]::WriteAllText(
     $colorSpecSource,
     $colorSource,
