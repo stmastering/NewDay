@@ -485,9 +485,10 @@ A source review found that Rawler 0.8.0's DNG decoder constructs `RawImage` with
 
 ## DNG color characterization
 
-- [x] Add an opt-in three-plane adapter using upstream `rawcolor 0.1.1` for ColorMatrix, dual-illuminant interpolation, ForwardMatrix and AnalogBalance.
-- [x] Reuse a single available ForwardMatrix for both illuminant endpoints; reject unsupported illuminant codes and four-plane profiles explicitly.
-- [ ] Validate numerical output against Adobe DNG SDK reference values and a real-camera fixture before merge.
+- [x] Add an opt-in three-plane adapter using upstream `rawcolor 0.1.1` for ColorMatrix, dual-illuminant interpolation and AnalogBalance.
+- [x] Reject profiles with ForwardMatrix until full DNG white-balance transform parity is verified; reject unsupported illuminants and four-plane profiles explicitly.
+- [ ] Validate ColorMatrix-only output against Adobe DNG SDK reference values and a real-camera fixture before merge.
+- [ ] Implement and validate ForwardMatrix handling using the complete DNG formula, including white-balance normalization.
 - [ ] Add CameraCalibrationSignature matching before enabling CameraCalibration application.
 - [ ] Parse and implement DNG ReductionMatrix and full four-plane matrix handling.
 - [ ] Extend DNG metadata coverage for three-illuminant profiles and profile hue/saturation/look tables.
