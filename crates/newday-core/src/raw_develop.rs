@@ -162,11 +162,9 @@ pub fn develop_dng_frame(
                     &working,
                     Cat::Bradford,
                 )
-            } else if frame.metadata.white_balance_rgb_applicable {
-                let gains = frame
-                    .metadata
-                    .camera_white_balance
-                    .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
+            } else if let Some(gains) = frame.metadata.camera_white_balance.filter(|_| {
+                frame.metadata.white_balance_rgb_applicable
+            }) {
                 WhiteBalance::from_coefficients(
                     &profile,
                     Vec3::new(
@@ -322,6 +320,28 @@ mod tests {
 
     #[test]
     fn as_shot_white_balance_fails_closed_when_rgb_coefficients_are_not_valid() {
+        let mut frame = test_frame();
+        frame.metadata.camera_white_balance = Some([2.0, f32::NAN, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        assert_eq!(
+            develop_dng_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::Raw(RawError::InvalidWhiteBalance))
+        );
+    }
+
+
+    #[test]
+    fn dng_as_shot_wb_uses_raw_rgb_coefficients_when_e_slot_is_nan() {
+        let mut frame = test_frame();
+        frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        let result = develop_dng_frame(&frame, RawDevelopSettings::default()).unwrap();
+        assert_eq!(result.white_balance_coefficients, [2.0, 1.0, 1.5]);
+        assert!(result.image.pixels().iter().flatten().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn dng_as_shot_wb_rejects_bad_rgb_coefficients() {
         let mut frame = test_frame();
         frame.metadata.camera_white_balance = Some([2.0, f32::NAN, 1.5, f32::NAN]);
         frame.metadata.white_balance_rgb_applicable = true;
