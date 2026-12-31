@@ -158,32 +158,78 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             "{}: expected make containing {:?}, got {:?}",
             path.display(), expected.make, metadata.make
         );
-        let normalized_model: String = metadata.model.to_ascii_lowercase()
-            .chars().filter(|character| !matches!(character, ' ' | '-' | '_')).collect();
-        let expected_model: String = expected.model.chars()
-            .filter(|character| !matches!(character, ' ' | '-' | '_')).collect();
+        let normalized_model: String = metadata
+            .model
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '_'))
+            .collect();
+        let expected_model: String = expected
+            .model
+            .chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '_'))
+            .collect();
         assert!(
             normalized_model.contains(&expected_model),
             "{}: expected model containing {:?}, got {:?}",
-            path.display(), expected.model, metadata.model
+            path.display(),
+            expected.model,
+            metadata.model
         );
-        assert!(metadata.width > 0 && metadata.height > 0, "{}: invalid dimensions", path.display());
-        assert_eq!(metadata.components_per_pixel, 1, "{}: expected single-channel sensor mosaic", path.display());
-        assert!(metadata.cfa.is_some(), "{}: missing CFA metadata", path.display());
-        assert_eq!(frame.samples.len(), metadata.width as usize * metadata.height as usize, "{}: unpacked sample count mismatch", path.display());
+        assert!(
+            metadata.width > 0 && metadata.height > 0,
+            "{}: invalid dimensions",
+            path.display()
+        );
+        assert_eq!(
+            metadata.components_per_pixel,
+            1,
+            "{}: expected single-channel sensor mosaic",
+            path.display()
+        );
+        assert!(
+            metadata.cfa.is_some(),
+            "{}: missing CFA metadata",
+            path.display()
+        );
+        assert_eq!(
+            frame.samples.len(),
+            metadata.width as usize * metadata.height as usize,
+            "{}: unpacked sample count mismatch",
+            path.display()
+        );
 
         let min = frame.samples.iter().copied().min().unwrap_or_default();
         let max = frame.samples.iter().copied().max().unwrap_or_default();
-        assert!(max > min, "{}: decoded sensor buffer has no sample variation", path.display());
-        let normalized = frame.normalized_samples()
+        assert!(
+            max > min,
+            "{}: decoded sensor buffer has no sample variation",
+            path.display()
+        );
+        let normalized = frame
+            .normalized_samples()
             .unwrap_or_else(|error| panic!("{}: normalization failed: {error}", path.display()));
         assert_eq!(normalized.len(), frame.samples.len());
         assert!(normalized.iter().all(|sample| sample.is_finite()));
-        assert!(normalized.iter().any(|sample| *sample > 0.0), "{}: normalized sensor buffer contains no positive signal", path.display());
+        assert!(
+            normalized.iter().any(|sample| *sample > 0.0),
+            "{}: normalized sensor buffer contains no positive signal",
+            path.display()
+        );
 
-        println!("{}: make={:?} model={:?} {}x{} bps={} samples={} min={} max={} matrices={}",
-            expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
-            metadata.bits_per_sample, frame.samples.len(), min, max, metadata.color_matrices.len());
+        println!(
+            "{}: make={:?} model={:?} {}x{} bps={} samples={} min={} max={} matrices={}",
+            expected.file,
+            metadata.make,
+            metadata.model,
+            metadata.width,
+            metadata.height,
+            metadata.bits_per_sample,
+            frame.samples.len(),
+            min,
+            max,
+            metadata.color_matrices.len()
+        );
     }
 }
 
