@@ -317,8 +317,8 @@ impl RawDecoder for RawlerDecoder {
             && image.photometric.is_cfa()
             && image.cfa.unique_colors() == 3
             && image.cfa.is_rgb();
-        let camera_white_balance =
-            camera_white_balance_rgb_applicable.then_some(image.wb_coeffs);
+        let camera_white_balance = camera_white_balance_rgb_applicable
+            .then_some(image.wb_coeffs);
         let orientation = match image.orientation {
             rawler::Orientation::Normal => Orientation::Normal,
             rawler::Orientation::HorizontalFlip => Orientation::MirrorHorizontal,
