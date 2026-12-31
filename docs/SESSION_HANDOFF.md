@@ -771,3 +771,21 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain explicitly gated/unsupported.
 - GPU pipeline is unaffected; no DNG color GPU kernel or fan-out is enabled.
 - Next: confirm ordinary CI; enable the isolated target-camera fixture workflow on branch pushes and execute all five pinned fixtures; then obtain independent Adobe DNG SDK reference output before any merge decision.
+
+
+## Current continuation — target RAW fixture suite passed (2026-12-31)
+
+- Current working branch: `work/rawcolor-three-plane-adapter-v1`; PR #81 remains open and unmerged.
+- Corrected the Nikon Z6III expected model token to match Rawler's actual metadata identifier `NIKON Z6_3` (normalized `z63`). This was a fixture assertion mismatch; the decoder successfully decoded the NEF.
+- Windows workflow #52975105406 passed all five pinned CC0 samples on test code commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`:
+  - Canon EOS R CR3 — 6888×4546
+  - Canon 5D Mark IV CR2 — 6880×4544
+  - Canon EOS D60 CRW — 3152×2068
+  - Nikon Z6III NEF (Rawler reports `NIKON Z6_3`) — 6064×4040
+  - Sony a7 III ARW (`ILCE-7M3`) — 6048×4024
+- All five pinned asset SHA-256 checks passed; the integration test verified decoded dimensions, single-channel CFA, sample count/variation and finite normalized samples. This proves these five exact fixture files decode; it does not prove every model or compression mode for the brands.
+- The corrected DNG scalar fixture workflow also passed on the updated code commit: run #52975105413. Ricoh GR III DNG profile extraction and scalar reciprocal-CCT/AnalogBalance assertion passed.
+- Full required Rust CI run #52975105410 was still in progress at the time of this update; poll it to completion before treating the branch as fully green.
+- The DNG adapter remains deliberately limited to three-plane ColorMatrix/AnalogBalance profiles. Adobe DNG SDK numerical parity, ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain open validation/implementation gates.
+- No GPU color kernel or fan-out is enabled; this work remains CPU-side.
+- Next: confirm exact-head required Rust/GPU CI, then continue with an independent Adobe DNG SDK reference fixture. Do not merge PR #81 until the remaining color-transform acceptance criteria are satisfied.
