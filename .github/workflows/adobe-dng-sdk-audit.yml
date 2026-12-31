@@ -73,44 +73,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
-          # Instrument only the temporary SDK source copy to emit Adobe-parsed,
-          # normalized profile matrices and negative AnalogBalance for coefficient
-          # parity. No SDK source or derived binary is uploaded or committed.
-          $validatorSource = Join-Path $sdkDir "dng_sdk/source/dng_validate.cpp"
-          $source = Get-Content -LiteralPath $validatorSource -Raw
-          if (-not $source.Contains("#include <stdio.h>")) {
-            $source = $source.Replace('#include "dng_color_space.h"', '#include <stdio.h>' + "`r`n" + '#include "dng_color_space.h"')
-          }
-          $probe = @(
-            'std::fprintf(stderr, "DNGSDK_COLOR_CHANNELS %u\\n", negative->ColorChannels());'
-            'for (uint32 channel = 0; channel < negative->ColorChannels(); ++channel)'
-            '  std::fprintf(stderr, "DNGSDK_ANALOG_BALANCE %u %.17g\\n", channel, negative->AnalogBalance(channel));'
-            'for (uint32 profileIndex = 0; profileIndex < negative->ProfileCount(); ++profileIndex)'
-            '{'
-            '  const dng_camera_profile &profile = negative->ProfileByIndex(profileIndex);'
-            '  std::fprintf(stderr, "DNGSDK_PROFILE %u ILLUMINANTS %u %u TEMPERATURES %.17g %.17g\\n",'
-            '    profileIndex, profile.CalibrationIlluminant1(), profile.CalibrationIlluminant2(),'
-            '    profile.CalibrationTemperature1(), profile.CalibrationTemperature2());'
-            '  const dng_matrix *matrices[2] = { &profile.ColorMatrix1(), &profile.ColorMatrix2() };'
-            '  for (uint32 matrixIndex = 0; matrixIndex < 2; ++matrixIndex)'
-            '    {'
-            '    const dng_matrix &matrix = *matrices[matrixIndex];'
-            '    std::fprintf(stderr, "DNGSDK_MATRIX %u %u %u", profileIndex, matrixIndex + 1, matrix.Rows() * matrix.Cols());'
-            '    for (uint32 row = 0; row < matrix.Rows(); ++row)'
-            '      for (uint32 column = 0; column < matrix.Cols(); ++column)'
-            '        std::fprintf(stderr, " %.17g", matrix[row][column]);'
-            '    std::fprintf(stderr, "\\n");'
-            '    }'
-            '}'
-          ) -join "`r`n"
-          $anchor = "negative->PostParse (host, stream, info);"
-          if (-not $source.Contains($anchor)) { throw "Adobe validator instrumentation anchor not found." }
-          $source = $source.Replace($anchor, $anchor + "`r`n`r`n" + $probe)
-          Set-Content -LiteralPath $validatorSource -Value $source -Encoding UTF8
-          # Build only the official DNG validator with optional JPEG-XL disabled.
-          # The fixture is ordinary CFA DNG and does not require JXL; removing the
-          # three optional JXL project references avoids their unrelated legacy
-          # Visual Studio dependency graph. This is only a temporary local build edit.
+          # The Ricoh fixture is a CFA DNG and does not use optional JPEG-XL.
+          # Remove JXL-only compile/reference items from the temporary SDK project copy.
           [xml]$projectXml = Get-Content -LiteralPath $project
           $ns = New-Object System.Xml.XmlNamespaceManager($projectXml.NameTable)
           $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
@@ -127,6 +91,8 @@ jobs:
             Select-Object -First 1
           if (-not $validator) { throw "Built dng_validate.exe was not found." }
           "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          & $validator.FullName
+          if ($LASTEXITCODE -eq 0) { throw "dng_validate unexpectedly returned success without an input file; expected usage exit." }
           Write-Host "Official Adobe validator executable built: $($validator.FullName)"
       - name: Run official Adobe DNG validation and floating-point render
         shell: pwsh
@@ -139,45 +105,6 @@ jobs:
           $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
           $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
           & $validator.FullName -v -32 -tif $render $fixture 2>&1 |
-            Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
-          if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
-          if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
-          $renderItem = Get-Item $render
-          $renderHash = (Get-FileHash -Algorithm SHA256 $render).Hash.ToLowerInvariant()
-          @(
-            ""
-            "=== Official Adobe dng_validate result ==="
-            "Validator: $($validator.FullName)"
-            "Rendered TIFF bytes: $($renderItem.Length)"
-            "Rendered TIFF SHA-256: $renderHash"
-          ) | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
-          Write-Host "Adobe SDK floating-point render bytes: $($renderItem.Length)"
-          Write-Host "Adobe SDK floating-point render SHA-256: $renderHash"
-      - name: Upload audit and validator log only (never SDK files or render)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: adobe-dng-sdk-acquisition-audit
-          path: |
-            ${{ runner.temp }}/adobe-dng-sdk-audit.txt
-            ${{ runner.temp }}/adobe-dng-sdk-validator.log
-          if-no-files-found: warn
-          retention-days: 14
- } |
-            Select-Object -First 1
-          if (-not $validator) { throw "Built dng_validate.exe was not found." }
-          "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
-          Write-Host "Official Adobe validator executable built: $($validator.FullName)"
-      - name: Run official Adobe DNG validation and floating-point render
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
-          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
-            Where-Object { $_.Name -eq "dng_validate.exe" } |
-            Select-Object -First 1
-          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
-          $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
             Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
           if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
           if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
