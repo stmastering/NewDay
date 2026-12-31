@@ -428,3 +428,8 @@ These are CPU-side profile and matrix operations. They introduce no shader, GPU 
 ## Adobe DNG SDK reference validation — 2026-12-31
 
 The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. The official SDK execution and matrix-level parity check are still pending.
+
+
+### SDK build follow-up (2026-12-31)
+
+The latest validator build adjustment is isolated to the temporary CPU-only Windows reference workflow: map Adobe validator's three JXL project references to their supported Release configuration. It does not modify NewDay's GPU engine or SDK source. Corrected run `52991644341` is queued; no SDK binary result is claimed.
