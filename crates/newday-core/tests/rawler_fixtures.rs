@@ -278,6 +278,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
         let source_wb_valid_rgbe = source_wb
             .iter()
             .all(|value| value.is_finite() && *value > 0.0);
+        let source_wb_extra_unused = !source_wb[3].is_finite()
+            && source_wb[..3]
+                .iter()
+                .all(|value| value.is_finite() && *value > 0.0);
         let camera_real_bps = raw_image.camera.real_bps;
         let camera_declared_bps = raw_image.camera.bps;
         let camera_mode = raw_image.camera.mode.clone();
@@ -345,11 +349,12 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .collect::<Vec<_>>()
             .join("; ");
         let audit_record = format!(
-            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nRAWLER_REPORTED_REAL_BPS={}\nCAMERA_DECLARED_BPS={:?}\nCAMERA_MODE={:?}\nPLANE_COLOR={}\nCAMERA_MODEL_KEY={:?}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_SOURCE_RGBE={:?}\nWB_SOURCE_RGB_VALID={}\nWB_SOURCE_RGBE_VALID={}\nWB_NEW_DAY_FIELD={:?}\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRIX_SOURCE_KEYS={:?}\nCOLOR_MATRICES=[{}]\nCOLOR_MATRIX_SHAPES=[{}]\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler camera real_bps is a camera-config field copied to RawImage.bps, not a sensor precision measurement; matrices and plane metadata may originate from the Rawler camera database. This report records observations only.\n\n",
+            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nRAWLER_REPORTED_REAL_BPS={}\nCAMERA_DECLARED_BPS={:?}\nCAMERA_MODE={:?}\nPLANE_COLOR={}\nCAMERA_MODEL_KEY={:?}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_SOURCE_RGBE={:?}\nWB_SOURCE_RGB_VALID={}\nWB_SOURCE_RGBE_VALID={}\nWB_SOURCE_EXTRA_UNUSED={}\nWB_NEW_DAY_FIELD={:?}\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRIX_SOURCE_KEYS={:?}\nCOLOR_MATRICES=[{}]\nCOLOR_MATRIX_SHAPES=[{}]\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler camera real_bps is a camera-config field copied to RawImage.bps, not a sensor precision measurement; matrices and plane metadata may originate from the Rawler camera database. This report records observations only.\n\n",
             expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
             camera_real_bps, camera_declared_bps, camera_mode, plane_color, camera_model_key,
             metadata.components_per_pixel, frame.samples.len(), min, max, cfa, source_wb,
-            source_wb_valid_rgb, source_wb_valid_rgbe, metadata.camera_white_balance, wb_status,
+            source_wb_valid_rgb, source_wb_valid_rgbe, source_wb_extra_unused,
+            metadata.camera_white_balance, wb_status,
             metadata.xyz_to_camera, xyz_to_camera_nonzero, source_matrix_illuminants, matrix_report, matrix_shapes, matrix_health,
             metadata.black_levels.width, metadata.black_levels.height, metadata.black_levels.components, metadata.black_levels.values,
             metadata.white_levels.width, metadata.white_levels.height, metadata.white_levels.components, metadata.white_levels.values,
