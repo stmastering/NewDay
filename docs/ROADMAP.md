@@ -546,3 +546,14 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [x] Full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`: push run #1829 / `52975105410` (formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
 - [x] Documentation-only finalization commit `e6d50cbec3b7c9463e318ccbf0997db75ef84dbc` passed push CI #1834 / `52975547777` and PR CI #1835 / `52975558733`.
 - [ ] Independent Adobe DNG SDK matrix reference comparison remains the outstanding numerical acceptance gate before PR #81 can be merged.
+
+
+## Adobe DNG SDK source-derived scalar parity — 2026-12-31
+
+- [x] Match Adobe DNG SDK nominal CalibrationIlluminant temperatures for supported codes (Standard A 2850 K, D65 6500 K, plus the mapped EXIF/DNG illuminant set) rather than rawcolor's chromaticity-derived CCT.
+- [x] Match Adobe `NormalizeColorMatrix`: D50 PCS scale guard [0.99, 1.01] and coefficient rounding to four decimal places.
+- [x] Independently reproduce these SDK source rules in the fixture reference test. Real Ricoh GR III DNG workflow `52979353656` passed on code/test commit `2996004f67418f1bad07048ecc46a1bddc13dff1`; maximum coefficient delta at 5000 K was approximately `3.85e-14`.
+- [x] Full required Windows Rust/GPU CI passed on the same code/test commit: run `52979353648` (formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] The five pinned Canon/Nikon/Sony native RAW fixtures passed on the same code/test commit: run `52979353599`.
+- [ ] Run an actual Adobe DNG SDK binary/reference pipeline against the same fixture and compare the emitted transform; source-derived scalar parity is not a substitute for end-to-end SDK output.
+- [ ] Keep PR #81 unmerged until the independent SDK output check and remaining profile gates are reviewed.
