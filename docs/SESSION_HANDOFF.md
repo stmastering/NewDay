@@ -903,3 +903,12 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Adobe SDK source/binaries were not committed, linked or redistributed. The adapter is CPU-only; GPU shaders, dispatch, cache and residency are unchanged.
 - Remaining DNG work: full ForwardMatrix/CameraCalibrationSignature semantics, ReductionMatrix, four-plane profiles, additional DNG profile tables and end-to-end camera characterization. Keep unsupported profiles rejected rather than approximated.
 - Next engineering priority remains GPU runtime safety: executable multi-branch CPU/GPU parity and last-consumer resource retention, then complete VRAM accounting/eviction and native device-loss recovery. Do not enable fan-out before those gates pass.
+
+
+## GPU multi-branch planning follow-up — 2026-12-31
+
+- Working branch: `work/gpu-multibranch-lifetime-plan-v1`.
+- Added `gpu_fan_out_plan_retains_shared_intermediate_through_both_gpu_consumers` in `crates/newday-core/src/gpu_graph.rs`.
+- It models source → shared exposure → two GPU exposure branches → CPU two-input join and checks the shared resource remains live through the later branch, one upload is planned, and both branch outputs cross the CPU boundary explicitly.
+- This is planner/lifetime regression coverage only. `GpuLinearChainExecutor` remains strict single-source unary execution; no runtime fan-out or multi-input GPU dispatch was added.
+- Next: build a branch-aware executor with explicit ownership per branch, preserve cache pins and submission leases through the last consumer, and validate CPU/GPU parity before enabling fan-out.
