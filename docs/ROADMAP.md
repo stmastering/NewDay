@@ -1,26 +1,18 @@
 # Roadmap
 
-Updated 2026-12-31. Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150`. PR #85 is merged into `main`; no feature PR is currently open. Next engineering increment: extend the existing CPU RAW develop path to native Canon/Nikon/Sony RAW through validated camera characterization and real-fixture golden-stage tests. Keep all unsupported profile cases fail-closed.
+Updated 2026-12-31. Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150`. PR #87 (`work/native-raw-metadata-audit-v1`) is open with exact-head Rust core and native fixture workflows passing at `4d964960947f102b95b282b8ce854b9923d88201`. Do not describe this branch as merged. Next engineering increment: audit Rawler 0.8.0 decoder paths and camera-database semantics, then validate any native WB/profile adapter against reference fixtures. Keep unsupported profile cases fail-closed.
 
-
-
-## Native RAW metadata audit — 2026-12-31
-
-- Created work branch `work/native-raw-metadata-audit-v1` after PR #86 merge.
-- Extended the pinned five-camera fixture test to report Rawler source metadata without transform interpretation: RGBE WB coefficients, XYZ-to-camera RGBE matrix, per-illuminant matrices, CFA, level maps, active/crop/masked areas, orientation and DNG tag IDs.
-- Updated the Windows fixture script to write `RAW-CAMERA-METADATA-AUDIT.txt` and the target-camera workflow to upload it with the pinned SHA-256 manifest. The test remains an ignored/manual external-fixture test and is not part of required pull-request CI.
-- This is a diagnostic/decoder audit only. No native camera transform, DNG profile reuse or image-quality claim is introduced. Exact fixture output still needs to be collected and reviewed before selecting a camera-profile strategy.
 
 
 ## Native RAW decoder metadata audit — result and next gate
 
-- [x] Run the pinned five-file Canon/Nikon/Sony decode and collect the Windows artifact (`53028274881`).
-- [x] Confirm all five samples decode to a single-plane 2×2 RGGB mosaic with two finite, nonzero 3×3 camera ColorMatrix database entries (illuminants 17/21).
-- [x] Confirm current Rawler 0.8.0 `wb_coeffs` are unavailable/invalid in NewDay's validated field and `xyz_to_cam` is zero-filled for all five samples; do not use either as native WB/profile transforms.
-- [ ] Inspect each format decoder and its camera database metadata population; add source provenance and model/mode identity to the contract.
-- [ ] Implement a dedicated native camera-matrix/WB resolver only where matrix direction and WB semantics are established; fail closed elsewhere.
-- [ ] Add actual neutral/chart reference and per-stage golden tests before claiming image quality.
-
+- [x] Five-file native Canon/Nikon/Sony audit completed in Windows workflow `53033600463`; artifact `18358331296` contains `RAW-CAMERA-METADATA-AUDIT.txt` and `SHA256SUMS.csv`.
+- [x] Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decode to a single-plane 2×2 RGGB mosaic.
+- [x] All five report two finite, nonzero 3×3 `color_matrix` entries for Rawler illuminants 17 and 21.
+- [x] The validated NewDay `camera_white_balance` field is absent/invalid, and `xyz_to_camera` is zero-filled for all five. Neither is usable for native WB/profile transforms.
+- [ ] Inspect each Rawler 0.8.0 format decoder and its camera database metadata population; establish matrix source, direction, precision, channel mapping and camera/mode identity.
+- [ ] Compare an alternate metadata/decode backend on identical external fixtures; preserve decoder provenance and fail closed on disagreement.
+- [ ] Implement native camera WB/profile resolution only where the source semantics are established; add neutral/chart reference and per-stage golden tests.
 ## Core foundation
 
 - [x] Establish Rust workspace and core crate.
