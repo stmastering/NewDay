@@ -119,3 +119,20 @@ The acquisition/hash/license audit passed in Windows Actions run `52987655817`. 
 ### SDK validator build troubleshooting update (2026-12-31)
 
 The first direct `dng_validate.vcxproj` build correctly avoided the legacy XMP solution projects, and the separate JXL Release build passed. The validator then failed because its three explicit JXL `ProjectReference` items inherited the parent `Validate Release|x64` configuration, which the JXL projects do not define (MSB8013). The temporary CI copy of the official validator project now adds reference metadata mapping those three dependencies to `Release|x64`; the downloaded SDK files remain unmodified in the repository and no SDK source is committed. Workflow run `52988804293` documents the failed attempt. Corrected run `52991644341` is queued; binary execution and numerical parity remain unverified.
+
+
+### Official Adobe SDK matrix-probe harness (2026-12-31)
+
+Added `scripts/patch-adobe-dng-sdk-probe.ps1`. In the isolated Windows Actions runner it patches only the temporary extracted copy of Adobe's `dng_validate.cpp`, immediately after `dng_negative::PostParse`, to emit:
+- camera-channel count and each `AnalogBalance` value;
+- embedded camera-profile illuminant codes and Adobe SDK calibration temperatures;
+- all coefficients of `ColorMatrix1` and `ColorMatrix2` after the SDK's own parse/normalization path.
+
+The script is a test-only probe; it does not modify the NewDay adapter or commit any Adobe SDK source. The workflow now builds the SDK's JPEG XL dependencies, keeps the DNG/JXL code path enabled, compiles the bundled zlib C sources into the temporary validator target, and disables XMP only (XMP is not required to parse the DNG color profile). It then runs the official validator and floating-point TIFF render against the same pinned Ricoh fixture. The matrix-level comparison is not yet complete.
+
+Build investigation established:
+- the validator's JXL project references must resolve against their own `Release|x64` configuration, not `Validate Release|x64`;
+- the SDK validator requires zlib symbols for compressed DNG tiles;
+- XMP can be excluded for this profile-only fixture by omitting the two XMP translation units and XMP library link inputs.
+
+Current run: `52993631358` (head `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`), building JXL dependencies at last check. Do not treat the earlier build attempts as binary parity. The actual SDK binary execution and nine-coefficient comparison remain acceptance gates.
