@@ -139,6 +139,7 @@ jobs:
             Select-Object -First 1
           $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
           $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
+          & $validator.FullName -v -32 -tif $render $fixture 2>&1 |
             Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
           if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
           if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
