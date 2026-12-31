@@ -10,7 +10,7 @@ Purpose: establish the real maturity of the image core and finish it as a depend
 
 The repository contains substantial, real infrastructure: RAW sensor contracts and decoding, Bayer demosaic references, a guarded DNG color adapter, ICC primitives, raster decoding, CPU graph/ROI/cache foundations, and a sizeable wgpu resource/runtime subsystem. However, the critical product path is not yet demonstrated end to end on a native Canon, Nikon or Sony RAW file.
 
-The most important gap is not another allocator, graph planner or GPU executor. It is the missing integrated image-development path that turns a decoded camera RAW into a correctly characterized, editable, previewable and exportable photograph with measured image-quality parity.
+The most important gap is not another allocator, graph planner or GPU executor. A first DNG-only CPU develop path now exists, but the native Canon/Nikon/Sony image-development path is still missing: decoded proprietary RAW must become correctly characterized, editable, previewable and exportable imagery with measured image-quality parity.
 
 Do not describe the core as complete based on passing unit tests or fixture decode tests. Decode-contract validation, color-matrix parity and GPU resource-lifetime tests prove narrow contracts only.
 
@@ -21,10 +21,10 @@ Do not describe the core as complete based on passing unit tests or fixture deco
 | RAW input | Optional Rawler 0.8 adapter; integer samples, dimensions, CFA, black/white maps, WB metadata, camera matrices, active/crop areas and orientation | Foundation |
 | Native camera fixtures | Five pinned samples: Canon CR3/CR2/CRW, Nikon Z6III NEF, Sony a7 III ARW; separate eight-sample Nikon D850 suite | Decode smoke tests, not image-quality coverage |
 | Demosaic | Bilinear and Malvar-He-Cutler Bayer; optional GPL RCD in isolated crate | Baseline algorithms |
-| DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |
+| DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |\n| Integrated DNG develop | Opt-in `raw-develop`: DNG decode → profile → pre-demosaic WB → Bayer demosaic → working-space matrix → scene-linear exposure | First DNG-only vertical slice; not native proprietary RAW coverage |
 | ICC | Optional Little CMS RGB-float transform adapter and explicit linear-sRGB type boundary | Partial color-management foundation |
 | Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
-| CPU image math | Scene-linear RGB image and exposure primitive | Very small operation set |
+| CPU image math | Scene-linear RGB image and exposure primitive; integrated DNG develop entry points behind `raw-develop` | Partial pipeline; output/display/export stages remain missing |
 | Graph and CPU tile rendering | Typed deterministic DAG, invalidation, ROI propagation, halo-aware tile planning, priority-scheduled `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame regression | Implemented CPU graph-tile path; global memory/in-flight deduplication and UI render-generation orchestration remain incomplete |
 | CPU scheduling and graph tiles | Priority-aware fixed worker pool, cooperative cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame seam regression | Implemented CPU graph-tile execution; global memory policy, in-flight deduplication and application generation orchestration remain incomplete |
 | GPU | wgpu backend, upload/dispatch/readback, budget, cache, residency, retirement, cancellation and device lifecycle infrastructure | Advanced infrastructure, narrow execution |
@@ -188,7 +188,7 @@ Until these gates pass, report the project as an engine prototype with validated
 
 ## Immediate implementation order
 
-1. Add an end-to-end CPU RAW develop integration path and golden-stage tests.
+1. Extend the new DNG-only develop path to validated native Canon/Nikon/Sony RAW characterization and golden-stage image-quality tests.
 2. Complete raster output encoding and ICC embedding, then define preview quality tiers.
 3. Harden and measure the existing CPU graph-tile path: establish end-to-end memory bounds, in-flight deduplication policy, cancellation behavior under real render generations and performance baselines.
 4. Expand camera characterization and target-camera image-quality fixtures.
