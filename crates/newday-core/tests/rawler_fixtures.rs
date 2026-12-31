@@ -265,8 +265,12 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
 
         // Inspect Rawler's source fields directly as well as NewDay's filtered contract.
         // This distinguishes missing WB in the source from a lossy adapter filter.
-        let raw_image = rawler::decode_file(&path)
-            .unwrap_or_else(|error| panic!("{}: direct Rawler metadata decode failed: {error}", path.display()));
+        let raw_image = rawler::decode_file(&path).unwrap_or_else(|error| {
+            panic!(
+                "{}: direct Rawler metadata decode failed: {error}",
+                path.display()
+            )
+        });
         let source_wb = raw_image.wb_coeffs;
         let source_wb_valid_rgb = source_wb[..3]
             .iter()
