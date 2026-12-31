@@ -13,6 +13,12 @@ The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4b
 ## Native RAW metadata audit — working branch `work/native-raw-metadata-audit-v1`
 
 The native Canon/Nikon/Sony fixture workflow now emits a machine-downloadable diagnostic report containing Rawler's source values for each pinned sample: camera identity, raster/sensor dimensions, decoded bit-depth field, component count, CFA, WB coefficients in RGBE order, the decoder XYZ-to-camera RGBE matrix, per-illuminant matrices, black/white maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It records observations only: it does not normalize or reinterpret matrices, infer missing metadata, construct camera profiles or render images. These exact fixture observations are an input to a later contract review, not proof of camera color accuracy.
+
+
+## Native RAW fixture observations — run 53028274881 (2026-12-31)
+
+The five pinned proprietary RAW samples all decode as one-plane RGGB Bayer frames and expose paired 3×3 ColorMatrix database entries for illuminants 17 and 21. In these five files, Rawler's WB coefficients are unavailable/invalid in NewDay's filtered contract and its 4×3 `xyz_to_camera` field is zero-filled. Therefore neither value is suitable as the native WB source or a camera-to-working transform. The per-illuminant ColorMatrix values are finite and nonzero but remain decoder camera-database observations; they are not yet proven interchangeable with the DNG ColorMatrix tags. The report also shows 16-bit decoder output containers (not necessarily sensor precision), black/white maps, active/crop areas and masked areas. No WB or profile is guessed from these results. Next inspect each Rawler format decoder and its camera database metadata population before writing any native profile adapter.
+
 ## Required stages
 
 1. Container parsing and metadata extraction.
