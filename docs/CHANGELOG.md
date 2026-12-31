@@ -1,3 +1,11 @@
+
+
+## 2026-12-31 — Native RAW metadata audit harness
+
+- Extended the existing pinned Canon/Nikon/Sony fixture test to emit a deterministic per-camera metadata audit report.
+- The report preserves Rawler's original RGBE WB coefficients, XYZ-to-camera RGBE matrix, per-illuminant matrices, CFA, level maps, active/crop/masked areas, orientation and DNG tag IDs.
+- The Windows fixture workflow uploads the report beside the existing SHA-256 manifest.
+- This adds no camera transform and makes no image-quality claim; native camera characterization remains gated on exact fixture evidence and validated matrix semantics.
 ## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
 
 - PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.
