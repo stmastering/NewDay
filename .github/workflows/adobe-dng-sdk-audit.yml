@@ -70,13 +70,15 @@ jobs:
           Write-Host "SDK SHA-256: $sdkHash"
           Write-Host "Fixture SHA-256: $fixtureHash"
           Write-Host "Official SDK license and build files extracted for audit."
+      - name: Configure MSBuild
+        uses: microsoft/setup-msbuild@v2
       - name: Build official Adobe dng_validate
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $solution = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate.sln"
-          msbuild $solution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          msbuild $solution /m /p:Configuration="Validate Release" /p:Platform=x64 /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
             Where-Object { $_.FullName -match '(?i)release' } |
