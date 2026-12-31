@@ -29,6 +29,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: target-camera-fixture-manifest
-          path: ${{ runner.temp }}/newday-target-raw/SHA256SUMS.csv
+          path: ${{ runner.temp }}/newday-target-camera-cc0/SHA256SUMS.csv
           if-no-files-found: ignore
           retention-days: 30
