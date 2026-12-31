@@ -248,7 +248,9 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
             rgb[0] = interpolate(CfaColor::Red, red_offsets)?;
             rgb[2] = interpolate(CfaColor::Blue, blue_offsets)?;
         }
-        CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
+        CfaColor::Extra | CfaColor::Monochrome => {
+                    return Err(DemosaicError::UnsupportedCfa)
+                }
     }
     Ok(rgb)
 }
@@ -281,16 +283,22 @@ fn demosaic_rcd_normalized(
     frame: &RawFrame,
     normalized: &[f32],
 ) -> Result<LinearRgbImage, DemosaicError> {
-    let cfa = frame.metadata.cfa.as_ref().ok_or(DemosaicError::MissingCfa)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
-    if cfa.cells != [
-        CfaColor::Red,
-        CfaColor::Green,
-        CfaColor::Green,
-        CfaColor::Blue,
-    ] {
+    if cfa.cells
+        != [
+            CfaColor::Red,
+            CfaColor::Green,
+            CfaColor::Green,
+            CfaColor::Blue,
+        ]
+    {
         return demosaic_bilinear_normalized(frame, normalized);
     }
     let mut image = demosaic_bilinear_normalized(frame, normalized)?;
@@ -310,7 +318,11 @@ fn demosaic_bilinear_normalized(
     frame: &RawFrame,
     normalized: &[f32],
 ) -> Result<LinearRgbImage, DemosaicError> {
-    let cfa = frame.metadata.cfa.as_ref().ok_or(DemosaicError::MissingCfa)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
@@ -322,7 +334,12 @@ fn demosaic_bilinear_normalized(
             actual: normalized.len(),
         }));
     }
-    let view = MosaicView { samples: normalized, width, height, cfa };
+    let view = MosaicView {
+        samples: normalized,
+        width,
+        height,
+        cfa,
+    };
     let mut pixels = Vec::with_capacity(normalized.len());
     for y in 0..height {
         for x in 0..width {
@@ -336,7 +353,11 @@ fn demosaic_mhc_normalized(
     frame: &RawFrame,
     normalized: &[f32],
 ) -> Result<LinearRgbImage, DemosaicError> {
-    let cfa = frame.metadata.cfa.as_ref().ok_or(DemosaicError::MissingCfa)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
@@ -380,7 +401,9 @@ fn demosaic_mhc_normalized(
                     own,
                 ],
                 CfaColor::Green => {
-                    let horizontal_color = cfa.color_at(x - 1, y).ok_or(DemosaicError::UnsupportedCfa)?;
+                    let horizontal_color = cfa
+                        .color_at(x - 1, y)
+                        .ok_or(DemosaicError::UnsupportedCfa)?;
                     if horizontal_color == CfaColor::Red {
                         [
                             view.filter_mhc(x, y, &MHC_HORIZONTAL),
@@ -417,12 +440,18 @@ pub fn demosaic_with_white_balance(
     if gains.iter().any(|gain| !gain.is_finite() || *gain <= 0.0) {
         return Err(DemosaicError::InvalidFrame(RawError::InvalidWhiteBalance));
     }
-    let cfa = frame.metadata.cfa.as_ref().ok_or(DemosaicError::MissingCfa)?;
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
     let width = frame.metadata.width;
-    let mut normalized = frame.normalized_samples().map_err(DemosaicError::InvalidFrame)?;
+    let mut normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
     for (index, sample) in normalized.iter_mut().enumerate() {
         let x = (index % width as usize) as u32;
         let y = (index / width as usize) as u32;
@@ -446,7 +475,9 @@ pub fn demosaic_with_white_balance(
 #[cfg(feature = "rawtherapee-rcd")]
 pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     frame.validate().map_err(DemosaicError::InvalidFrame)?;
-    let normalized = frame.normalized_samples().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
     demosaic_rcd_normalized(frame, &normalized)
 }
 
