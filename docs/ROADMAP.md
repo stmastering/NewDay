@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-31. Latest code merge: PR #84 at `54e5b1775a379612264d825bb327184b72013100` (core readiness audit and documentation correction). Current feature work: PR #85, `work/raw-develop-pipeline-foundation-v1` (initial integrated CPU DNG develop path; awaiting merge).
+Updated 2026-12-31. Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150`. PR #85 is merged into `main`; no feature PR is currently open. Next engineering increment: extend the existing CPU RAW develop path to native Canon/Nikon/Sony RAW through validated camera characterization and real-fixture golden-stage tests. Keep all unsupported profile cases fail-closed.
 
 ## Core foundation
 
