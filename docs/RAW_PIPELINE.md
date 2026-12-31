@@ -8,6 +8,11 @@ Next native-RAW work must establish decoder-specific matrix semantics and proven
 
 The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. This is pre-merge PR CI; do not represent it as a post-merge main CI run.
 
+
+
+## Native RAW metadata audit — working branch `work/native-raw-metadata-audit-v1`
+
+The native Canon/Nikon/Sony fixture workflow now emits a machine-downloadable diagnostic report containing Rawler's source values for each pinned sample: camera identity, raster/sensor dimensions, decoded bit-depth field, component count, CFA, WB coefficients in RGBE order, the decoder XYZ-to-camera RGBE matrix, per-illuminant matrices, black/white maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It records observations only: it does not normalize or reinterpret matrices, infer missing metadata, construct camera profiles or render images. These exact fixture observations are an input to a later contract review, not proof of camera color accuracy.
 ## Required stages
 
 1. Container parsing and metadata extraction.
