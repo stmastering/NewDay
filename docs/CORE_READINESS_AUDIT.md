@@ -21,7 +21,8 @@ Do not describe the core as complete based on passing unit tests or fixture deco
 | RAW input | Optional Rawler 0.8 adapter; integer samples, dimensions, CFA, black/white maps, WB metadata, camera matrices, active/crop areas and orientation | Foundation |
 | Native camera fixtures | Five pinned samples: Canon CR3/CR2/CRW, Nikon Z6III NEF, Sony a7 III ARW; separate eight-sample Nikon D850 suite | Decode smoke tests, not image-quality coverage |
 | Demosaic | Bilinear and Malvar-He-Cutler Bayer; optional GPL RCD in isolated crate | Baseline algorithms |
-| DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |\n| Integrated DNG develop | Opt-in `raw-develop`: DNG decode → profile → pre-demosaic WB → Bayer demosaic → working-space matrix → scene-linear exposure | First DNG-only vertical slice; not native proprietary RAW coverage |
+| DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |
+| Integrated DNG develop | Opt-in `raw-develop`: DNG decode → profile → pre-demosaic WB → Bayer demosaic → working-space matrix → scene-linear exposure | First DNG-only vertical slice; not native proprietary RAW coverage |
 | ICC | Optional Little CMS RGB-float transform adapter and explicit linear-sRGB type boundary | Partial color-management foundation |
 | Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
 | CPU image math | Scene-linear RGB image and exposure primitive; integrated DNG develop entry points behind `raw-develop` | Partial pipeline; output/display/export stages remain missing |
