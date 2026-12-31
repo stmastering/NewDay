@@ -158,3 +158,8 @@ Latest run `53000672195` has passed archive/fixture acquisition and the bundled 
 - The SDK probe is being strengthened to invoke Adobe's own `dng_color_spec::SetWhiteXY` at 5000 K and instrument its internal `FindXYZtoCamera` interpolation output. This avoids treating a separately reimplemented scalar formula as the final binary-parity result.
 - The updated isolated workflow is `53007202920`; its SDK build is in progress. Binary interpolation parity is not yet claimed until the SDK-native 5000 K matrix is emitted and compared coefficient-by-coefficient.
 - This remains temporary SDK instrumentation only; no Adobe SDK source or binary is committed or redistributed. NewDay runtime and GPU code remain unchanged.
+
+
+## Three-plane DNG adapter — Adobe SDK binary validation (2026-12-31)
+
+PR #81 merged as `16235974221bf86e192e591177b31226ff082faa`. The optional `dng-color` adapter is limited to three-plane ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance. In isolated Windows CI, the official Adobe DNG SDK 1.7.1 build 2835 parsed the pinned CC0 Ricoh GR III DNG and executed its own `SetWhiteXY` / `FindXYZtoCamera` interpolation at 5000 K. All nine coefficients matched the NewDay independent reference with maximum absolute difference `2.22e-16`. This validates the supported matrix path for this fixture; it does not establish full DNG/DCP conformance, ForwardMatrix or CameraCalibration support, four-plane support, or broad camera color accuracy. Adobe SDK files remain temporary reference-only artifacts and are not part of NewDay.
