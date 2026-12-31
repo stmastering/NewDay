@@ -121,6 +121,71 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
 }
 
 #[test]
+#[ignore = "downloads CC0 Canon/Nikon/Sony native RAW fixtures; run scripts/validate-target-camera-fixtures.ps1"]
+fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
+    struct ExpectedCamera {
+        file: &'static str,
+        make: &'static str,
+        model: &'static str,
+    }
+
+    const EXPECTED: &[ExpectedCamera] = &[
+        ExpectedCamera { file: "Canon-EOS-R.CR3", make: "canon", model: "eos r" },
+        ExpectedCamera { file: "Canon-5D-Mark-IV.CR2", make: "canon", model: "5d mark iv" },
+        ExpectedCamera { file: "Canon-EOS-D60.CRW", make: "canon", model: "d60" },
+        ExpectedCamera { file: "Nikon-Z6III.NEF", make: "nikon", model: "z6iii" },
+        ExpectedCamera { file: "Sony-a7III.ARW", make: "sony", model: "ilce-7m3" },
+    ];
+
+    let directory = std::env::var_os("NEWDAY_TARGET_RAW_FIXTURES")
+        .map(PathBuf::from)
+        .expect("set NEWDAY_TARGET_RAW_FIXTURES to the downloaded fixture directory");
+    let decoder = RawlerDecoder;
+
+    for expected in EXPECTED {
+        let path = directory.join(expected.file);
+        assert!(path.is_file(), "missing target-camera fixture: {}", path.display());
+        let frame = decoder
+            .decode_sensor(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        frame
+            .validate()
+            .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
+
+        let metadata = &frame.metadata;
+        assert!(
+            metadata.make.to_ascii_lowercase().contains(expected.make),
+            "{}: expected make containing {:?}, got {:?}",
+            path.display(), expected.make, metadata.make
+        );
+        let normalized_model = metadata.model.to_ascii_lowercase().replace([' ', '-', '_'], "");
+        let expected_model = expected.model.replace([' ', '-', '_'], "");
+        assert!(
+            normalized_model.contains(&expected_model),
+            "{}: expected model containing {:?}, got {:?}",
+            path.display(), expected.model, metadata.model
+        );
+        assert!(metadata.width > 0 && metadata.height > 0, "{}: invalid dimensions", path.display());
+        assert_eq!(metadata.components_per_pixel, 1, "{}: expected single-channel sensor mosaic", path.display());
+        assert!(metadata.cfa.is_some(), "{}: missing CFA metadata", path.display());
+        assert_eq!(frame.samples.len(), metadata.width as usize * metadata.height as usize, "{}: unpacked sample count mismatch", path.display());
+
+        let min = frame.samples.iter().copied().min().unwrap_or_default();
+        let max = frame.samples.iter().copied().max().unwrap_or_default();
+        assert!(max > min, "{}: decoded sensor buffer has no sample variation", path.display());
+        let normalized = frame.normalized_samples()
+            .unwrap_or_else(|error| panic!("{}: normalization failed: {error}", path.display()));
+        assert_eq!(normalized.len(), frame.samples.len());
+        assert!(normalized.iter().all(|sample| sample.is_finite()));
+        assert!(normalized.iter().any(|sample| *sample > 0.0), "{}: normalized sensor buffer contains no positive signal", path.display());
+
+        println!("{}: make={:?} model={:?} {}x{} bps={} samples={} min={} max={} matrices={}",
+            expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
+            metadata.bits_per_sample, frame.samples.len(), min, max, metadata.color_matrices.len());
+    }
+}
+
+#[test]
 #[ignore = "downloads CC0 Ricoh GR III DNG fixture; run scripts/validate-dng-fixture.ps1"]
 fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
     use newday_core::dng_profile::DngProfileMetadata;
