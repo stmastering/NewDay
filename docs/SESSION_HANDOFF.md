@@ -3,7 +3,7 @@
 Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 is open.
+Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
 
 ## Product direction
 
@@ -718,3 +718,14 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Upstream-first DNG color evaluation: `rawcolor 0.1.1` is MIT OR Apache-2.0, Rust 1.75, dependency-free and provides 3×3 ColorMatrix/CameraCalibration/ForwardMatrix dual-illuminant handling and white-balance solving. It does not cover 4-plane matrices or DNG ReductionMatrix, and its optional ForwardMatrix interpolation currently requires both illuminant slots. It is a candidate for a guarded 3-plane adapter, not a complete DNG implementation.
 - Rawler/DNGLab remains the preferred upstream for DNG parsing and broader RAW integration (LGPL-2.1). Reuse exact public APIs where possible; avoid copying internal implementation without a specific need.
 - Next: prototype a small 3-plane adapter around rawcolor with D850 real-fixture numerical checks; separately evaluate a mature generic 3×N/N×N matrix path for 4-plane DNG and ReductionMatrix. Keep sensor-domain boundaries and GPU fan-out unchanged.
+
+
+## Current continuation — guarded DNG color adapter (2026-12-31)
+
+- Working branch: `work/rawcolor-three-plane-adapter-v1`, based on main after PR #80.
+- Added optional `dng-color` feature and upstream `rawcolor = 0.1.1` dependency; default builds remain unchanged.
+- Added `dng_color_adapter::build_rawcolor_profile` for three-plane DNG ColorMatrix1/2, CalibrationIlluminant1/2, ForwardMatrix1/2 and AnalogBalance.
+- A single available ForwardMatrix is reused for both dual-illuminant endpoints, matching Adobe DNG SDK behavior. Unsupported illuminants and four-plane profiles fail explicitly.
+- CameraCalibration is deliberately rejected until CameraCalibrationSignature matching is implemented. ReductionMatrix is not yet supported.
+- Tests are authored but have not yet been validated by CI. Do not merge before exact-head formatting, workspace tests, Clippy, GPU checks and numerical reference tests pass.
+- Next: verify CI compile/test results; add DNG SDK parity tests and a real fixture reference. Then implement signature-aware CameraCalibration and a general 3×N/N×N matrix path for 4-plane profiles and ReductionMatrix. Keep GPU fan-out disabled.
