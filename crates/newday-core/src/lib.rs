@@ -371,17 +371,20 @@ pub mod raw {
                 if wb[..3].iter().any(|v| !v.is_finite() || *v <= 0.0) {
                     return Err(RawError::InvalidWhiteBalance);
                 }
-                if m.white_balance_rgb_applicable
-                    && m.cfa.as_ref().is_none_or(|cfa| {
-                        cfa.cells.iter().any(|color| {
-                            !matches!(color, CfaColor::Red | CfaColor::Green | CfaColor::Blue)
-                        })
-                    })
-                {
-                    return Err(RawError::InvalidWhiteBalance);
-                }
             }
-            if m.white_balance_rgb_applicable && m.camera_white_balance.is_none() {
+            if m.white_balance_rgb_applicable
+                && (m.camera_white_balance.is_none()
+                    || m.components_per_pixel != 1
+                    || !m.cfa.as_ref().is_some_and(|cfa| {
+                        let red = cfa.cells.iter().filter(|c| **c == CfaColor::Red).count();
+                        let green = cfa.cells.iter().filter(|c| **c == CfaColor::Green).count();
+                        let blue = cfa.cells.iter().filter(|c| **c == CfaColor::Blue).count();
+                        red == 1 && green == 2 && blue == 1
+                            && cfa.cells.iter().all(|color| {
+                                matches!(color, CfaColor::Red | CfaColor::Green | CfaColor::Blue)
+                            })
+                    }))
+            {
                 return Err(RawError::InvalidWhiteBalance);
             }
             if m.xyz_to_camera
