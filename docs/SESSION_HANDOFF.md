@@ -708,3 +708,13 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 2. If download retries still fail, distinguish source-host availability from decoder errors; do not report a network timeout as a RAW decoding regression.
 3. After PR #79 merge, verify main-push Rust CI and the combined fixture workflow; record their exact results in documentation.
 4. Next technical phase: implement DNG matrix composition/interpolation from the DNG specification with independent numeric fixtures, including inverse-CCT illuminant interpolation, CameraCalibration signature matching, ForwardMatrix/ReductionMatrix handling and 4-plane cases. Keep GPU fan-out disabled until CPU correctness and parity are established.
+
+
+## Verified continuation snapshot — 2026-12-31 (PR #79 merged)
+
+- PR #79 (RAW fixture download reliability) was squash-merged as `29b75cb72f4b850566781119c44f9141a3c8f4d9`.
+- Post-merge Windows CI run `52932622154` completed successfully on `main`: formatting, isolated cached-cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests all passed.
+- The D850 + Ricoh DNG combined external-fixture workflow is scheduled/manual because `raw.pixls.us` timed out during download; this is not a decoder failure and does not establish a successful D850 fixture rerun.
+- Upstream-first DNG color evaluation: `rawcolor 0.1.1` is MIT OR Apache-2.0, Rust 1.75, dependency-free and provides 3×3 ColorMatrix/CameraCalibration/ForwardMatrix dual-illuminant handling and white-balance solving. It does not cover 4-plane matrices or DNG ReductionMatrix, and its optional ForwardMatrix interpolation currently requires both illuminant slots. It is a candidate for a guarded 3-plane adapter, not a complete DNG implementation.
+- Rawler/DNGLab remains the preferred upstream for DNG parsing and broader RAW integration (LGPL-2.1). Reuse exact public APIs where possible; avoid copying internal implementation without a specific need.
+- Next: prototype a small 3-plane adapter around rawcolor with D850 real-fixture numerical checks; separately evaluate a mature generic 3×N/N×N matrix path for 4-plane DNG and ReductionMatrix. Keep sensor-domain boundaries and GPU fan-out unchanged.
