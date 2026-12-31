@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[test]
-        fn reports_why_forward_matrix_profiles_are_gated() {
+    fn reports_why_forward_matrix_profiles_are_gated() {
         let error = DngColorAdapterError::ForwardMatrixNotValidated;
         assert!(error
             .to_string()
@@ -292,7 +292,7 @@ mod tests {
     }
 
     #[test]
-        fn rejects_camera_calibration_until_signature_matching_is_supported() {
+    fn rejects_camera_calibration_until_signature_matching_is_supported() {
         let mut metadata = profile();
         metadata.camera_calibration_1 = Some(vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
         assert_eq!(
