@@ -438,3 +438,9 @@ The latest validator build adjustment is isolated to the temporary CPU-only Wind
 ### Adobe SDK reference harness update (2026-12-31)
 
 The new SDK matrix probe and validator build remain CPU-only test infrastructure. The temporary build retains Adobe's JXL code path and adds bundled zlib sources solely to make the official validator executable; XMP is disabled because it is unrelated to ColorMatrix profile parsing. No production NewDay code, GPU shader, dispatch path, cache, or GPU fan-out behavior changes. GPU validation requirements remain unchanged.
+
+
+### DNG Color Adapter reference audit (2026-12-31)
+- The three-plane DNG ColorMatrix/AnalogBalance adapter and its Adobe SDK binary reference harness are CPU-side metadata/color-math validation only.
+- No GPU shaders, wgpu resources, dispatch, graph scheduling, cache keys, tile processing, VRAM lifetime, or RAW sensor sample paths were changed by this work.
+- The Adobe SDK binary is downloaded and built only in an isolated Windows CI runner; it is not linked into NewDay and is not included in application artifacts.
