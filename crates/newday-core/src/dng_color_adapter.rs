@@ -18,8 +18,6 @@ const COLOR_MATRIX_2: u16 = 50_722;
 const ANALOG_BALANCE: u16 = 50_727;
 const CALIBRATION_ILLUMINANT_1: u16 = 50_778;
 const CALIBRATION_ILLUMINANT_2: u16 = 50_779;
-const FORWARD_MATRIX_1: u16 = 50_964;
-const FORWARD_MATRIX_2: u16 = 50_965;
 
 /// Why a DNG profile cannot yet be represented by the three-plane adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +28,7 @@ pub enum DngColorAdapterError {
     UnsupportedIlluminant(u16),
     InvalidMatrixLength { tag: u16, actual: usize },
     InvalidNumericValue(u16),
+    ForwardMatrixNotValidated,
     CameraCalibrationSignatureNotValidated,
     InconsistentDualIlluminantFields,
 }
@@ -74,12 +73,10 @@ fn illuminant(code: Option<u16>, tag: u16) -> Result<CalibrationIlluminant, DngC
 /// Build a three-channel `rawcolor` profile from validated DNG metadata.
 ///
 /// The caller must pass the authoritative ColorPlanes count from DNG metadata.
-/// Only 3-plane profiles are accepted. If exactly one ForwardMatrix is present,
-/// it is used for either illuminant endpoint, matching the Adobe DNG SDK's
-/// single-available-matrix behavior rather than dropping it during interpolation.
-///
-/// CameraCalibration is rejected for now because applying it safely requires
-/// checking CameraCalibrationSignature against the camera identity. ReductionMatrix
+/// Only 3-plane profiles without ForwardMatrix or CameraCalibration are accepted.
+/// The current upstream ForwardMatrix path has not yet been shown numerically
+/// equivalent to the full DNG transform (including white-balance normalization).
+/// CameraCalibration also requires CameraCalibrationSignature matching. ReductionMatrix
 /// is not represented by this adapter and remains a separate future path.
 pub fn build_rawcolor_profile(
     metadata: &DngProfileMetadata,
@@ -93,6 +90,9 @@ pub fn build_rawcolor_profile(
     if metadata.camera_calibration_1.is_some() || metadata.camera_calibration_2.is_some() {
         return Err(DngColorAdapterError::CameraCalibrationSignatureNotValidated);
     }
+    if metadata.forward_matrix_1.is_some() || metadata.forward_matrix_2.is_some() {
+        return Err(DngColorAdapterError::ForwardMatrixNotValidated);
+    }
 
     let color_matrix_1 = metadata
         .color_matrix_1
@@ -104,26 +104,7 @@ pub fn build_rawcolor_profile(
     )?;
     let matrix_1 = matrix3(COLOR_MATRIX_1, color_matrix_1)?;
 
-    let forward_1 = metadata
-        .forward_matrix_1
-        .as_deref()
-        .map(|values| matrix3(FORWARD_MATRIX_1, values))
-        .transpose()?;
-    let forward_2 = metadata
-        .forward_matrix_2
-        .as_deref()
-        .map(|values| matrix3(FORWARD_MATRIX_2, values))
-        .transpose()?;
-
-    let forward_for_1 = forward_1.or(forward_2);
-    let forward_for_2 = forward_2.or(forward_1);
-    let calibration_1 = {
-        let calibration = Calibration::new(illuminant_1, matrix_1);
-        match forward_for_1 {
-            Some(forward) => calibration.with_forward_matrix(forward),
-            None => calibration,
-        }
-    };
+    let calibration_1 = Calibration::new(illuminant_1, matrix_1);
 
     let mut profile = if let Some(color_matrix_2) = metadata.color_matrix_2.as_deref() {
         let illuminant_2 = illuminant(
@@ -131,16 +112,10 @@ pub fn build_rawcolor_profile(
             CALIBRATION_ILLUMINANT_2,
         )?;
         let matrix_2 = matrix3(COLOR_MATRIX_2, color_matrix_2)?;
-        let calibration_2 = {
-            let calibration = Calibration::new(illuminant_2, matrix_2);
-            match forward_for_2 {
-                Some(forward) => calibration.with_forward_matrix(forward),
-                None => calibration,
-            }
-        };
+        let calibration_2 = Calibration::new(illuminant_2, matrix_2);
         CameraProfile::dual(calibration_1, calibration_2)
     } else {
-        if metadata.calibration_illuminant_2.is_some() || forward_2.is_some() {
+        if metadata.calibration_illuminant_2.is_some() {
             return Err(DngColorAdapterError::InconsistentDualIlluminantFields);
         }
         CameraProfile::single(calibration_1)
@@ -193,12 +168,13 @@ mod tests {
     }
 
     #[test]
-    fn uses_a_single_forward_matrix_for_both_illuminant_endpoints() {
+    fn rejects_forward_matrix_until_full_dng_transform_parity_is_verified() {
         let mut metadata = profile();
         metadata.forward_matrix_1 = Some(vec![0.4, 0.3, 0.2, 0.2, 0.7, 0.1, 0.1, 0.2, 0.7]);
-        let result = build_rawcolor_profile(&metadata, 3).unwrap();
-        let forward = result.primary.forward_matrix.unwrap();
-        assert_eq!(result.secondary.unwrap().forward_matrix, Some(forward));
+        assert_eq!(
+            build_rawcolor_profile(&metadata, 3),
+            Err(DngColorAdapterError::ForwardMatrixNotValidated)
+        );
     }
 
     #[test]
