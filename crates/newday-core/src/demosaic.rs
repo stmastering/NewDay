@@ -248,9 +248,7 @@ fn bilinear_pixel(view: &MosaicView<'_>, x: u32, y: u32) -> Result<[f32; 3], Dem
             rgb[0] = interpolate(CfaColor::Red, red_offsets)?;
             rgb[2] = interpolate(CfaColor::Blue, blue_offsets)?;
         }
-        CfaColor::Extra | CfaColor::Monochrome => {
-                    return Err(DemosaicError::UnsupportedCfa)
-                }
+        CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
     }
     Ok(rgb)
 }
@@ -369,7 +367,12 @@ fn demosaic_mhc_normalized(
             actual: normalized.len(),
         }));
     }
-    let view = MosaicView { samples: normalized, width, height, cfa };
+    let view = MosaicView {
+        samples: normalized,
+        width,
+        height,
+        cfa,
+    };
     let vertical_kernel = transpose_kernel(&MHC_HORIZONTAL);
     let mut pixels = Vec::with_capacity(normalized.len());
 
@@ -420,7 +423,9 @@ fn demosaic_mhc_normalized(
                         return Err(DemosaicError::UnsupportedCfa);
                     }
                 }
-                CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
+                CfaColor::Extra | CfaColor::Monochrome => {
+                    return Err(DemosaicError::UnsupportedCfa)
+                }
             };
             pixels.push(pixel);
         }
@@ -649,16 +654,19 @@ mod tests {
         let source = frame(rggb(), 12, 12);
         let baseline = demosaic_malvar_he_cutler(&source).unwrap();
         let gains = [2.0, 1.5, 0.5];
-        let balanced = demosaic_with_white_balance(
-            &source,
-            DemosaicMethod::MalvarHeCutler,
-            gains,
-        )
-        .unwrap();
+        let balanced =
+            demosaic_with_white_balance(&source, DemosaicMethod::MalvarHeCutler, gains).unwrap();
 
         for y in 0..source.metadata.height {
             for x in 0..source.metadata.width {
-                let channel = match source.metadata.cfa.as_ref().unwrap().color_at(x, y).unwrap() {
+                let channel = match source
+                    .metadata
+                    .cfa
+                    .as_ref()
+                    .unwrap()
+                    .color_at(x, y)
+                    .unwrap()
+                {
                     CfaColor::Red => 0,
                     CfaColor::Green => 1,
                     CfaColor::Blue => 2,
