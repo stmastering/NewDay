@@ -31,6 +31,7 @@ pub enum DngColorAdapterError {
     MissingField(u16),
     UnsupportedIlluminant(u16),
     InvalidMatrixLength { tag: u16, actual: usize },
+    InvalidNumericValue(u16),
     CameraCalibrationSignatureNotValidated,
     InconsistentDualIlluminantFields,
 }
@@ -55,6 +56,9 @@ fn matrix3(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
             tag,
             actual: values.len(),
         });
+    }
+    if values.iter().any(|value| !value.is_finite()) {
+        return Err(DngColorAdapterError::InvalidNumericValue(tag));
     }
     Ok(Mat3::new([
         [values[0], values[1], values[2]],
@@ -113,13 +117,13 @@ pub fn build_rawcolor_profile(
         .map(|values| matrix3(FORWARD_MATRIX_2, values))
         .transpose()?;
 
+    let forward_for_1 = forward_1.or(forward_2);
+    let forward_for_2 = forward_2.or(forward_1);
     let calibration_1 = {
         let calibration = Calibration::new(illuminant_1, matrix_1);
-        match (forward_1, forward_2) {
-            (Some(forward), _) | (None, Some(forward)) => {
-                calibration.with_forward_matrix(forward)
-            }
-            (None, None) => calibration,
+        match forward_for_1 {
+            Some(forward) => calibration.with_forward_matrix(forward),
+            None => calibration,
         }
     };
 
@@ -131,13 +135,9 @@ pub fn build_rawcolor_profile(
         let matrix_2 = matrix3(COLOR_MATRIX_2, color_matrix_2)?;
         let calibration_2 = {
             let calibration = Calibration::new(illuminant_2, matrix_2);
-            match (forward_1, forward_2) {
-                (Some(forward), Some(_)) => {
-                    calibration.with_forward_matrix(forward_2.expect("matched Some"))
-                }
-                (Some(_), None) => calibration.with_forward_matrix(forward_1.expect("matched Some")),
-                (None, Some(forward)) => calibration.with_forward_matrix(forward),
-                (None, None) => calibration,
+            match forward_for_2 {
+                Some(forward) => calibration.with_forward_matrix(forward),
+                None => calibration,
             }
         };
         CameraProfile::dual(calibration_1, calibration_2)
@@ -158,6 +158,9 @@ pub fn build_rawcolor_profile(
                 tag: ANALOG_BALANCE,
                 actual: balance.len(),
             });
+        }
+        if balance.iter().any(|value| !value.is_finite() || *value <= 0.0) {
+            return Err(DngColorAdapterError::InvalidNumericValue(ANALOG_BALANCE));
         }
         profile = profile.with_analog_balance(Vec3::new(balance[0], balance[1], balance[2]));
     }
