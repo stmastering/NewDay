@@ -158,8 +158,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             "{}: expected make containing {:?}, got {:?}",
             path.display(), expected.make, metadata.make
         );
-        let normalized_model = metadata.model.to_ascii_lowercase().replace([' ', '-', '_'], "");
-        let expected_model = expected.model.replace([' ', '-', '_'], "");
+        let normalized_model: String = metadata.model.to_ascii_lowercase()
+            .chars().filter(|character| !matches!(character, ' ' | '-' | '_')).collect();
+        let expected_model: String = expected.model.chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '_')).collect();
         assert!(
             normalized_model.contains(&expected_model),
             "{}: expected model containing {:?}, got {:?}",
