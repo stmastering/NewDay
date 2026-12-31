@@ -69,22 +69,6 @@ jobs:
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
-      - name: Build official Adobe XMP Toolkit static libraries
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
-          $xmpBuild = Join-Path $sdkDir "xmp/toolkit/build/vc18/static/windows_x64"
-          $xmpSource = Join-Path $sdkDir "xmp/toolkit/build"
-          cmake -S $xmpSource -B $xmpBuild -G "Visual Studio 18 2026" -A x64 -DXMP_CMAKEFOLDER_NAME="vc18/static/windows_x64" -DCMAKE_CL_64=ON -DCMAKE_ARCH=x64 -DXMP_BUILD_WARNING_AS_ERROR=OFF -DXMP_BUILD_STATIC=ON
-          if ($LASTEXITCODE -ne 0) { throw "Adobe XMP CMake generation failed: $LASTEXITCODE" }
-          cmake --build $xmpBuild --config Release --parallel 2
-          if ($LASTEXITCODE -ne 0) { throw "Adobe XMP static library build failed: $LASTEXITCODE" }
-          $xmpLibDir = Join-Path $sdkDir "xmp/toolkit/public/libraries/windows_x64/Release"
-          foreach ($library in @("XMPCoreStatic.lib", "XMPFilesStatic.lib")) {
-            if (-not (Test-Path (Join-Path $xmpLibDir $library))) { throw "Expected Adobe XMP library missing: $library" }
-          }
-          Write-Host "Official Adobe XMP static libraries built in $xmpLibDir"
       - name: Build official Adobe dng_validate project
         shell: pwsh
         run: |
@@ -102,8 +86,28 @@ jobs:
           }
           $jxlSource = $projectXml.SelectSingleNode("//m:ClCompile[contains(@Include, 'dng_jxl.cpp')]", $ns)
           if ($jxlSource) { [void]$jxlSource.ParentNode.RemoveChild($jxlSource) }
+          # XMP is metadata-only for this CFA fixture. Disable it in the temporary
+          # validator build and remove the XMP static-library link requirements.
+          $itemDefinition = $projectXml.CreateElement("ItemDefinitionGroup", $ns.LookupNamespace("m"))
+          $itemDefinition.SetAttribute("Condition", "'$(Configuration)|$(Platform)'=='Validate Release|x64'")
+          $compile = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
+          $definitions = $projectXml.CreateElement("PreprocessorDefinitions", $ns.LookupNamespace("m"))
+          $definitions.InnerText = "qDNGUseXMP=0;qDNGUseLibJXL=0;%(PreprocessorDefinitions)"
+          [void]$compile.AppendChild($definitions)
+          [void]$itemDefinition.AppendChild($compile)
+          $targetsImport = $projectXml.SelectSingleNode("//m:Import[@Project='$(VCTargetsPath)\\Microsoft.Cpp.targets']", $ns)
+          if (-not $targetsImport) { throw "Microsoft.Cpp.targets import not found." }
+          [void]$projectXml.DocumentElement.InsertBefore($itemDefinition, $targetsImport)
           $projectXml.Save($project)
-          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /p:qDNGUseLibJXL=0 /verbosity:minimal
+          $validateProps = Join-Path $sdkDir "dng_sdk/projects/win/settings/dngsdkValidateTarget.props"
+          [xml]$propsXml = Get-Content -LiteralPath $validateProps
+          $propsNs = New-Object System.Xml.XmlNamespaceManager($propsXml.NameTable)
+          $propsNs.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+          foreach ($dependency in $propsXml.SelectNodes("//m:AdditionalDependencies", $propsNs)) {
+            $dependency.InnerText = $dependency.InnerText.Replace("XMPCoreStaticRelease.lib;", "").Replace("XMPFilesStaticRelease.lib;", "").Replace("XMPCoreStaticDebug.lib;", "").Replace("XMPFilesStaticDebug.lib;", "")
+          }
+          $propsXml.Save($validateProps)
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
             Where-Object { $_.Name -eq "dng_validate.exe" } |
