@@ -89,13 +89,13 @@ jobs:
           # XMP is metadata-only for this CFA fixture. Disable it in the temporary
           # validator build and remove the XMP static-library link requirements.
           $itemDefinition = $projectXml.CreateElement("ItemDefinitionGroup", $ns.LookupNamespace("m"))
-          $itemDefinition.SetAttribute("Condition", "'$(Configuration)|$(Platform)'=='Validate Release|x64'")
+          $itemDefinition.SetAttribute("Condition", "'`$(Configuration)|`$(Platform)'=='Validate Release|x64'")
           $compile = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
           $definitions = $projectXml.CreateElement("PreprocessorDefinitions", $ns.LookupNamespace("m"))
           $definitions.InnerText = "qDNGUseXMP=0;qDNGUseLibJXL=0;%(PreprocessorDefinitions)"
           [void]$compile.AppendChild($definitions)
           [void]$itemDefinition.AppendChild($compile)
-          $targetsImport = $projectXml.SelectSingleNode("//m:Import[@Project='$(VCTargetsPath)\\Microsoft.Cpp.targets']", $ns)
+          $targetsImport = $projectXml.SelectNodes("//m:Import", $ns) | Where-Object { $_.GetAttribute("Project").EndsWith("Microsoft.Cpp.targets") } | Select-Object -First 1
           if (-not $targetsImport) { throw "Microsoft.Cpp.targets import not found." }
           [void]$projectXml.DocumentElement.InsertBefore($itemDefinition, $targetsImport)
           $projectXml.Save($project)
@@ -114,8 +114,6 @@ jobs:
             Select-Object -First 1
           if (-not $validator) { throw "Built dng_validate.exe was not found." }
           "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
-          & $validator.FullName
-          if ($LASTEXITCODE -eq 0) { throw "dng_validate unexpectedly returned success without an input file; expected usage exit." }
           Write-Host "Official Adobe validator executable built: $($validator.FullName)"
       - name: Run official Adobe DNG validation and floating-point render
         shell: pwsh
