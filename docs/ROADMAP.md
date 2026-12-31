@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-31. Latest code merge: PR #79 at `29b75cb72f4b850566781119c44f9141a3c8f4d9`; documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
+Updated 2026-12-31. Latest code merge: PR #84 at `54e5b1775a379612264d825bb327184b72013100` (core readiness audit and documentation correction). Current feature work: PR #85, `work/raw-develop-pipeline-foundation-v1` (initial integrated CPU DNG develop path; awaiting merge).
 
 ## Core foundation
 
@@ -645,3 +645,16 @@ The new test validates planning only; it is not evidence that multi-branch GPU e
 - Current verdict: early engine alpha / research-grade foundations. The repository has RAW decoding contracts, Bayer demosaic baselines, partial DNG camera characterization, ICC/raster input, CPU graph/ROI execution with a priority-aware scheduler and bounded tile cache, and GPU resource infrastructure with a strict unary execution path. There is still no demonstrated end-to-end native RAW develop → tagged raster output path.
 - Priority is now end-to-end CPU RAW development and golden-stage tests, then raster output/ICC, preview tiers, validation and measurement of the existing bounded CPU graph-tile path, and target-camera image-quality tests. CPU scheduler/ROI tile execution is already implemented; do not schedule it as a new subsystem. GPU branch execution is not the next product milestone; keep existing unary execution and add GPU paths only behind CPU parity and measured benefit.
 - No runtime code changed in this audit-only branch. `main` remains untouched.
+
+
+## First integrated CPU DNG develop path — PR #85
+
+- [x] Add opt-in `raw-develop` feature composing Rawler decode, typed DNG tags, the guarded three-plane DNG adapter, pre-demosaic white balance, Bayer demosaic, camera-to-working conversion and scene-linear exposure.
+- [x] Support As Shot and explicit CCT/Duv white balance with linear sRGB, Rec.2020 and ProPhoto working primaries.
+- [x] Add synthetic DNG develop, non-DNG rejection, exposure-headroom, MHC sensor-space WB and optional RCD-path tests.
+- [ ] Add end-to-end golden-stage validation on real Canon/Nikon/Sony native RAW files; decode smoke fixtures alone are insufficient.
+- [ ] Build validated proprietary-RAW camera characterization from Rawler matrix/profile metadata without assuming DNG tags exist.
+- [ ] Apply active area, recommended crop, masked-area policy and EXIF orientation at explicit stages.
+- [ ] Add highlight reconstruction/sensor corrections where supported, then tagged raster output and output ICC embedding.
+
+The current vertical slice is DNG-only and stops at unclipped scene-linear working RGB. It does not complete the native Canon/Nikon/Sony RAW pipeline or the usable editor milestone.

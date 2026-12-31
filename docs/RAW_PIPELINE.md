@@ -127,3 +127,19 @@ The opt-in native target suite now covers five pinned samples: Canon EOS R CR3, 
 ## Current DNG adapter validation — 2026-12-31
 
 PR #81 merged the guarded `dng-color` adapter. It supports the validated three-plane ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance path. The official Adobe DNG SDK 1.7.1 build 2835 was executed in isolated Windows CI at 5000 K; all nine matrix coefficients matched the independent NewDay reference with maximum absolute delta `2.22e-16` (run `53007354789`). This is narrow matrix/interpolation parity, not full DNG/DCP conformance or camera-rendering accuracy. ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix, four-plane profiles and additional profile tables remain unsupported and must be rejected rather than approximated. The adapter stages metadata/math only; it is not yet wired into a complete RAW-to-working-space develop pipeline.
+
+
+## First integrated CPU DNG develop path — PR #85
+
+The opt-in Cargo feature `raw-develop` composes the existing Rawler decoder and guarded `dng-color` adapter into a first executable vertical slice:
+
+1. Decode a DNG Bayer file through `RawlerDecoder` and validate its sensor contract.
+2. Extract typed DNG tags and resolve the three-plane CFA color count.
+3. Build the guarded `rawcolor` camera profile. Unsupported ForwardMatrix, CameraCalibration-signature, ReductionMatrix and four-plane cases continue to fail closed.
+4. Resolve As Shot white balance from `AsShotNeutral` (or validated Rawler RGB gains when the DNG tag is absent), or resolve an explicit CCT/Duv setting.
+5. Apply the camera-native gains to normalized CFA samples **before** demosaic. This is required for MHC and nonlinear RCD; a post-demosaic RGB multiplier is not substituted.
+6. Run Bilinear, MHC or optional RCD Bayer demosaic, apply the camera-to-working-space matrix, then scene-linear exposure.
+
+Public entry points are `raw_develop::develop_dng_path` and `raw_develop::develop_dng_frame`. Supported working primaries are linear sRGB, Rec.2020 and ProPhoto. The result remains scene-linear and unclipped; no display transfer, tone curve, orientation, active-area/recommended-crop application, raster writer or output ICC embedding is performed.
+
+This is deliberately scoped to three-plane DNG Bayer inputs. It does **not** yet turn native proprietary Canon CR2/CR3, Nikon NEF/NRW or Sony ARW files into fully characterized working-space images. Rawler already decodes several pinned native fixtures, but a validated native camera-matrix/profile path and golden-stage color/image-quality comparisons are still required. Do not treat the generic Ricoh DNG parser fixture as a target-camera acceptance test.

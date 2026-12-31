@@ -276,13 +276,11 @@ pub fn demosaic(frame: &RawFrame, method: DemosaicMethod) -> Result<LinearRgbIma
 }
 
 /// Demosaic a normalized Bayer sensor frame using Ratio-Corrected Demosaicing.
-///
-/// Bilinear interpolation supplies the 4-pixel boundary that the upstream RCD
-/// algorithm does not compute. The scene-linear raw mosaic and RGB output remain
-/// floating-point; the optional GPL module does not apply display clipping.
 #[cfg(feature = "rawtherapee-rcd")]
-pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
-    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+fn demosaic_rcd_normalized(
+    frame: &RawFrame,
+    normalized: &[f32],
+) -> Result<LinearRgbImage, DemosaicError> {
     let cfa = frame
         .metadata
         .cfa
@@ -291,10 +289,6 @@ pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
         return Err(DemosaicError::UnsupportedCfa);
     }
-
-    // Upstream RCD 2.3's interpolation schedule is written for RGGB.
-    // Other Bayer phases retain the native bilinear implementation until a
-    // phase-normalization adapter with dedicated parity tests is added.
     if cfa.cells
         != [
             CfaColor::Red,
@@ -303,16 +297,12 @@ pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
             CfaColor::Blue,
         ]
     {
-        return demosaic_bilinear(frame);
+        return demosaic_bilinear_normalized(frame, normalized);
     }
+    let mut image = demosaic_bilinear_normalized(frame, normalized)?;
     let pattern = [0, 1, 1, 2];
-
-    let normalized = frame
-        .normalized_samples()
-        .map_err(DemosaicError::InvalidFrame)?;
-    let mut image = demosaic_bilinear(frame)?;
     newday_rcd::demosaic_in_place(
-        &normalized,
+        normalized,
         image.pixels_mut(),
         frame.metadata.width,
         frame.metadata.height,
@@ -322,12 +312,10 @@ pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
     Ok(image)
 }
 
-/// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
-///
-/// Black/white normalization is delegated to RawFrame::normalized_samples.
-/// No white balance, camera matrix, tone curve, display gamma or clipping is applied.
-pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
-    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+fn demosaic_bilinear_normalized(
+    frame: &RawFrame,
+    normalized: &[f32],
+) -> Result<LinearRgbImage, DemosaicError> {
     let cfa = frame
         .metadata
         .cfa
@@ -338,17 +326,19 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
     }
     let width = frame.metadata.width;
     let height = frame.metadata.height;
-    let normalized = frame
-        .normalized_samples()
-        .map_err(DemosaicError::InvalidFrame)?;
+    if normalized.len() != (width as usize).saturating_mul(height as usize) {
+        return Err(DemosaicError::InvalidFrame(RawError::InvalidBufferLength {
+            expected: (width as usize).saturating_mul(height as usize),
+            actual: normalized.len(),
+        }));
+    }
     let view = MosaicView {
-        samples: &normalized,
+        samples: normalized,
         width,
         height,
         cfa,
     };
     let mut pixels = Vec::with_capacity(normalized.len());
-
     for y in 0..height {
         for x in 0..width {
             pixels.push(bilinear_pixel(&view, x, y)?);
@@ -357,13 +347,10 @@ pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicErr
     LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image)
 }
 
-/// Demosaic a normalized Bayer sensor frame with the Malvar-He-Cutler 5x5 filters.
-///
-/// A two-pixel interior halo is required by the filters. The outer two pixel rows
-/// and columns use the bilinear reference to avoid synthetic edge extension.
-/// No white balance, camera matrix, tone curve, display gamma or clipping is applied.
-pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
-    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+fn demosaic_mhc_normalized(
+    frame: &RawFrame,
+    normalized: &[f32],
+) -> Result<LinearRgbImage, DemosaicError> {
     let cfa = frame
         .metadata
         .cfa
@@ -374,11 +361,14 @@ pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, Dem
     }
     let width = frame.metadata.width;
     let height = frame.metadata.height;
-    let normalized = frame
-        .normalized_samples()
-        .map_err(DemosaicError::InvalidFrame)?;
+    if normalized.len() != (width as usize).saturating_mul(height as usize) {
+        return Err(DemosaicError::InvalidFrame(RawError::InvalidBufferLength {
+            expected: (width as usize).saturating_mul(height as usize),
+            actual: normalized.len(),
+        }));
+    }
     let view = MosaicView {
-        samples: &normalized,
+        samples: normalized,
         width,
         height,
         cfa,
@@ -386,8 +376,6 @@ pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, Dem
     let vertical_kernel = transpose_kernel(&MHC_HORIZONTAL);
     let mut pixels = Vec::with_capacity(normalized.len());
 
-    // Images smaller than the 5x5 filter support have no MHC interior.
-    // In that case the bilinear boundary policy becomes the entire image.
     if width < 5 || height < 5 {
         for y in 0..height {
             for x in 0..width {
@@ -403,7 +391,6 @@ pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, Dem
                 pixels.push(bilinear_pixel(&view, x, y)?);
                 continue;
             }
-
             let own = normalized[y as usize * width as usize + x as usize];
             let pixel = match cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)? {
                 CfaColor::Red => [
@@ -443,8 +430,78 @@ pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, Dem
             pixels.push(pixel);
         }
     }
-
     LinearRgbImage::new(width, height, pixels).map_err(DemosaicError::Image)
+}
+
+/// Apply camera-native RGB gains to the normalized CFA mosaic before demosaicing.
+/// This ordering is required for MHC and nonlinear RCD; it also avoids relying on
+/// post-demosaic channel scaling to emulate sensor-space white balance.
+pub fn demosaic_with_white_balance(
+    frame: &RawFrame,
+    method: DemosaicMethod,
+    gains: [f32; 3],
+) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    if gains.iter().any(|gain| !gain.is_finite() || *gain <= 0.0) {
+        return Err(DemosaicError::InvalidFrame(RawError::InvalidWhiteBalance));
+    }
+    let cfa = frame
+        .metadata
+        .cfa
+        .as_ref()
+        .ok_or(DemosaicError::MissingCfa)?;
+    if !is_bayer(frame) || frame.metadata.components_per_pixel != 1 {
+        return Err(DemosaicError::UnsupportedCfa);
+    }
+    let width = frame.metadata.width;
+    let mut normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    for (index, sample) in normalized.iter_mut().enumerate() {
+        let x = (index % width as usize) as u32;
+        let y = (index / width as usize) as u32;
+        let gain = match cfa.color_at(x, y).ok_or(DemosaicError::UnsupportedCfa)? {
+            CfaColor::Red => gains[0],
+            CfaColor::Green => gains[1],
+            CfaColor::Blue => gains[2],
+            CfaColor::Extra | CfaColor::Monochrome => return Err(DemosaicError::UnsupportedCfa),
+        };
+        *sample *= gain;
+    }
+    match method {
+        DemosaicMethod::Bilinear => demosaic_bilinear_normalized(frame, &normalized),
+        DemosaicMethod::MalvarHeCutler => demosaic_mhc_normalized(frame, &normalized),
+        #[cfg(feature = "rawtherapee-rcd")]
+        DemosaicMethod::Rcd => demosaic_rcd_normalized(frame, &normalized),
+    }
+}
+
+/// Demosaic a normalized Bayer sensor frame using Ratio-Corrected Demosaicing.
+#[cfg(feature = "rawtherapee-rcd")]
+pub fn demosaic_rcd(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    demosaic_rcd_normalized(frame, &normalized)
+}
+
+/// Demosaic a normalized Bayer sensor frame with bilinear interpolation.
+pub fn demosaic_bilinear(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    demosaic_bilinear_normalized(frame, &normalized)
+}
+
+/// Demosaic a normalized Bayer sensor frame with Malvar-He-Cutler 5x5 filters.
+pub fn demosaic_malvar_he_cutler(frame: &RawFrame) -> Result<LinearRgbImage, DemosaicError> {
+    frame.validate().map_err(DemosaicError::InvalidFrame)?;
+    let normalized = frame
+        .normalized_samples()
+        .map_err(DemosaicError::InvalidFrame)?;
+    demosaic_mhc_normalized(frame, &normalized)
 }
 
 #[cfg(test)]
@@ -590,6 +647,40 @@ mod tests {
             demosaic_rcd(&small).unwrap(),
             demosaic_bilinear(&small).unwrap()
         );
+    }
+
+    #[test]
+    fn white_balance_gains_are_applied_to_observed_cfa_samples_before_mhc() {
+        let source = frame(rggb(), 12, 12);
+        let baseline = demosaic_malvar_he_cutler(&source).unwrap();
+        let gains = [2.0, 1.5, 0.5];
+        let balanced =
+            demosaic_with_white_balance(&source, DemosaicMethod::MalvarHeCutler, gains).unwrap();
+
+        for y in 0..source.metadata.height {
+            for x in 0..source.metadata.width {
+                let channel = match source
+                    .metadata
+                    .cfa
+                    .as_ref()
+                    .unwrap()
+                    .color_at(x, y)
+                    .unwrap()
+                {
+                    CfaColor::Red => 0,
+                    CfaColor::Green => 1,
+                    CfaColor::Blue => 2,
+                    _ => unreachable!(),
+                };
+                let index = (y * source.metadata.width + x) as usize;
+                let expected = baseline.pixels()[index][channel] * gains[channel];
+                let actual = balanced.pixels()[index][channel];
+                assert!(
+                    (actual - expected).abs() < 1e-6,
+                    "observed CFA value changed at ({x},{y}) channel {channel}: {actual} != {expected}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## Current state
 
-NewDay is a Rust-first, Windows-first non-destructive photo-editor project. The core now contains RAW sensor contracts and an optional Rawler decoder adapter, Bayer demosaic implementations (Bilinear, MHC and optional separately licensed RCD), typed DNG metadata parsing, a guarded three-plane DNG ColorMatrix/AnalogBalance adapter with Adobe DNG SDK numerical parity for the validated interpolation case, raster decoding and RGB-float ICC-to-linear-sRGB conversion, plus deterministic graph/ROI execution with a bounded CPU tile cache and priority-aware scheduler. The wgpu subsystem provides a strict unary RGBA32F execution path and resource-lifetime infrastructure. These are substantial foundations, not a complete end-to-end RAW editor: camera characterization is not yet applied through a complete RAW develop path, raster writing, document/history, catalog, desktop UI and packaging remain outstanding.
+NewDay is a Rust-first, Windows-first non-destructive photo-editor project. The core contains RAW sensor contracts and an optional Rawler decoder adapter, Bayer demosaic implementations (Bilinear, MHC and optional separately licensed RCD), typed DNG metadata parsing, and a guarded three-plane DNG ColorMatrix/AnalogBalance adapter with Adobe DNG SDK numerical parity for the validated interpolation case. The new opt-in `raw-develop` feature composes Rawler decode, DNG profile interpretation, pre-demosaic white balance, Bayer demosaic, camera-to-working-space conversion and scene-linear exposure for supported three-plane DNG Bayer inputs. Raster decoding and RGB-float ICC-to-linear-sRGB conversion are also available. Deterministic graph/ROI execution has a bounded CPU tile cache and priority-aware scheduler; the wgpu subsystem provides a strict unary RGBA32F execution path and resource-lifetime infrastructure. This is a first DNG-only vertical slice, not complete native RAW development: proprietary Canon/Nikon/Sony camera characterization, active-area/crop/orientation integration, raster writing, document/history, catalog, desktop UI and packaging remain outstanding.
 
 ## Target module boundaries
 
@@ -75,9 +75,9 @@ Current top-level licenses for darktable, RawTherapee and ART are GPL-family; Ra
 
 ### Current implementation priority
 
-1. Stabilize the MHC/Bilinear CPU demosaic contract and RAW sensor fixtures.
-2. Add raster import/export and explicit orientation handling.
-3. Integrate mature camera/DCP and ICC transforms through a maintained library, rather than inventing color management.
+1. Extend the new DNG-only `raw-develop` path to validated native Canon/Nikon/Sony RAW camera characterization, with intermediate golden-stage fixtures.
+2. Apply active-area, recommended-crop, masked-area and orientation metadata at explicit, tested pipeline stages.
+3. Add tagged raster output, output ICC embedding and preview quality tiers.
 4. Integrate high-quality noise reduction, sharpening and other photographic operations as graph nodes.
-5. Add a GPU backend by porting validated node kernels; do not make GPU the only execution path.
+5. Add GPU kernels only for validated operations with CPU parity; keep CPU as the correctness reference.
 6. Build the Windows shell, history and preview/export workflow over the existing graph/scheduler contracts.
