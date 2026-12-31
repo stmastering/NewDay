@@ -162,8 +162,11 @@ pub fn develop_dng_frame(
                     &working,
                     Cat::Bradford,
                 )
-            } else if frame.metadata.white_balance_rgb_applicable
-                && let Some(gains) = frame.metadata.camera_white_balance {
+            } else if frame.metadata.white_balance_rgb_applicable {
+                let gains = frame
+                    .metadata
+                    .camera_white_balance
+                    .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
                 WhiteBalance::from_coefficients(
                     &profile,
                     Vec3::new(
