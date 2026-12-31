@@ -472,3 +472,12 @@ The merge commit has no matching `push` workflow run returned by the Actions que
 - [x] Exact-head Windows Rust/GPU matrix passed on code commit `e20e1d35aa7cea2b1545724d903a99f88656f5bd` in run `52832439262`; real DNG fixture run `52832439324` also passed.
 
 A source review found that Rawler 0.8.0's DNG decoder constructs `RawImage` with an empty `dng_tags` map. Merged PR #78 (`ef50baa45acc348925d306c691fd50c05aa2b46c`) corrects this by parsing the DNG TIFF IFD tree through Rawler's public `GenericTiffReader`, then merging any additional tags supplied by Rawler. The real Ricoh GR III DNG (6112×4064) decodes as CFA; the fixture omits optional `CFAPlaneColor`, and NewDay correctly resolves the DNG default to three planes. Eight tags reach the typed profile parser, including both nine-coefficient ColorMatrices and illuminants 17/21. PR #78's exact-head Rust/GPU matrix and DNG fixture test passed. The post-merge combined fixture workflow then hit a transient raw.pixls.us connection timeout before downloading the first Nikon NEF; no decoder test ran. PR #79 adds bounded retry/backoff to the CC0 fixture downloads. Because raw.pixls.us remained unreachable across all five attempts, the combined external-fixture workflow is kept on scheduled/manual dispatch rather than gating code PRs or every main push; exact fixture validation remains available when the host recovers. Metadata-only: no matrix composition/interpolation, demosaic, RAW sensor boundary or GPU execution behavior changes.
+
+
+## DNG camera color processing — upstream evaluation (2026-12-31)
+
+- [x] Confirm DNG tag extraction from real Ricoh DNG and full post-merge Rust/GPU CI after PR #79.
+- [ ] Evaluate and prototype `rawcolor` as a dependency-free MIT OR Apache-2.0 3-plane camera-profile/WB engine; it supports dual-illuminant interpolation, CameraCalibration and ForwardMatrix but is not a complete 4-plane/ReductionMatrix implementation.
+- [ ] Reuse Rawler/DNGLab public DNG profile and matrix facilities where they fit the existing sensor-data boundary; audit exact API/version and LGPL-2.1 obligations.
+- [ ] Establish a separate 4-plane path covering ColorPlanes, CameraCalibration, ForwardMatrix and ReductionMatrix with independent reference fixtures.
+- [ ] Compare CPU outputs against Adobe DNG SDK reference behavior before wiring camera-to-working-space transforms into the render graph.
