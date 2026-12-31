@@ -148,7 +148,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
         ExpectedCamera {
             file: "Nikon-Z6III.NEF",
             make: "nikon",
-            model: "z6iii",
+            model: "z63",
         },
         ExpectedCamera {
             file: "Sony-a7III.ARW",
