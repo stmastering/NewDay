@@ -427,7 +427,7 @@ These are CPU-side profile and matrix operations. They introduce no shader, GPU 
 
 ## Adobe DNG SDK reference validation — 2026-12-31
 
-The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. The official SDK execution and matrix-level parity check are still pending.
+The official Adobe DNG SDK 1.7.1 build 2835 is acquired only inside an isolated Windows Actions runner for CPU-side DNG profile reference validation. The archive and CC0 fixture hashes are pinned in the audit workflow. No SDK code, binary, shader, GPU resource, cache entry, dispatch path or fan-out capability is added to NewDay. The validator build/reference workflow is a test-only CPU boundary; GPU behavior is unchanged and GPU fan-out remains disabled. Historical status at the time of this entry: SDK execution and matrix parity were pending. This was superseded by the completed PR #81 validation recorded below: run `53007354789` matched all nine coefficients at 5000 K with maximum absolute delta `2.22e-16`.
 
 
 ### SDK build follow-up (2026-12-31)
