@@ -35,7 +35,31 @@ pub enum DngColorAdapterError {
 
 impl std::fmt::Display for DngColorAdapterError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::Metadata(error) => write!(f, "DNG metadata validation failed: {error:?}"),
+            Self::UnsupportedColorPlanes(planes) => {
+                write!(f, "unsupported DNG ColorPlanes count: {planes}; expected 3")
+            }
+            Self::MissingField(tag) => write!(f, "required DNG tag {tag} is missing"),
+            Self::UnsupportedIlluminant(code) => {
+                write!(f, "unsupported DNG CalibrationIlluminant code: {code}")
+            }
+            Self::InvalidMatrixLength { tag, actual } => {
+                write!(f, "DNG tag {tag} has {actual} values; expected 9")
+            }
+            Self::InvalidNumericValue(tag) => {
+                write!(f, "DNG tag {tag} contains a non-finite or non-positive value")
+            }
+            Self::ForwardMatrixNotValidated => {
+                f.write_str("DNG ForwardMatrix is gated pending full transform parity validation")
+            }
+            Self::CameraCalibrationSignatureNotValidated => f.write_str(
+                "DNG CameraCalibration is gated pending camera/profile signature matching",
+            ),
+            Self::InconsistentDualIlluminantFields => {
+                f.write_str("DNG secondary illuminant fields are incomplete")
+            }
+        }
     }
 }
 
@@ -159,6 +183,12 @@ mod tests {
             Some(CalibrationIlluminant::D65)
         );
         assert_eq!(result.analog_balance.0, [1.1, 1.0, 0.95]);
+    }
+
+    #[test]
+    fn reports_why_forward_matrix_profiles_are_gated() {
+        let error = DngColorAdapterError::ForwardMatrixNotValidated;
+        assert!(error.to_string().contains("full transform parity validation"));
     }
 
     #[test]
