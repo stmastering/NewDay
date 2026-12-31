@@ -284,3 +284,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Windows CI run #1759 (ID `52936656506`) passed on exact code head `df64b454ccfde112c2c6523b0b216bcb49e369ee`: formatting, isolated regression, workspace/all-features tests, Clippy, GPU feature check and GPU feature tests.
 - Manual DNG fixture workflow run #17 (`52942039831`) passed on exact head `28dea984295f873811735ee10a735b437b768c47`: Ricoh GR III decoded as 6112×4064 with CFA, three color planes, two 9-value ColorMatrices and illuminants 17/21; the adapter returned finite coefficients at 5000 K. Independent Adobe DNG SDK numerical parity remains outstanding.
+
+
+## 2026-12-31 — Official Adobe DNG SDK reference acquisition (PR #81 validation)
+
+- Added an isolated Windows Actions audit workflow for the official Adobe DNG SDK 1.7.1 build 2835.
+- Verified the official archive (80,563,058 bytes; SHA-256 `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`) and the pinned Ricoh GR III DNG fixture SHA-256.
+- Inspected Adobe's shipped `LICENSE.txt` and `DNG_ReadMe.txt`; the documented Windows build configuration is Validate Release with Visual Studio and Clang tools.
+- The acquisition/license audit passed (Actions run `52987655817`). The subsequent official validator build/render run `52987973697` is in progress; no binary numerical parity is claimed yet.
+- SDK archive, source, binaries and rendered TIFF are kept outside the NewDay repository; only the audit log is retained as a short-lived Actions artifact.
