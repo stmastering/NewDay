@@ -252,7 +252,10 @@ pub mod raw {
         pub cfa: Option<CfaPattern>,
         pub black_levels: LevelMap,
         pub white_levels: LevelMap,
+        /// Positive RGB gains in Rawler's RGBE layout; the E slot is absent for ordinary Bayer RGB.
         pub camera_white_balance: Option<[f32; 4]>,
+        /// True only when the CFA/decoder plane mapping supports RGB gain application.
+        pub white_balance_rgb_applicable: bool,
         /// Decoder-provided XYZ-to-camera matrix; not yet a complete camera profile.
         pub xyz_to_camera: [[f32; 3]; 4],
         /// Per-illuminant camera matrices retained for dual-illuminant profiling.
@@ -498,6 +501,7 @@ pub mod raw {
                         values: vec![16383.0, 16383.0, 16383.0, 16383.0],
                     },
                     camera_white_balance: None,
+                    white_balance_rgb_applicable: false,
                     xyz_to_camera: [
                         [1.0, 0.0, 0.0],
                         [0.0, 1.0, 0.0],
@@ -710,6 +714,31 @@ pub mod raw {
                 },
             ];
             assert_eq!(f.validate(), Err(RawError::InvalidDngTag));
+        }
+
+        #[test]
+        fn accepts_rgb_white_balance_with_unused_nan_extra_plane() {
+            let mut f = frame();
+            f.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert!(f.validate().is_ok());
+        }
+
+        #[test]
+        fn rejects_invalid_rgb_white_balance_even_when_extra_is_unused() {
+            let mut f = frame();
+            f.metadata.camera_white_balance = Some([2.0, f32::NAN, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
+        }
+
+        #[test]
+        fn rejects_rgb_white_balance_application_for_non_rgb_cfa() {
+            let mut f = frame();
+            f.metadata.cfa.as_mut().unwrap().cells[3] = CfaColor::Extra;
+            f.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
         }
 
         #[test]
