@@ -1,0 +1,320 @@
+//! First integrated CPU RAW develop path for three-plane DNG Bayer sources.
+//!
+//! The pipeline deliberately stops at scene-linear working-space RGB. It does not
+//! apply a display transform, tone curve, clipping, orientation or export encoding.
+//! Unsupported DNG profile constructs are rejected by the existing guarded adapter.
+
+use std::path::Path;
+
+use rawcolor::{
+    camera::CameraProfile,
+    cat::Cat,
+    cct::TempTint,
+    math::Vec3,
+    rgb::RgbSpace,
+    wb::WhiteBalance,
+};
+
+use crate::{
+    demosaic::{self, DemosaicError, DemosaicMethod},
+    dng_color_adapter::{self, DngColorAdapterError},
+    dng_profile::{self, DngProfileError, DngProfileMetadata},
+    engine::{EngineError, LinearRgbImage},
+    raw::{RawDecoder, RawError, RawFrame},
+    rawler_adapter::RawlerDecoder,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawWorkingSpace {
+    LinearSrgb,
+    Rec2020,
+    ProPhoto,
+}
+
+impl RawWorkingSpace {
+    fn rawcolor(self) -> RgbSpace {
+        match self {
+            Self::LinearSrgb => RgbSpace::SRGB,
+            Self::Rec2020 => RgbSpace::REC2020,
+            Self::ProPhoto => RgbSpace::PROPHOTO,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WhiteBalanceSetting {
+    /// Use DNG AsShotNeutral when available, otherwise Rawler's validated RGB gains.
+    AsShot,
+    /// Explicit CCT in Kelvin and tint as Duv.
+    TemperatureTint { kelvin: f64, duv: f64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RawDevelopSettings {
+    pub demosaic: DemosaicMethod,
+    pub white_balance: WhiteBalanceSetting,
+    pub working_space: RawWorkingSpace,
+    pub exposure_stops: f32,
+}
+
+impl Default for RawDevelopSettings {
+    fn default() -> Self {
+        Self {
+            demosaic: DemosaicMethod::MalvarHeCutler,
+            white_balance: WhiteBalanceSetting::AsShot,
+            working_space: RawWorkingSpace::Rec2020,
+            exposure_stops: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RawDevelopError {
+    Raw(RawError),
+    Demosaic(DemosaicError),
+    DngProfile(DngProfileError),
+    DngColor(DngColorAdapterError),
+    MissingDngProfile,
+    MissingAsShotWhiteBalance,
+    UnsupportedDemosaicMethod,
+    InvalidExposure,
+    InvalidOutput(EngineError),
+}
+
+impl std::fmt::Display for RawDevelopError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for RawDevelopError {}
+
+impl From<RawError> for RawDevelopError {
+    fn from(value: RawError) -> Self { Self::Raw(value) }
+}
+impl From<DemosaicError> for RawDevelopError {
+    fn from(value: DemosaicError) -> Self { Self::Demosaic(value) }
+}
+impl From<DngProfileError> for RawDevelopError {
+    fn from(value: DngProfileError) -> Self { Self::DngProfile(value) }
+}
+impl From<DngColorAdapterError> for RawDevelopError {
+    fn from(value: DngColorAdapterError) -> Self { Self::DngColor(value) }
+}
+impl From<EngineError> for RawDevelopError {
+    fn from(value: EngineError) -> Self { Self::InvalidOutput(value) }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DevelopedRawImage {
+    /// Scene-linear pixels in the requested working RGB primaries. Values are not clipped.
+    pub image: LinearRgbImage,
+    pub make: String,
+    pub model: String,
+    pub working_space: RawWorkingSpace,
+    /// Green-normalized gains applied in camera RGB before the camera-to-working matrix.
+    pub white_balance_coefficients: [f32; 3],
+    /// Column-major camera-to-working matrix, matching rawcolor's GPU upload contract.
+    pub camera_to_working: [[f32; 3]; 3],
+    pub white_balance_temp_tint: (f64, f64),
+}
+
+/// Decode and develop a DNG file using Rawler and the guarded three-plane DNG adapter.
+pub fn develop_dng_path(
+    path: impl AsRef<Path>,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    let frame = RawlerDecoder.decode_sensor(path.as_ref())?;
+    develop_dng_frame(&frame, settings)
+}
+
+/// Develop a decoded DNG frame through normalization, Bayer demosaic, camera white
+/// balance, DNG camera characterization, working-space conversion and scene exposure.
+///
+/// White balance is applied after demosaic for the linear Bilinear/MHC algorithms;
+/// because those filters are linear and channel-separable, this is mathematically
+/// equivalent to applying the per-channel gains to the mosaic before reconstruction.
+/// Nonlinear RCD is intentionally rejected here until its pre-demosaic WB path is
+/// separately integrated and regression-tested.
+pub fn develop_dng_frame(
+    frame: &RawFrame,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    frame.validate()?;
+    if !settings.exposure_stops.is_finite() {
+        return Err(RawDevelopError::InvalidExposure);
+    }
+    match settings.demosaic {
+        DemosaicMethod::Bilinear | DemosaicMethod::MalvarHeCutler => {}
+        #[cfg(feature = "rawtherapee-rcd")]
+        DemosaicMethod::Rcd => return Err(RawDevelopError::UnsupportedDemosaicMethod),
+    }
+
+    let has_cfa = frame.metadata.cfa.is_some();
+    let color_planes = dng_profile::dng_color_plane_count(&frame.metadata.dng_tags, has_cfa)?
+        .ok_or(RawDevelopError::MissingDngProfile)?;
+    let metadata = DngProfileMetadata::from_tags(&frame.metadata.dng_tags)?;
+    let profile = dng_color_adapter::build_rawcolor_profile(&metadata, color_planes)?;
+    let working = settings.working_space.rawcolor();
+
+    let white_balance = match settings.white_balance {
+        WhiteBalanceSetting::AsShot => {
+            if let Some(neutral) = metadata.as_shot_neutral.as_deref() {
+                if neutral.len() != 3 || neutral.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+                    return Err(RawDevelopError::MissingAsShotWhiteBalance);
+                }
+                WhiteBalance::as_shot(
+                    &profile,
+                    Vec3::new(neutral[0], neutral[1], neutral[2]),
+                    &working,
+                    Cat::Bradford,
+                )
+            } else if let Some(gains) = frame.metadata.camera_white_balance {
+                WhiteBalance::from_coefficients(
+                    &profile,
+                    Vec3::new(f64::from(gains[0]), f64::from(gains[1]), f64::from(gains[2])),
+                    &working,
+                    Cat::Bradford,
+                )
+            } else {
+                return Err(RawDevelopError::MissingAsShotWhiteBalance);
+            }
+        }
+        WhiteBalanceSetting::TemperatureTint { kelvin, duv } => {
+            WhiteBalance::from_temp_tint(
+                &profile,
+                TempTint::new(kelvin, duv),
+                &working,
+                Cat::Bradford,
+            )
+        }
+    }
+    .map_err(|_| RawDevelopError::MissingAsShotWhiteBalance)?;
+
+    let gains = white_balance.coefficients_f32();
+    let matrix = white_balance.matrix_f32();
+    let mut image = demosaic::demosaic(frame, settings.demosaic)?;
+    for pixel in image.pixels_mut() {
+        let balanced = [
+            pixel[0] * gains[0],
+            pixel[1] * gains[1],
+            pixel[2] * gains[2],
+        ];
+        // rawcolor returns a column-major matrix: each inner array is one input column.
+        let converted = [
+            matrix[0][0] * balanced[0] + matrix[1][0] * balanced[1] + matrix[2][0] * balanced[2],
+            matrix[0][1] * balanced[0] + matrix[1][1] * balanced[1] + matrix[2][1] * balanced[2],
+            matrix[0][2] * balanced[0] + matrix[1][2] * balanced[1] + matrix[2][2] * balanced[2],
+        ];
+        if converted.iter().any(|value| !value.is_finite()) {
+            return Err(RawDevelopError::InvalidExposure);
+        }
+        *pixel = converted;
+    }
+    image.apply_exposure(settings.exposure_stops)?;
+
+    Ok(DevelopedRawImage {
+        image,
+        make: frame.metadata.make.clone(),
+        model: frame.metadata.model.clone(),
+        working_space: settings.working_space,
+        white_balance_coefficients: gains,
+        camera_to_working: matrix,
+        white_balance_temp_tint: (
+            white_balance.temp_tint.cct,
+            white_balance.temp_tint.duv,
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::raw::{
+        CfaColor, CfaPattern, LevelMap, Orientation, RawDngTag, RawDngTagValue, RawMetadata,
+    };
+
+    fn test_frame() -> RawFrame {
+        let rational = |numerator, denominator| crate::raw::RawRational { numerator, denominator };
+        RawFrame {
+            metadata: RawMetadata {
+                make: "Test".into(),
+                model: "DNG Bayer".into(),
+                width: 8,
+                height: 8,
+                bits_per_sample: 12,
+                components_per_pixel: 1,
+                cfa: Some(CfaPattern {
+                    width: 2,
+                    height: 2,
+                    cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue],
+                }),
+                black_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![0.0] },
+                white_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![4095.0] },
+                camera_white_balance: None,
+                xyz_to_camera: [[0.0; 3]; 4],
+                color_matrices: vec![],
+                dng_tags: vec![
+                    RawDngTag { tag: 50706, value: RawDngTagValue::Byte(vec![1, 4, 0, 0]) },
+                    RawDngTag { tag: 50710, value: RawDngTagValue::Byte(vec![0, 1, 2]) },
+                    RawDngTag { tag: 50721, value: RawDngTagValue::Rational(vec![
+                        rational(1,1), rational(0,1), rational(0,1),
+                        rational(0,1), rational(1,1), rational(0,1),
+                        rational(0,1), rational(0,1), rational(1,1),
+                    ])},
+                    RawDngTag { tag: 50728, value: RawDngTagValue::Rational(vec![
+                        rational(1,1), rational(1,1), rational(1,1),
+                    ])},
+                    RawDngTag { tag: 50778, value: RawDngTagValue::Short(vec![17]) },
+                ],
+                active_area: None,
+                recommended_crop: None,
+                masked_areas: vec![],
+                orientation: Orientation::Normal,
+            },
+            samples: (0..64).map(|i| 512 + (i % 16) as u16 * 128).collect(),
+        }
+    }
+
+    #[test]
+    fn dng_develop_connects_existing_stages_without_display_clipping() {
+        let result = develop_dng_frame(&test_frame(), RawDevelopSettings::default()).unwrap();
+        assert_eq!((result.image.width(), result.image.height()), (8, 8));
+        assert_eq!(result.make, "Test");
+        assert_eq!(result.model, "DNG Bayer");
+        assert_eq!(result.working_space, RawWorkingSpace::Rec2020);
+        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
+        assert!(result.image.pixels().iter().flatten().any(|v| *v > 0.0));
+    }
+
+    #[test]
+    fn temperature_tint_override_is_applied_and_exposure_is_scene_linear() {
+        let settings = RawDevelopSettings {
+            white_balance: WhiteBalanceSetting::TemperatureTint { kelvin: 5200.0, duv: 0.0 },
+            exposure_stops: 1.0,
+            ..RawDevelopSettings::default()
+        };
+        let result = develop_dng_frame(&test_frame(), settings).unwrap();
+        assert!((result.white_balance_temp_tint.0 - 5200.0).abs() < 1.0);
+        assert!(result.image.pixels().iter().flatten().any(|v| *v > 1.0));
+    }
+
+    #[test]
+    fn rejects_non_dng_frames_instead_of_guessing_camera_color() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.retain(|tag| tag.tag != 50706);
+        assert_eq!(
+            develop_dng_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::MissingDngProfile)
+        );
+    }
+
+    #[cfg(feature = "rawtherapee-rcd")]
+    #[test]
+    fn nonlinear_rcd_is_not_silently_run_with_post_demosaic_white_balance() {
+        let settings = RawDevelopSettings { demosaic: DemosaicMethod::Rcd, ..RawDevelopSettings::default() };
+        assert_eq!(
+            develop_dng_frame(&test_frame(), settings),
+            Err(RawDevelopError::UnsupportedDemosaicMethod)
+        );
+    }
+}
