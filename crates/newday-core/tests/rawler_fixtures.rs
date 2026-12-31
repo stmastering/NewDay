@@ -331,12 +331,11 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
             path.display()
         );
 
-        // Check rawcolor's own reciprocal-CCT interpolation mechanics against
-        // a scalar expression. This is not yet Adobe DNG SDK parity: Adobe's
-        // DNG SDK maps CalibrationIlluminant 17/21 to nominal 2850/6500 K
-        // (dng_camera_profile.cpp::IlluminantToTemperature). Log that separate
-        // reference below so the two illuminant-temperature models are visible.
-        // CameraCalibration is absent, so XYZtoCamera reduces to AB * CM.
+        // Independently apply Adobe DNG SDK's reciprocal-CCT interpolation
+        // using its nominal CalibrationIlluminant temperatures. The adapter
+        // maps DNG illuminant codes to those temperatures before calling
+        // rawcolor. CameraCalibration is absent, so XYZtoCamera reduces to
+        // AB * CM for this fixture.
         assert_eq!(profile.calibration_illuminant_1, Some(17));
         assert_eq!(profile.calibration_illuminant_2, Some(21));
         let cm1 = profile.color_matrix_1.as_deref().unwrap();
@@ -387,6 +386,10 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         println!(
             "DNG SDK reference temperatures: t1={} t2={} weight1={}; rawcolor illuminant CCTs: t1={} t2={} weight1={}",
             sdk_t1, sdk_t2, sdk_weight_1, t1, t2, weight_1
+        );
+        println!(
+            "DNG SDK source inputs: ColorMatrix1={:?} ColorMatrix2={:?} AnalogBalance={:?}",
+            cm1, cm2, analog_balance
         );
         for (row, actual_row) in xyz_to_camera.rows.iter().enumerate() {
             for (column, actual_value) in actual_row.iter().enumerate() {
