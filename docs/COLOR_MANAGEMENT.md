@@ -51,8 +51,8 @@ Rawler/DNGLab is already present for RAW decoding and is LGPL-2.1; prefer its pu
 
 The optional `dng-color` feature adapts validated three-plane DNG metadata to the upstream `rawcolor 0.1.1` color-science implementation. It preserves the sensor-domain boundary: white balance and camera transforms are calculated for later pipeline stages; this adapter does not mutate or develop RAW sensor samples.
 
-- Supports 3×3 ColorMatrix1/2, dual-illuminant reciprocal-temperature interpolation, optional 3×3 ForwardMatrix and three-channel AnalogBalance.
-- A single available ForwardMatrix is supplied to both illuminant endpoints, matching Adobe DNG SDK behavior when only one matrix is present.
+- Supports 3×3 ColorMatrix1/2, dual-illuminant reciprocal-temperature interpolation and three-channel AnalogBalance.
+- Profiles containing either ForwardMatrix are rejected until the complete DNG white-balance transform is independently validated; the upstream crate's direct ForwardMatrix path is not assumed to be equivalent.
 - Unknown/unsupported illuminant codes fail explicitly.
 - Four-plane profiles are rejected, never truncated.
 - CameraCalibration is currently rejected until CameraCalibrationSignature matching is implemented; ReductionMatrix is not yet parsed or applied.
