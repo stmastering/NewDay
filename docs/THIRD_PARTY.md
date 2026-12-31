@@ -47,3 +47,15 @@ non-commercial project if its obligations can be met and documented.
 ## Native RAW test fixtures
 
 The opt-in target-camera fixture suite uses CC0 1.0 sample files distributed by tellodaniel/revelraw-sample-raw-files (release v1), with SHA-256 values pinned in scripts/validate-target-camera-fixtures.ps1: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. The repository README identifies these sample photographs as CC0 1.0. Re-check the upstream license statement and embedded metadata before any redistribution. These files are downloaded into the runner temp directory and are not committed to NewDay's Git history.
+
+
+## Reference-only source: Adobe DNG SDK
+
+The Adobe DNG SDK source was consulted as an algorithmic reference for the DNG ColorMatrix path, specifically nominal `CalibrationIlluminant` temperature mapping, `NormalizeColorMatrix` (PCS D50 scale guard and four-decimal rounding), and reciprocal-temperature interpolation. NewDay does not link to, bundle, or redistribute the Adobe SDK, its binaries, or copied source files. The Rust implementation and scalar reference tests were written independently from the documented/source-observed behavior.
+
+Reference locations:
+- `source/dng_camera_profile.cpp`: `IlluminantToTemperature` and `NormalizeColorMatrix`.
+- `source/dng_color_spec.cpp`: `FindXYZtoCamera` reciprocal-temperature interpolation.
+- Public SDK availability and licensing information: https://www.adobe.com/support/downloads/dng/dng_sdk.html
+
+This is a reference-only provenance note, not a third-party runtime dependency. Reassess the current official SDK version and license terms before any future code or binary reuse.
