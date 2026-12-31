@@ -539,3 +539,10 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [x] Verify pinned SHA-256 for all five downloaded assets and validate single-channel CFA sensor samples, dimensions, variation and finite normalized samples.
 - [x] Correct the Nikon model assertion to accept Rawler's actual normalized identifier `z63`; no decoder change was required.
 - [ ] Expand native fixtures across additional camera bodies, sensor modes and compression variants before making broad brand-wide support claims.
+
+
+## Exact-head Rust/GPU CI confirmation — 2026-12-31
+
+- [x] Full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`: push run #1829 / `52975105410` (formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+- [x] Documentation-only finalization commit `e6d50cbec3b7c9463e318ccbf0997db75ef84dbc` passed push CI #1834 / `52975547777` and PR CI #1835 / `52975558733`.
+- [ ] Independent Adobe DNG SDK matrix reference comparison remains the outstanding numerical acceptance gate before PR #81 can be merged.
