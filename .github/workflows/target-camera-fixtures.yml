@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - work/rawcolor-three-plane-adapter-v1
+      - work/native-raw-metadata-audit-v1
     paths:
       - '.github/workflows/target-camera-fixtures.yml'
       - 'crates/newday-core/**'
@@ -29,6 +30,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: target-camera-fixture-manifest
-          path: ${{ runner.temp }}/newday-target-camera-cc0/SHA256SUMS.csv
+          path: |
+            ${{ runner.temp }}/newday-target-camera-cc0/SHA256SUMS.csv
+            ${{ runner.temp }}/newday-target-camera-cc0/RAW-CAMERA-METADATA-AUDIT.txt
           if-no-files-found: ignore
           retention-days: 30

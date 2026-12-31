@@ -8,6 +8,17 @@ Next native-RAW work must establish decoder-specific matrix semantics and proven
 
 The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. This is pre-merge PR CI; do not represent it as a post-merge main CI run.
 
+
+
+## Native RAW metadata and RGB white-balance audit — PR #87
+
+The exact-head five-camera Windows fixture workflow `53045466461` passed on commit `d7451048f294e6de4c14e0447620ebbd2ac1943c`; artifact `18361474516` contains `RAW-CAMERA-METADATA-AUDIT.txt` and the fixture SHA-256 manifest. The five fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) decode to one-plane RGGB mosaics.
+
+Rawler 0.8.0 exposes `wb_coeffs` in RGBE layout. On these ordinary RGB Bayer files the first three channels are finite positive multipliers and the fourth E slot is `NaN` because there is no fourth plane. The NewDay adapter validates RGB independently, and marks WB applicable only if `components_per_pixel == 1`, the Rawler CFA is RGB, the plane-color mapping is exactly `[R,G,B]`, and the first three gains are finite and positive. The final artifact confirms this for all five. WB is applied to normalized CFA samples before demosaic. If a valid DNG `AsShotNeutral` exists it remains authoritative; decoder WB is only the fallback.
+
+The five fixtures' 4×3 `xyz_to_camera` values remain all-zero. Their finite/nonzero per-illuminant 3×3 `color_matrix` entries are Rawler camera-database observations, not proof of a proprietary camera profile and not automatically interchangeable with embedded DNG profile tags. Do not feed them into the DNG `rawcolor` profile builder or create a native camera-to-working transform until source provenance, direction, normalization, channel mapping, illuminant semantics and camera/mode identity are validated. The 16-bit decoder/config bit-depth field does not establish true sensor precision. This is still decoder/WB metadata coverage, not native color-rendering or image-quality validation.
+
+Exact-head CI passed on the final PR head: push workflow `53045466473` and PR workflow `53045470975` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
 ## Required stages
 
 1. Container parsing and metadata extraction.

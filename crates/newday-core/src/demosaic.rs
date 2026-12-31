@@ -543,6 +543,7 @@ mod tests {
                     values: vec![1000.0],
                 },
                 camera_white_balance: None,
+                white_balance_rgb_applicable: false,
                 xyz_to_camera: [[1.0, 0.0, 0.0]; 4],
                 color_matrices: vec![],
                 dng_tags: vec![],

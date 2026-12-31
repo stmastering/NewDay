@@ -1,3 +1,14 @@
+## Native RAW audit results — 2027-01-01
+
+The five target fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) all decode successfully to one-plane RGGB Bayer frames. Rawler supplies finite positive RGB WB gains in RGBE layout; its fourth E slot is `NaN` because these samples contain no fourth color plane. NewDay now validates the first three gains and explicitly validates the single-plane `[R,G,B]` plane mapping before marking WB applicable. The final per-camera report confirms `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five.
+
+Rawler's 4×3 `xyz_to_camera` remains zero-filled for every fixture. The two finite/nonzero 3×3 records for illuminants 17 and 21 are loaded from Rawler's camera database. Their appearance in metadata does not prove that they may be used directly as a proprietary RAW camera profile or as DNG-tag-equivalent matrices. Native color rendering remains unvalidated.
+
+- Exact-head Windows push Rust/GPU workflow `53045466473` passed on `d7451048f294e6de4c14e0447620ebbd2ac1943c`, including formatting, cancellation regression, workspace tests, Clippy and GPU checks/tests.
+- Exact-head PR Rust/GPU workflow `53045470975` passed on the same head.
+- Exact-head Windows five-camera fixture workflow `53045466461` passed; audit artifact `18361474516` contains `RAW-CAMERA-METADATA-AUDIT.txt` and `SHA256SUMS.csv`.
+- PR #87 remains open at this audit snapshot; it is not merged.
+- Next: inspect the pinned Rawler 0.8.0 per-format color-metadata population and compare it with a second decoder on the same fixtures before defining any native profile contract.
 ## Post-PR #85 main-branch status — 2026-12-31
 
 Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.

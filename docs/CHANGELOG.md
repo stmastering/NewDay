@@ -1,3 +1,11 @@
+## 2027-01-01 — Native RAW RGB white-balance contract and fixture validation
+
+- Corrected Rawler RGBE interpretation: the RGB gains are valid when finite and positive; the fourth `E` slot is an unused extra-plane marker for ordinary RGB Bayer and may be `NaN`.
+- NewDay now accepts/applies Rawler WB only when the decoded frame is a single-plane RGB Bayer CFA with matching `[R,G,B]` plane mapping. Additional/non-RGB CFA layouts remain fail-closed.
+- DNG `AsShotNeutral` retains priority over decoder WB; tests explicitly remove tag 50728 when testing the Rawler fallback path.
+- Exact-head push Rust/GPU CI `53045466473` and PR Rust/GPU CI `53045470975` passed on `d7451048f294e6de4c14e0447620ebbd2ac1943c`: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Exact-head five-camera fixture workflow `53045466461` passed and uploaded artifact `18361474516`. All five cameras report valid RGB gains and `WB_NEW_DAY_WB_RGB_APPLICABLE=true`; the E slot remains non-finite by design.
+- The 4×3 `xyz_to_cam` matrix is zero-filled for all five. Camera-database `color_matrix` entries remain observations only, not validated native color transforms. No native proprietary camera profile or image-quality claim is introduced.
 ## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
 
 - PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.

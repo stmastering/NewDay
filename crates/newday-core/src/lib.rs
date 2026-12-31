@@ -252,7 +252,10 @@ pub mod raw {
         pub cfa: Option<CfaPattern>,
         pub black_levels: LevelMap,
         pub white_levels: LevelMap,
+        /// Positive RGB gains in Rawler's RGBE layout; the E slot is absent for ordinary Bayer RGB.
         pub camera_white_balance: Option<[f32; 4]>,
+        /// True only when the CFA/decoder plane mapping supports RGB gain application.
+        pub white_balance_rgb_applicable: bool,
         /// Decoder-provided XYZ-to-camera matrix; not yet a complete camera profile.
         pub xyz_to_camera: [[f32; 3]; 4],
         /// Per-illuminant camera matrices retained for dual-illuminant profiling.
@@ -365,9 +368,26 @@ pub mod raw {
                 }
             }
             if let Some(wb) = m.camera_white_balance {
-                if wb.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+                if wb[..3].iter().any(|v| !v.is_finite() || *v <= 0.0) {
                     return Err(RawError::InvalidWhiteBalance);
                 }
+            }
+            if m.white_balance_rgb_applicable
+                && (m.camera_white_balance.is_none()
+                    || m.components_per_pixel != 1
+                    || !m.cfa.as_ref().is_some_and(|cfa| {
+                        let red = cfa.cells.iter().filter(|c| **c == CfaColor::Red).count();
+                        let green = cfa.cells.iter().filter(|c| **c == CfaColor::Green).count();
+                        let blue = cfa.cells.iter().filter(|c| **c == CfaColor::Blue).count();
+                        red == 1
+                            && green == 2
+                            && blue == 1
+                            && cfa.cells.iter().all(|color| {
+                                matches!(color, CfaColor::Red | CfaColor::Green | CfaColor::Blue)
+                            })
+                    }))
+            {
+                return Err(RawError::InvalidWhiteBalance);
             }
             if m.xyz_to_camera
                 .iter()
@@ -498,6 +518,7 @@ pub mod raw {
                         values: vec![16383.0, 16383.0, 16383.0, 16383.0],
                     },
                     camera_white_balance: None,
+                    white_balance_rgb_applicable: false,
                     xyz_to_camera: [
                         [1.0, 0.0, 0.0],
                         [0.0, 1.0, 0.0],
@@ -710,6 +731,31 @@ pub mod raw {
                 },
             ];
             assert_eq!(f.validate(), Err(RawError::InvalidDngTag));
+        }
+
+        #[test]
+        fn accepts_rgb_white_balance_with_unused_nan_extra_plane() {
+            let mut f = frame();
+            f.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert!(f.validate().is_ok());
+        }
+
+        #[test]
+        fn rejects_invalid_rgb_white_balance_even_when_extra_is_unused() {
+            let mut f = frame();
+            f.metadata.camera_white_balance = Some([2.0, f32::NAN, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
+        }
+
+        #[test]
+        fn rejects_rgb_white_balance_application_for_non_rgb_cfa() {
+            let mut f = frame();
+            f.metadata.cfa.as_mut().unwrap().cells[3] = CfaColor::Extra;
+            f.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+            f.metadata.white_balance_rgb_applicable = true;
+            assert_eq!(f.validate(), Err(RawError::InvalidWhiteBalance));
         }
 
         #[test]
