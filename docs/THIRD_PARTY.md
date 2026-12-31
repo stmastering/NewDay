@@ -42,3 +42,8 @@ Camera DCP profiles and monitor/output ICC profiles must not be conflated.
 Prefer correctness, reproducibility, supported camera coverage and maintainability
 over minimizing dependency count. A copyleft dependency is acceptable for this
 non-commercial project if its obligations can be met and documented.
+
+
+## Native RAW test fixtures
+
+The opt-in target-camera fixture suite uses CC0 1.0 sample files distributed by tellodaniel/revelraw-sample-raw-files (release v1), with SHA-256 values pinned in scripts/validate-target-camera-fixtures.ps1: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. The repository README identifies these sample photographs as CC0 1.0. Re-check the upstream license statement and embedded metadata before any redistribution. These files are downloaded into the runner temp directory and are not committed to NewDay's Git history.
