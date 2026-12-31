@@ -252,15 +252,15 @@ mod tests {
         let cm1 = metadata.color_matrix_1.as_deref().unwrap();
         let cm2 = metadata.color_matrix_2.as_deref().unwrap();
         let actual = result.xyz_to_camera_at_cct(midpoint_cct);
-        for row in 0..3 {
-            for column in 0..3 {
+        for (row, actual_row) in actual.rows.iter().enumerate() {
+            for (column, actual_value) in actual_row.iter().enumerate() {
                 let index = row * 3 + column;
                 let interpolated = weight_1 * cm1[index] + (1.0 - weight_1) * cm2[index];
                 let expected = analog_balance[row] * interpolated;
                 assert!(
-                    (actual.rows[row][column] - expected).abs() < 1e-12,
+                    (actual_value - expected).abs() < 1e-12,
                     "matrix mismatch at [{row}][{column}]: {} vs {}",
-                    actual.rows[row][column],
+                    actual_value,
                     expected
                 );
             }
