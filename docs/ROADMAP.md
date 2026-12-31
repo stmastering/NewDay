@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-31. Latest code merge: PR #79 at `29b75cb72f4b850566781119c44f9141a3c8f4d9`; documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
+Updated 2026-12-31. Latest code merge: PR #84 at `54e5b1775a379612264d825bb327184b72013100` (core readiness audit and documentation correction). Current feature work: PR #85, `work/raw-develop-pipeline-foundation-v1` (initial integrated CPU DNG develop path; awaiting merge).
 
 ## Core foundation
 
