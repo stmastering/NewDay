@@ -259,3 +259,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - PR #79 squash merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9`.
 - Post-merge Windows Rust/GPU CI run `52932622154` passed formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - External D850 fixture download/decode remains unverified after the hosting timeout; no decoder success is claimed.
+
+
+## 2026-12-31 — Guarded three-plane DNG color adapter (working branch)
+
+- Added optional `dng-color` feature backed by upstream `rawcolor 0.1.1` (MIT OR Apache-2.0; zero runtime dependencies).
+- Added three-plane conversion from validated DNG ColorMatrix1/2, CalibrationIlluminant1/2, ForwardMatrix1/2 and AnalogBalance metadata to a `rawcolor::CameraProfile`.
+- A single available ForwardMatrix is reused for both dual-illuminant endpoints; unsupported illuminants and four-plane profiles are rejected explicitly.
+- CameraCalibration is deliberately rejected pending CameraCalibrationSignature matching; ReductionMatrix and four-plane transforms remain future work.
+- CPU-side only; RAW sensor samples and GPU execution are unchanged. Exact-head CI and independent numerical parity validation are pending.
