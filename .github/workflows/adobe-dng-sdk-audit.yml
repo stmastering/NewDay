@@ -20,57 +20,104 @@ jobs:
   audit-official-sdk:
     runs-on: windows-latest
     steps:
-      - name: Download official Adobe SDK archive
+      - name: Download official Adobe SDK archive and CC0 DNG fixture
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $uri = "https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip"
-          $archive = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-official.zip"
-          $response = Invoke-WebRequest -Uri $uri -OutFile $archive -TimeoutSec 300 -Headers @{
+          $sdkUri = "https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip"
+          $sdkArchive = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-official.zip"
+          Invoke-WebRequest -Uri $sdkUri -OutFile $sdkArchive -TimeoutSec 300 -Headers @{
             "User-Agent" = "NewDay-DNG-SDK-reference-audit"
             "Referer" = "https://www.adobe.com/support/downloads/dng/dng_sdk.html"
           }
-          $item = Get-Item $archive
-          if ($item.Length -lt 100000) {
-            throw "Official SDK download is unexpectedly small ($($item.Length) bytes)."
+          $sdkBytes = (Get-Item $sdkArchive).Length
+          if ($sdkBytes -lt 100000) { throw "Official SDK archive unexpectedly small: $sdkBytes bytes." }
+          $sdkHash = (Get-FileHash -Algorithm SHA256 $sdkArchive).Hash.ToLowerInvariant()
+          $sdkRoot = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk"
+          Expand-Archive -LiteralPath $sdkArchive -DestinationPath $sdkRoot -Force
+          $sdkDir = Join-Path $sdkRoot "dng_sdk_1_7_1"
+          if (-not (Test-Path (Join-Path $sdkDir "LICENSE.txt"))) { throw "SDK LICENSE.txt is missing." }
+          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
+          $fixtureUri = "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Ricoh-GR-III.DNG"
+          Invoke-WebRequest -Uri $fixtureUri -OutFile $fixture -TimeoutSec 180 -Headers @{
+            "User-Agent" = "NewDay-DNG-SDK-reference-audit"
           }
-          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
-          try {
-            $entries = @($zip.Entries | ForEach-Object { $_.FullName } | Sort-Object)
-            $licenseEntries = @($zip.Entries | Where-Object {
-              $_.FullName -match '(?i)(license|copyright|readme|notice|patent|eula|terms)'
-            })
-            $buildEntries = @($zip.Entries | Where-Object {
-              $_.FullName -match '(?i)(\.sln$|\.vcxproj$|CMakeLists\.txt$|makefile$|\.mak$|meson\.build$|dng_validate\.cpp$)'
-            })
-            $lines = @(
-              "Source URL: $uri"
-              "Downloaded UTC: $([DateTime]::UtcNow.ToString('o'))"
-              "Archive bytes: $($item.Length)"
-              "Archive SHA-256: $hash"
-              "Archive entries: $($entries.Count)"
-              ""
-              "License / notice / readme candidates:"
-            ) + @($licenseEntries | ForEach-Object { $_.FullName }) + @("", "Build-system / validator candidates:") + @($buildEntries | ForEach-Object { $_.FullName }) + @("", "Top-level archive entries:") + @($entries | Where-Object { ($_ -split '/').Count -le 2 })
-            $audit = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt"
-            $lines | Set-Content -Path $audit -Encoding UTF8
-            Write-Host ($lines -join "`n")
-            if ($licenseEntries.Count -eq 0) {
-              Write-Warning "No obvious license/notice file name was found; inspect the full archive contents manually."
-            }
-            if ($buildEntries.Count -eq 0) {
-              Write-Warning "No obvious Windows build project or dng_validate source was found."
-            }
-          }
-          finally {
-            $zip.Dispose()
-          }
-      - name: Upload archive audit only (never the SDK)
+          $fixtureHash = (Get-FileHash -Algorithm SHA256 $fixture).Hash.ToLowerInvariant()
+          $expectedFixtureHash = "05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e"
+          if ($fixtureHash -ne $expectedFixtureHash) { throw "DNG fixture SHA-256 mismatch: $fixtureHash" }
+          $audit = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt"
+          @(
+            "Official source: $sdkUri"
+            "SDK archive bytes: $sdkBytes"
+            "SDK archive SHA-256: $sdkHash"
+            "SDK version directory: $sdkDir"
+            "DNG fixture: $fixtureUri"
+            "DNG fixture SHA-256: $fixtureHash"
+            ""
+            "=== Adobe LICENSE.txt (first 200 lines) ==="
+          ) | Set-Content -Path $audit -Encoding UTF8
+          Get-Content (Join-Path $sdkDir "LICENSE.txt") -TotalCount 200 | Add-Content -Path $audit
+          Add-Content -Path $audit "=== DNG_ReadMe.txt (first 160 lines) ==="
+          Get-Content (Join-Path $sdkDir "DNG_ReadMe.txt") -TotalCount 160 | Add-Content -Path $audit
+          Add-Content -Path $audit "=== Windows validator solution ==="
+          $solution = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate.sln"
+          if (-not (Test-Path $solution)) { throw "Official dng_validate.sln not found." }
+          Add-Content -Path $audit $solution
+          Add-Content -Path $audit "=== dng_validate project build properties ==="
+          Get-Content (Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj") |
+            Select-String -Pattern "ConfigurationType|PlatformToolset|TargetName|AdditionalDependencies|AdditionalIncludeDirectories|PreprocessorDefinitions" |
+            ForEach-Object { $_.Line } | Add-Content -Path $audit
+          Write-Host "SDK SHA-256: $sdkHash"
+          Write-Host "Fixture SHA-256: $fixtureHash"
+          Write-Host "Official SDK license and build files extracted for audit."
+      - name: Build official Adobe dng_validate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $solution = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate.sln"
+          msbuild $solution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
+          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
+            Where-Object { $_.FullName -match '(?i)release' } |
+            Select-Object -First 1
+          if (-not $validator) { throw "Built dng_validate.exe was not found." }
+          "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          & $validator.FullName
+          if ($LASTEXITCODE -eq 0) { throw "dng_validate unexpectedly returned success without an input file; expected usage exit." }
+          Write-Host "Official Adobe validator executable built: $($validator.FullName)"
+      - name: Run official Adobe DNG validation and floating-point render
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
+            Where-Object { $_.FullName -match '(?i)release' } |
+            Select-Object -First 1
+          $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
+          $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
+          & $validator.FullName -v -32 -tif $render $fixture 2>&1 |
+            Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-validator.log")
+          if ($LASTEXITCODE -ne 0) { throw "Official Adobe DNG validator/render failed: $LASTEXITCODE" }
+          if (-not (Test-Path $render)) { throw "Adobe SDK did not produce the floating-point TIFF." }
+          $renderItem = Get-Item $render
+          $renderHash = (Get-FileHash -Algorithm SHA256 $render).Hash.ToLowerInvariant()
+          @(
+            ""
+            "=== Official Adobe dng_validate result ==="
+            "Validator: $($validator.FullName)"
+            "Rendered TIFF bytes: $($renderItem.Length)"
+            "Rendered TIFF SHA-256: $renderHash"
+          ) | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
+          Write-Host "Adobe SDK floating-point render bytes: $($renderItem.Length)"
+          Write-Host "Adobe SDK floating-point render SHA-256: $renderHash"
+      - name: Upload audit and validator log only (never SDK files or render)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: adobe-dng-sdk-acquisition-audit
-          path: ${{ runner.temp }}/adobe-dng-sdk-audit.txt
+          path: |
+            ${{ runner.temp }}/adobe-dng-sdk-audit.txt
+            ${{ runner.temp }}/adobe-dng-sdk-validator.log
           if-no-files-found: warn
           retention-days: 14
