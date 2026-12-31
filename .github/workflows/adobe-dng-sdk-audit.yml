@@ -69,6 +69,17 @@ jobs:
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
+      - name: Build bundled Adobe XMP static libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $coreSolution = Join-Path $sdkDir "xmp/toolkit/XMPCore/build/CMake64Static_VC16/XMPCore64.sln"
+          $filesSolution = Join-Path $sdkDir "xmp/toolkit/XMPFiles/build/CMake64Static_VC16/XMPFiles64.sln"
+          msbuild $coreSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMPCore static library build failed: $LASTEXITCODE" }
+          msbuild $filesSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMPFiles static library build failed: $LASTEXITCODE" }
       - name: Build official Adobe JPEG XL dependencies
         shell: pwsh
         run: |
@@ -96,22 +107,8 @@ jobs:
             [void]$reference.AppendChild($setConfiguration)
             [void]$reference.AppendChild($setPlatform)
           }
-          foreach ($sourceName in @("dng_xmp.cpp", "dng_xmp_sdk.cpp")) {
-            $optionalSource = $projectXml.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").EndsWith($sourceName) }
-            foreach ($node in $optionalSource) { [void]$node.ParentNode.RemoveChild($node) }
-          }
-          # XMP is metadata-only for this CFA fixture. Disable it in the temporary
-          # validator build and remove the XMP static-library link requirements.
-          $itemDefinition = $projectXml.CreateElement("ItemDefinitionGroup", $ns.LookupNamespace("m"))
-          $itemDefinition.SetAttribute("Condition", "'`$(Configuration)|`$(Platform)'=='Validate Release|x64'")
-          $compile = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
-          $definitions = $projectXml.CreateElement("PreprocessorDefinitions", $ns.LookupNamespace("m"))
-          $definitions.InnerText = "qDNGUseXMP=0;%(PreprocessorDefinitions)"
-          [void]$compile.AppendChild($definitions)
-          [void]$itemDefinition.AppendChild($compile)
-          $targetsImport = $projectXml.SelectNodes("//m:Import", $ns) | Where-Object { $_.GetAttribute("Project").EndsWith("Microsoft.Cpp.targets") } | Select-Object -First 1
-          if (-not $targetsImport) { throw "Microsoft.Cpp.targets import not found." }
-          [void]$projectXml.DocumentElement.InsertBefore($itemDefinition, $targetsImport)
+          # Keep Adobe XMP enabled and compile its original adapter sources.
+          # The XMPCore and XMPFiles static libraries were built above.
           # Adobe's DNG validator uses zlib for compressed image tiles. Compile
           # the SDK-bundled zlib C sources into this temporary validator target.
           $zlibDir = Join-Path $sdkDir "xmp/toolkit/third-party/zlib"
@@ -127,14 +124,6 @@ jobs:
           }
           [void]$projectXml.DocumentElement.InsertBefore($zlibGroup, $targetsImport)
           $projectXml.Save($project)
-          $validateProps = Join-Path $sdkDir "dng_sdk/projects/win/settings/dngsdkValidateTarget.props"
-          [xml]$propsXml = Get-Content -LiteralPath $validateProps
-          $propsNs = New-Object System.Xml.XmlNamespaceManager($propsXml.NameTable)
-          $propsNs.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
-          foreach ($dependency in $propsXml.SelectNodes("//m:AdditionalDependencies", $propsNs)) {
-            $dependency.InnerText = $dependency.InnerText.Replace("XMPCoreStaticRelease.lib;", "").Replace("XMPFilesStaticRelease.lib;", "").Replace("XMPCoreStaticDebug.lib;", "").Replace("XMPFilesStaticDebug.lib;", "")
-          }
-          $propsXml.Save($validateProps)
           msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
