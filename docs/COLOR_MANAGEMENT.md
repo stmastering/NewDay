@@ -99,3 +99,18 @@ Source references:
 - Adobe DNG SDK `dng_color_spec.cpp`: reciprocal-temperature interpolation in `FindXYZtoCamera`.
 
 This is source-derived scalar parity for the ColorMatrix-only, three-plane path. An actual Adobe DNG SDK binary end-to-end reference run remains a separate final acceptance check. ForwardMatrix, CameraCalibration, ReductionMatrix and four-plane paths remain gated.
+
+
+## Official Adobe DNG SDK binary reference — acquisition verified (2026-12-31)
+
+The official Adobe download endpoint was resolved to the versioned archive and acquired in an isolated Windows Actions runner:
+
+- SDK: DNG SDK 1.7.1 build 2835, dated 2026-12-08.
+- Official archive: `https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2835_20261208.zip`.
+- Archive size: 80,563,058 bytes.
+- SHA-256: `4bd01a0346ab1cd41f971e644b94a94e4119311a7a7dea5568e3a258526294f3`.
+- Test fixture: the pinned CC0 Ricoh GR III DNG, SHA-256 `05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e`.
+
+The official SDK archive includes `dng_validate.sln`, `dng_validate.vcxproj`, and `dng_validate.cpp`. Its `DNG_ReadMe.txt` documents the Windows build configuration as **Validate Release** using Visual Studio 2022 and the optional Clang tools component. The archive's `LICENSE.txt` grants a broad, worldwide, royalty-free license to use and prepare derivative works, subject to retaining copyright/other notices; it also specifies indemnification if distributed in a commercial product. NewDay uses the SDK only as a temporary test/reference input; no SDK code or binaries are committed, linked, or redistributed.
+
+The acquisition/hash/license audit passed in Windows Actions run `52987655817`. The follow-up build-and-render workflow is `52987973697`; at this documentation update its official validator build is still running. Neither archive acquisition nor source-derived scalar parity is evidence that the SDK binary comparison has passed. The remaining numerical gate is to run the official binary against the same DNG and obtain a matrix-level reference suitable for coefficient-by-coefficient comparison. Keep PR #81 unmerged until that comparison is complete.
