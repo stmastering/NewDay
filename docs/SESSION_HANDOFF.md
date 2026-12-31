@@ -1,9 +1,9 @@
 # NewDay — session handoff
 
-Updated: 2026-12-29
+Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest merge: `bb2592371275313ee8f99d57646534f0e7eeaf7d` (PR #22; PR #21 documentation update also merged earlier).
+Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 is open.
 
 ## Product direction
 
