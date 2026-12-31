@@ -10,6 +10,7 @@ use crate::dng_profile::{DngProfileError, DngProfileMetadata};
 
 use rawcolor::{
     camera::{Calibration, CalibrationIlluminant, CameraProfile},
+    cct::planckian_locus,
     math::{Mat3, Vec3},
 };
 
@@ -91,10 +92,36 @@ fn matrix3(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
     ]))
 }
 
+/// Adobe DNG SDK's `IlluminantToTemperature` mapping for
+/// `CalibrationIlluminant` codes. rawcolor derives CCT from illuminant
+/// chromaticity; Adobe's DNG profile interpolation uses nominal temperatures.
+fn dng_sdk_illuminant_temperature(code: u16) -> Option<f64> {
+    Some(match code {
+        1 | 4 | 9 | 18 | 20 => 5500.0,
+        2 | 14 => 4150.0,
+        3 | 17 => 2850.0,
+        10 | 19 | 21 => 6500.0,
+        11 | 22 => 7500.0,
+        12 => 6400.0,
+        13 => 5050.0,
+        15 => 3525.0,
+        23 => 5000.0,
+        24 => 3200.0,
+        _ => return None,
+    })
+}
+
 fn illuminant(code: Option<u16>, tag: u16) -> Result<CalibrationIlluminant, DngColorAdapterError> {
     let code = code.ok_or(DngColorAdapterError::MissingField(tag))?;
     CalibrationIlluminant::from_exif_code(code)
-        .ok_or(DngColorAdapterError::UnsupportedIlluminant(code))
+        .ok_or(DngColorAdapterError::UnsupportedIlluminant(code))?;
+    let cct = dng_sdk_illuminant_temperature(code)
+        .ok_or(DngColorAdapterError::UnsupportedIlluminant(code))?;
+    // rawcolor derives interpolation CCT from the supplied chromaticity.
+    // Use the Planckian point at Adobe's nominal calibration temperature so
+    // rawcolor's dual-profile interpolation follows the DNG SDK temperature
+    // table without changing the upstream crate.
+    Ok(CalibrationIlluminant::Custom(planckian_locus(cct)))
 }
 
 /// Build a three-channel `rawcolor` profile from validated DNG metadata.
