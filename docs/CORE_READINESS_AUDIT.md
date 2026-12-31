@@ -1,3 +1,13 @@
+## Post-PR #85 main-branch status — 2026-12-31
+
+Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.
+
+- PR #85 is merged. The first integrated CPU DNG develop path is now in `main`; remove any remaining wording that says it exists only on a feature branch.
+- The integrated path is opt-in and limited to three-plane Bayer DNG sources. It outputs unclipped scene-linear RGB and does not apply display rendering, active-area/crop/orientation, raster encoding or output ICC embedding.
+- The five pinned Canon/Nikon/Sony RAW samples currently validate decoder contracts only. They do not prove native proprietary RAW camera characterization or end-to-end image quality.
+- PR #85 exact-head CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. The current post-merge commit status endpoint has no individual check records and reports pending; do not claim post-merge CI is green.
+- Immediate priority remains a native Canon/Nikon/Sony camera-color path with explicit Rawler matrix semantics and per-camera golden-stage tests. Fail closed for insufficient metadata; do not copy DNG tag assumptions into proprietary RAW.
+
 # NewDay core readiness audit
 
 Date: 2026-12-31

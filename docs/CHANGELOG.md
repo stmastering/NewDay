@@ -1,3 +1,11 @@
+## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
+
+- PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.
+- Exact-head PR Windows Rust/GPU CI run `53020355660` succeeded on `bddf95f4bcb86df8af5793e280814f5f457b306d`, including GPU feature tests.
+- Added the feature-gated three-plane DNG path: Rawler decode, typed DNG metadata, guarded camera profile, pre-demosaic CFA white balance, Bayer demosaic, working-space conversion and scene-linear exposure.
+- Native Canon/Nikon/Sony camera-characterized image development, golden-stage image-quality validation, active-area/crop/orientation integration and raster output remain outstanding.
+- The post-merge combined status endpoint currently reports pending with no individual status records; no post-merge CI success is claimed.
+
 ## 2026-12-31 — DNG ColorMatrix adapter parity update
 
 - Align DNG dual-illuminant interpolation with Adobe DNG SDK nominal CalibrationIlluminant temperatures rather than rawcolor's native chromaticity-derived CCT values.
