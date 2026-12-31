@@ -2,6 +2,13 @@ name: DNG profile fixture
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/rawcolor-three-plane-adapter-v1
+    paths:
+      - '.github/workflows/dng-fixtures.yml'
+      - 'crates/newday-core/**'
+      - 'scripts/validate-dng-fixture.ps1'
 
 permissions:
   contents: read
