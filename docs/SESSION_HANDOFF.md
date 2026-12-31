@@ -3,7 +3,7 @@
 Updated: 2026-12-31
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: `29b75cb72f4b850566781119c44f9141a3c8f4d9` (PR #79). Documentation synchronization PR #80 merged as `db1de6485340783db3d490a7c815e54fac289c52`.
+Latest code merge: `54e5b1775a379612264d825bb327184b72013100` (PR #84; core readiness audit/docs correction). Current feature PR: #85, `work/raw-develop-pipeline-foundation-v1`.
 
 ## Product direction
 
@@ -934,7 +934,7 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - This audit changes documentation only. `main` remains untouched; PR #84 must receive fresh exact-head CI after these documentation commits.
 
 
-## Current continuation snapshot — PR #85 (2026-12-31)
+## Current continuation snapshot — PR #85 (2026-12-31; supersedes earlier snapshots)
 
 - PR #84 (core readiness audit and documentation reconciliation) has been merged into `main`; its docs now correctly mark the CPU scheduler, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and cooperative cancellation as implemented.
 - Current development branch: `work/raw-develop-pipeline-foundation-v1`; PR #85: https://github.com/stmastering/NewDay/pull/85.
