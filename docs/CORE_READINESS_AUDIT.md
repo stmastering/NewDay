@@ -1,3 +1,7 @@
+## Native RAW audit results — 2026-12-31
+
+The five target fixtures decoded successfully. All five report a one-channel 2×2 RGGB CFA, paired 3×3 ColorMatrix entries for illuminants 17 and 21, nonzero finite coefficients, and nonempty sensor-level/geometry metadata. The current NewDay Rawler adapter filters WB coefficients as absent/invalid and exposes a zero-filled 4×3 `xyz_to_camera` matrix for every fixture. These values are not suitable for a native develop transform. The camera-database ColorMatrix is promising but still requires source-path and semantic validation per decoder before it can be composed into a camera profile. No native color rendering claim is made.
+
 
 
 ## Native RAW metadata audit — PR #87 work branch
