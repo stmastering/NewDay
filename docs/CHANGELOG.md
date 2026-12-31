@@ -1,10 +1,11 @@
-## 2026-12-31 — Native RAW fixture audit
+## 2027-01-01 — Native RAW RGB white-balance contract and fixture validation
 
-- The exact-head Windows fixture workflow `53033600463` passed on `4d964960947f102b95b282b8ce854b9923d88201` and uploaded artifact `18355379876` with a SHA-256 manifest and a five-file metadata report.
-- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to single-plane 2×2 RGGB mosaics.
-- Each fixture exposes two finite/nonzero 3×3 Rawler camera-database ColorMatrix records for illuminants 17 and 21. The validated WB field is absent/invalid, and the 4×3 `xyz_to_cam` field is zero-filled across all five.
-- Findings are metadata/decode evidence only; they do not prove camera color rendering, nor that Rawler camera-database matrices can be treated as DNG ColorMatrix tags.
-- PR #87 remains open at `4d964960947f102b95b282b8ce854b9923d88201`; Rust core PR check `53033608435` and native fixture run `53033600463` passed.
+- Corrected Rawler RGBE interpretation: the RGB gains are valid when finite and positive; the fourth `E` slot is an unused extra-plane marker for ordinary RGB Bayer and may be `NaN`.
+- NewDay now accepts/applies Rawler WB only when the decoded frame is a single-plane RGB Bayer CFA with matching `[R,G,B]` plane mapping. Additional/non-RGB CFA layouts remain fail-closed.
+- DNG `AsShotNeutral` retains priority over decoder WB; tests explicitly remove tag 50728 when testing the Rawler fallback path.
+- Exact-head push Rust/GPU CI `53045466473` and PR Rust/GPU CI `53045470975` passed on `d7451048f294e6de4c14e0447620ebbd2ac1943c`: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Exact-head five-camera fixture workflow `53045466461` passed and uploaded artifact `18361474516`. All five cameras report valid RGB gains and `WB_NEW_DAY_WB_RGB_APPLICABLE=true`; the E slot remains non-finite by design.
+- The 4×3 `xyz_to_cam` matrix is zero-filled for all five. Camera-database `color_matrix` entries remain observations only, not validated native color transforms. No native proprietary camera profile or image-quality claim is introduced.
 ## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
 
 - PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.
