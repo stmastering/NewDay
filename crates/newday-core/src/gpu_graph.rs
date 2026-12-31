@@ -754,7 +754,10 @@ mod tests {
         let plan = GpuGraphPlan::compile(&graph, NodeId(5), roi(), &supported).unwrap();
 
         assert_eq!(
-            plan.passes.iter().map(|pass| pass.execution).collect::<Vec<_>>(),
+            plan.passes
+                .iter()
+                .map(|pass| pass.execution)
+                .collect::<Vec<_>>(),
             vec![
                 NodeExecution::Cpu,
                 NodeExecution::Gpu,
