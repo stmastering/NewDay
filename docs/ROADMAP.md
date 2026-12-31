@@ -2,6 +2,14 @@
 
 Updated 2026-12-31. Latest code merge: PR #85, `6df86723441b259c715d086bf4d49554cb925150`. PR #85 is merged into `main`; no feature PR is currently open. Next engineering increment: extend the existing CPU RAW develop path to native Canon/Nikon/Sony RAW through validated camera characterization and real-fixture golden-stage tests. Keep all unsupported profile cases fail-closed.
 
+
+
+## Native RAW metadata audit — 2026-12-31
+
+- Created work branch `work/native-raw-metadata-audit-v1` after PR #86 merge.
+- Extended the pinned five-camera fixture test to report Rawler source metadata without transform interpretation: RGBE WB coefficients, XYZ-to-camera RGBE matrix, per-illuminant matrices, CFA, level maps, active/crop/masked areas, orientation and DNG tag IDs.
+- Updated the Windows fixture script to write `RAW-CAMERA-METADATA-AUDIT.txt` and the target-camera workflow to upload it with the pinned SHA-256 manifest. The test remains an ignored/manual external-fixture test and is not part of required pull-request CI.
+- This is a diagnostic/decoder audit only. No native camera transform, DNG profile reuse or image-quality claim is introduced. Exact fixture output still needs to be collected and reviewed before selecting a camera-profile strategy.
 ## Core foundation
 
 - [x] Establish Rust workspace and core crate.
