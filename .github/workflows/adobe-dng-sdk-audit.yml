@@ -69,6 +69,14 @@ jobs:
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
+      - name: Build official Adobe JPEG XL dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $jxlSolution = Join-Path $sdkDir "libjxl/client_projects/win/jxl.sln"
+          msbuild $jxlSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe JPEG XL dependency build failed: $LASTEXITCODE" }
       - name: Build official Adobe dng_validate project
         shell: pwsh
         run: |
@@ -76,16 +84,18 @@ jobs:
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
           & (Join-Path $env:GITHUB_WORKSPACE "scripts/patch-adobe-dng-sdk-probe.ps1") -SdkDirectory $sdkDir
-          # The Ricoh fixture is a CFA DNG and does not use optional JPEG-XL.
-          # Remove JXL-only compile/reference items from the temporary SDK project copy.
+          # Keep Adobe's JXL code path and map its prebuilt references to Release.
           [xml]$projectXml = Get-Content -LiteralPath $project
           $ns = New-Object System.Xml.XmlNamespaceManager($projectXml.NameTable)
           $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
           foreach ($reference in @($projectXml.SelectNodes("//m:ProjectReference", $ns))) {
-            [void]$reference.ParentNode.RemoveChild($reference)
+            $setConfiguration = $projectXml.CreateElement("SetConfiguration", $ns.LookupNamespace("m"))
+            $setConfiguration.InnerText = "Configuration=Release"
+            $setPlatform = $projectXml.CreateElement("SetPlatform", $ns.LookupNamespace("m"))
+            $setPlatform.InnerText = "Platform=x64"
+            [void]$reference.AppendChild($setConfiguration)
+            [void]$reference.AppendChild($setPlatform)
           }
-          $jxlSource = $projectXml.SelectSingleNode("//m:ClCompile[contains(@Include, 'dng_jxl.cpp')]", $ns)
-          if ($jxlSource) { [void]$jxlSource.ParentNode.RemoveChild($jxlSource) }
           foreach ($sourceName in @("dng_xmp.cpp", "dng_xmp_sdk.cpp")) {
             $optionalSource = $projectXml.SelectNodes("//m:ClCompile", $ns) | Where-Object { $_.GetAttribute("Include").EndsWith($sourceName) }
             foreach ($node in $optionalSource) { [void]$node.ParentNode.RemoveChild($node) }
@@ -96,12 +106,26 @@ jobs:
           $itemDefinition.SetAttribute("Condition", "'`$(Configuration)|`$(Platform)'=='Validate Release|x64'")
           $compile = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
           $definitions = $projectXml.CreateElement("PreprocessorDefinitions", $ns.LookupNamespace("m"))
-          $definitions.InnerText = "qDNGUseXMP=0;qDNGUseLibJXL=0;%(PreprocessorDefinitions)"
+          $definitions.InnerText = "qDNGUseXMP=0;%(PreprocessorDefinitions)"
           [void]$compile.AppendChild($definitions)
           [void]$itemDefinition.AppendChild($compile)
           $targetsImport = $projectXml.SelectNodes("//m:Import", $ns) | Where-Object { $_.GetAttribute("Project").EndsWith("Microsoft.Cpp.targets") } | Select-Object -First 1
           if (-not $targetsImport) { throw "Microsoft.Cpp.targets import not found." }
           [void]$projectXml.DocumentElement.InsertBefore($itemDefinition, $targetsImport)
+          # Adobe's DNG validator uses zlib for compressed image tiles. Compile
+          # the SDK-bundled zlib C sources into this temporary validator target.
+          $zlibDir = Join-Path $sdkDir "xmp/toolkit/third-party/zlib"
+          if (-not (Test-Path $zlibDir)) { throw "Bundled zlib source directory not found: $zlibDir" }
+          $zlibSources = @("adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c")
+          $zlibGroup = $projectXml.CreateElement("ItemGroup", $ns.LookupNamespace("m"))
+          foreach ($sourceName in $zlibSources) {
+            $sourcePath = Join-Path $zlibDir $sourceName
+            if (-not (Test-Path $sourcePath)) { throw "Bundled zlib source missing: $sourceName" }
+            $compileSource = $projectXml.CreateElement("ClCompile", $ns.LookupNamespace("m"))
+            $compileSource.SetAttribute("Include", $sourcePath)
+            [void]$zlibGroup.AppendChild($compileSource)
+          }
+          [void]$projectXml.DocumentElement.InsertBefore($zlibGroup, $targetsImport)
           $projectXml.Save($project)
           $validateProps = Join-Path $sdkDir "dng_sdk/projects/win/settings/dngsdkValidateTarget.props"
           [xml]$propsXml = Get-Content -LiteralPath $validateProps
