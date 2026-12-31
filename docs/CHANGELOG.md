@@ -267,4 +267,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added three-plane conversion from validated DNG ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance metadata to a `rawcolor::CameraProfile`.
 - Profiles containing ForwardMatrix are rejected pending full DNG white-balance transform parity; unsupported illuminants and four-plane profiles are rejected explicitly.
 - CameraCalibration is deliberately rejected pending CameraCalibrationSignature matching; ReductionMatrix and four-plane transforms remain future work.
-- CPU-side only; RAW sensor samples and GPU execution are unchanged. Exact-head CI and independent numerical parity validation are pending.
+- Added an optional real-fixture assertion to the CC0 Ricoh GR III DNG integration test and enabled `dng-color` in its manual validator script.
+- CPU-side only; RAW sensor samples and GPU execution are unchanged. Formatting, isolated regression and workspace tests passed on code head `acbfd24`; Clippy/GPU rerun and the external fixture workflow remain pending.
