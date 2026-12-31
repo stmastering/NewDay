@@ -1157,6 +1157,6 @@ pub use gpu_retirement::{
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
 pub mod graph_executor;
-pub mod scheduler;
 #[cfg(feature = "raw-develop")]
 pub mod raw_develop;
+pub mod scheduler;
