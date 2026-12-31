@@ -355,6 +355,11 @@ mod tests {
         };
         let result = develop_dng_frame(&test_frame(), settings).unwrap();
         assert_eq!((result.image.width(), result.image.height()), (8, 8));
-        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
     }
 }
