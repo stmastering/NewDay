@@ -379,7 +379,9 @@ pub mod raw {
                         let red = cfa.cells.iter().filter(|c| **c == CfaColor::Red).count();
                         let green = cfa.cells.iter().filter(|c| **c == CfaColor::Green).count();
                         let blue = cfa.cells.iter().filter(|c| **c == CfaColor::Blue).count();
-                        red == 1 && green == 2 && blue == 1
+                        red == 1
+                            && green == 2
+                            && blue == 1
                             && cfa.cells.iter().all(|color| {
                                 matches!(color, CfaColor::Red | CfaColor::Green | CfaColor::Blue)
                             })
