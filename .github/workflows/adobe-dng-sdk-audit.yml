@@ -2,11 +2,6 @@ name: Adobe DNG SDK acquisition audit
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/adobe-dng-sdk-audit.yml'
   push:
     branches:
       - work/rawcolor-three-plane-adapter-v1
@@ -59,29 +54,32 @@ jobs:
           Get-Content (Join-Path $sdkDir "LICENSE.txt") -TotalCount 200 | Add-Content -Path $audit
           Add-Content -Path $audit "=== DNG_ReadMe.txt (first 160 lines) ==="
           Get-Content (Join-Path $sdkDir "DNG_ReadMe.txt") -TotalCount 160 | Add-Content -Path $audit
-          Add-Content -Path $audit "=== Windows validator solution ==="
-          $solution = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate.sln"
-          if (-not (Test-Path $solution)) { throw "Official dng_validate.sln not found." }
-          Add-Content -Path $audit $solution
+          Add-Content -Path $audit "=== Windows validator project ==="
+          $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
+          if (-not (Test-Path $project)) { throw "Official dng_validate.vcxproj not found." }
+          Add-Content -Path $audit $project
           Add-Content -Path $audit "=== dng_validate project build properties ==="
-          Get-Content (Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj") |
-            Select-String -Pattern "ConfigurationType|PlatformToolset|TargetName|AdditionalDependencies|AdditionalIncludeDirectories|PreprocessorDefinitions" |
+          Get-Content $project |
+            Select-String -Pattern "ConfigurationType|PlatformToolset|TargetName|AdditionalDependencies|AdditionalIncludeDirectories|PreprocessorDefinitions|ProjectReference" |
             ForEach-Object { $_.Line } | Add-Content -Path $audit
           Write-Host "SDK SHA-256: $sdkHash"
           Write-Host "Fixture SHA-256: $fixtureHash"
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
-      - name: Build official Adobe dng_validate
+      - name: Build official Adobe dng_validate project
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
-          $solution = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate.sln"
-          msbuild $solution /m /p:Configuration="Validate Release" /p:Platform=x64 /verbosity:minimal
+          $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
+          # Build the validator project directly. The SDK solution also contains
+          # legacy XMP projects pinned to the unavailable VS2010 v100 toolset;
+          # those are not project dependencies of this validator target.
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=true /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
-            Where-Object { $_.FullName -match '(?i)release' } |
+            Where-Object { $_.FullName -match '(?i)Validate Release' } |
             Select-Object -First 1
           if (-not $validator) { throw "Built dng_validate.exe was not found." }
           "Validator path: $($validator.FullName)" | Add-Content (Join-Path $env:RUNNER_TEMP "adobe-dng-sdk-audit.txt")
@@ -94,7 +92,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
-            Where-Object { $_.FullName -match '(?i)release' } |
+            Where-Object { $_.FullName -match '(?i)Validate Release' } |
             Select-Object -First 1
           $fixture = Join-Path $env:RUNNER_TEMP "Ricoh-GR-III.DNG"
           $render = Join-Path $env:RUNNER_TEMP "adobe-sdk-stage3-float.tif"
