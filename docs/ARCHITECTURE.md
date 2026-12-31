@@ -2,7 +2,7 @@
 
 ## Current state
 
-The repository started empty on 2026-12-27. The Rust core crate contains explicit color types, RAW sensor contracts, an optional Rawler decoder adapter, an optional Little CMS ICC adapter and a deterministic processing-graph model. The default build stays lightweight; `rawler-decoder`, `icc-lcms2` and `raster-image` are separate opt-in features. It is not yet a complete photo editor.
+NewDay is a Rust-first, Windows-first non-destructive photo-editor project. The core now contains RAW sensor contracts and an optional Rawler decoder adapter, Bayer demosaic implementations (Bilinear, MHC and optional separately licensed RCD), typed DNG metadata parsing, a guarded three-plane DNG ColorMatrix/AnalogBalance adapter with Adobe DNG SDK numerical parity for the validated interpolation case, raster decoding and RGB-float ICC-to-linear-sRGB conversion, plus deterministic graph/ROI execution with a bounded CPU tile cache and priority-aware scheduler. The wgpu subsystem provides a strict unary RGBA32F execution path and resource-lifetime infrastructure. These are substantial foundations, not a complete end-to-end RAW editor: camera characterization is not yet applied through a complete RAW develop path, raster writing, document/history, catalog, desktop UI and packaging remain outstanding.
 
 ## Target module boundaries
 
