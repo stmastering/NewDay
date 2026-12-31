@@ -396,3 +396,8 @@ DNG profile parsing, illuminant interpolation and camera-to-working-space matrix
 ## Color-characterization boundary
 
 The optional `dng-color` feature is CPU-side metadata/math integration only. It does not register a GPU operation, upload profile matrices, or enable GPU fan-out. The CPU path remains the numerical reference. Do not add a GPU camera-transform kernel until the 3-plane adapter passes independent DNG SDK parity tests and the 4-plane/ReductionMatrix policy is explicit.
+
+
+## DNG color numerical validation status — 2026-12-31
+
+The optional three-plane DNG adapter remains CPU-side and does not change GPU scheduling, allocations, cache residency, dispatch, device-loss fallback or fan-out. A real Ricoh DNG fixture exposed an unresolved CPU numerical discrepancy in the scalar dual-illuminant reference (workflow #19 / run `52949928603`, Δ ≈ 8.26e-5 at coefficient [0][0]). This is a colorimetry acceptance failure, not a GPU regression. Keep CPU numerical validation authoritative and do not implement or enable a GPU camera-color kernel until the mismatch is diagnosed and independent DNG reference parity is established. GPU fan-out remains disabled.
