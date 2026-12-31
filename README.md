@@ -6,12 +6,15 @@ NewDay is a native Windows-first, non-destructive photo editor. The engineering 
 
 The Rust core includes:
 - optional Rawler 0.8.0 integer RAW decoding, with eight public Nikon D850 NEF fixtures validated in Windows CI;
-- bilinear and Malvar-He-Cutler Bayer demosaic reference modes;
+- bilinear and Malvar-He-Cutler Bayer demosaic modes, plus optional RCD through a separately licensed crate;
+- typed DNG profile metadata and an optional guarded three-plane ColorMatrix/AnalogBalance adapter, with Adobe DNG SDK binary interpolation parity for the validated 5000 K case;
+- a priority-aware CPU worker scheduler with cooperative cancellation, ROI-aware graph tile execution and a bounded CPU tile cache;
+- a strict unary RGBA32F GPU execution path and GPU resource-lifetime infrastructure; general graph-wide GPU execution/fan-out is not implemented;
 - an optional Little CMS RGB-float ICC adapter, graph-facing tile node and explicit linear-sRGB working profile;
 - optional JPEG/PNG/TIFF/WebP raster decoding that preserves supported pixel precision, alpha and embedded metadata, with explicit embedded-ICC-to-linear-sRGB conversion;
 - scene-linear CPU image primitives, a deterministic DAG/ROI planner and bounded tile cache.
 
-These are engine foundations, not a finished editor. Raster writing/ICC embedding, transform caching, grayscale/CMYK color transforms, complete DCP interpretation, edge-aware/X-Trans demosaic, GPU rendering, document/history, desktop UI and export are still in development.
+These are engine foundations, not a finished editor. A complete end-to-end RAW develop path, raster writing/ICC embedding, transform caching, grayscale/CMYK color transforms, full DCP interpretation, edge-aware/X-Trans demosaic, general graph-wide GPU rendering, document/history, desktop UI and export are still in development.
 
 ## Architecture direction
 
