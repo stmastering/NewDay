@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use rawcolor::{
-    camera::CameraProfile,
     cat::Cat,
     cct::TempTint,
     math::Vec3,
@@ -76,7 +75,7 @@ pub enum RawDevelopError {
     DngColor(DngColorAdapterError),
     MissingDngProfile,
     MissingAsShotWhiteBalance,
-    UnsupportedDemosaicMethod,
+    WhiteBalanceResolutionFailed,
     InvalidExposure,
     InvalidOutput(EngineError),
 }
