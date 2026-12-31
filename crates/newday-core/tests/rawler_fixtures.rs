@@ -267,18 +267,54 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .cfa
             .as_ref()
             .map(|pattern| format!("{}x{} {:?}", pattern.width, pattern.height, pattern.cells));
-        let matrix_shapes = metadata.color_matrices.iter()
-            .map(|matrix| format!("illuminant={} len={}", matrix.illuminant, matrix.values.len()))
-            .collect::<Vec<_>>().join("; ");
-        let matrix_health = metadata.color_matrices.iter().map(|matrix| {
-            let finite = matrix.values.iter().all(|value| value.is_finite());
-            let nonzero = matrix.values.iter().any(|value| value.abs() > f32::EPSILON);
-            let min = matrix.values.iter().copied().fold(f32::INFINITY, f32::min);
-            let max = matrix.values.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-            format!("illuminant={} finite={} nonzero={} min={} max={}", matrix.illuminant, finite, nonzero, min, max)
-        }).collect::<Vec<_>>().join("; ");
-        let xyz_to_camera_nonzero = metadata.xyz_to_camera.iter().flatten().any(|value| value.abs() > f32::EPSILON);
-        let wb_status = if metadata.camera_white_balance.is_some() { "present" } else { "absent_or_invalid" };
+        let matrix_shapes = metadata
+            .color_matrices
+            .iter()
+            .map(|matrix| {
+                format!(
+                    "illuminant={} len={}",
+                    matrix.illuminant,
+                    matrix.values.len()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        let matrix_health = metadata
+            .color_matrices
+            .iter()
+            .map(|matrix| {
+                let finite = matrix.values.iter().all(|value| value.is_finite());
+                let nonzero = matrix
+                    .values
+                    .iter()
+                    .any(|value| value.abs() > f32::EPSILON);
+                let min = matrix
+                    .values
+                    .iter()
+                    .copied()
+                    .fold(f32::INFINITY, f32::min);
+                let max = matrix
+                    .values
+                    .iter()
+                    .copied()
+                    .fold(f32::NEG_INFINITY, f32::max);
+                format!(
+                    "illuminant={} finite={} nonzero={} min={} max={}",
+                    matrix.illuminant, finite, nonzero, min, max
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        let xyz_to_camera_nonzero = metadata
+            .xyz_to_camera
+            .iter()
+            .flatten()
+            .any(|value| value.abs() > f32::EPSILON);
+        let wb_status = if metadata.camera_white_balance.is_some() {
+            "present"
+        } else {
+            "absent_or_invalid"
+        };
         let matrix_report = metadata
             .color_matrices
             .iter()
