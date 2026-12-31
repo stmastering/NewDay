@@ -263,12 +263,21 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             path.display()
         );
 
-        let cfa = metadata.cfa.as_ref().map(|pattern| {
-            format!("{}x{} {:?}", pattern.width, pattern.height, pattern.cells)
-        });
-        let matrix_report = metadata.color_matrices.iter()
-            .map(|matrix| format!("illuminant={} values={:?}", matrix.illuminant, matrix.values))
-            .collect::<Vec<_>>().join("; ");
+        let cfa = metadata
+            .cfa
+            .as_ref()
+            .map(|pattern| format!("{}x{} {:?}", pattern.width, pattern.height, pattern.cells));
+        let matrix_report = metadata
+            .color_matrices
+            .iter()
+            .map(|matrix| {
+                format!(
+                    "illuminant={} values={:?}",
+                    matrix.illuminant, matrix.values
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
         let audit_record = format!(
             "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nDECODED_BITS_PER_SAMPLE={}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_COEFFICIENTS_RGBE={:?}\nXYZ_TO_CAMERA_RGBE={:?}\nCOLOR_MATRICES=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler decoder metadata observation only; matrix domains are not converted or inferred.\n\n",
             expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
@@ -282,7 +291,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
         println!("{audit_record}");
         if let Some(output) = std::env::var_os("NEWDAY_TARGET_RAW_AUDIT_OUTPUT") {
             use std::io::Write;
-            let mut file = fs::OpenOptions::new().create(true).append(true).open(output)
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(output)
                 .expect("target-camera metadata audit output should be writable");
             file.write_all(audit_record.as_bytes())
                 .expect("target-camera metadata audit record should be written");
