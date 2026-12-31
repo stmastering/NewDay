@@ -148,7 +148,7 @@ The current code has pieces of this path, but no repository evidence yet proves 
 
 ### Gate 4 — CPU render reliability
 
-- Integrate the priority scheduler with tile/ROI execution.
+- Harden and measure the existing priority-scheduled tile/ROI execution: verify end-to-end memory bounds, in-flight deduplication policy, cancellation under application render generations and performance baselines.
 - Add tile halo/overlap contracts for neighborhood operators.
 - Bound peak RAM and temporary workspaces under concurrent jobs.
 - Keep a deterministic CPU reference path for every production operation.
