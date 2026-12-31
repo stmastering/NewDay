@@ -922,3 +922,13 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - Highest priority: implement and test the CPU end-to-end RAW develop path on pinned Canon/Nikon/Sony fixtures, with intermediate golden tests. Then add tagged raster output and preview tiers; harden and measure the already-integrated CPU graph-tile executor (rather than reimplementing it); validate camera color; only then expand GPU execution where measured useful.
 - Keep current GPU unary path; do not make GPU fan-out a product milestone. Planner test PR #83 is not runtime fan-out.
 - No code/runtime changes in this audit branch. `main` remains untouched pending review/CI.
+
+
+## Documentation audit correction — 2026-12-31 (PR #84 follow-up)
+
+- Re-audited the complete `docs/` tree and README against the current Rust source tree and the existing PR #84 branch.
+- Corrected stale statements that described CPU graph-tile scheduling as missing. `CpuScheduler`, cooperative task cancellation, ROI-aware `GraphTileExecutor`, bounded CPU tile cache and tile-vs-full-frame regression coverage are already implemented. Do not recreate or re-port this subsystem.
+- `ImageExecutor` remains a separate operation-level CPU/GPU bridge; `GraphTileExecutor` currently evaluates graph nodes on CPU. The strict unary GPU path is implemented, but general graph-wide GPU execution/fan-out is not.
+- Current product gaps remain: end-to-end RAW decode → demosaic → white balance/camera characterization → scene-linear working image → tone/output transform → tagged raster export; complete DCP profile semantics; preview/export orchestration; non-destructive document/history; catalog; Windows UI and packaging.
+- Next work should map and connect existing modules into the end-to-end CPU RAW develop path with intermediate golden fixtures, not reimplement existing parser/decoder/demosaic/scheduler/graph/GPU-lifetime foundations.
+- This audit changes documentation only. `main` remains untouched; PR #84 must receive fresh exact-head CI after these documentation commits.
