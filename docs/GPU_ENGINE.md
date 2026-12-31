@@ -416,3 +416,10 @@ The opt-in Windows RAW fixture suite passed all five pinned CC0 samples (workflo
 ## Exact-head GPU regression check — 2026-12-31
 
 The full Windows Rust/GPU CI passed on code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de` (run `52975105410`), including GPU feature check and GPU feature tests. The DNG and native RAW fixture additions remain CPU-side test/metadata work; this result confirms no regression in the existing GPU test surface. It does not enable camera-color GPU processing or fan-out.
+
+
+## DNG SDK source-parity implementation — 2026-12-31
+
+The CPU DNG color adapter now applies Adobe DNG SDK's nominal CalibrationIlluminant temperature mapping and `NormalizeColorMatrix` rules (D50 PCS scale guard plus four-decimal coefficient rounding) before constructing the rawcolor profile. The real Ricoh GR III DNG source-derived scalar comparison passed for all nine coefficients at 5000 K (maximum absolute delta approximately `3.85e-14`, workflow `52979353656`). The full Windows Rust/GPU CI also passed (workflow `52979353648`).
+
+These are CPU-side profile and matrix operations. They introduce no shader, GPU allocation, cache, scheduling, dispatch or fan-out changes. GPU feature tests passed; camera-color GPU processing remains disabled.
