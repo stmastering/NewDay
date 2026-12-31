@@ -81,7 +81,7 @@ if (-not $colorSource.Contains("#include <cstdio>")) {
         '#include <cstdio>' + [Environment]::NewLine + '#include "dng_color_spec.h"'
     )
 }
-$matrixPattern = 'else\\s+colorMatrix\\s*=\\s*\\(\\s*g\\s*\\)\\s*\\*\\s*fColorMatrix1\\s*\\+\\s*\\(1.0\\s*-\\s*g\\)\\s*\\*\\s*fColorMatrix2;'
+$matrixPattern = 'else\s+colorMatrix\s*=\s*\(\s*g\s*\)\s*\*\s*fColorMatrix1\s*\+\s*\(1.0\s*-\s*g\)\s*\*\s*fColorMatrix2;'
 $matrixProbe = @(
     'std::fprintf(stderr, "DNGSDK_INTERPOLATED temperature=%.17g weight1=%.17g rows=%u cols=%u",'
     '             td.Temperature(), g, colorMatrix.Rows(), colorMatrix.Cols());'
