@@ -82,9 +82,24 @@ jobs:
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
           # The SDK solution includes legacy XMP projects pinned to the unavailable
-          # VS2010 v100 toolset. Build the validator target directly; JXL dependencies
-          # were built separately with their own Release configuration above.
-          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
+          # VS2010 v100 toolset. Build the validator target directly. Its three
+          # ProjectReference entries otherwise inherit "Validate Release", which
+          # the JXL projects do not define; map those references to their Release
+          # configuration without changing the official SDK source in the repo.
+          [xml]$projectXml = Get-Content -LiteralPath $project
+          $ns = New-Object System.Xml.XmlNamespaceManager($projectXml.NameTable)
+          $ns.AddNamespace("m", "http://schemas.microsoft.com/developer/msbuild/2003")
+          $references = $projectXml.SelectNodes("//m:ProjectReference", $ns)
+          foreach ($reference in $references) {
+            $setConfiguration = $projectXml.CreateElement("SetConfiguration", $ns.LookupNamespace("m"))
+            $setConfiguration.InnerText = "Configuration=Release"
+            $setPlatform = $projectXml.CreateElement("SetPlatform", $ns.LookupNamespace("m"))
+            $setPlatform.InnerText = "Platform=x64"
+            [void]$reference.AppendChild($setConfiguration)
+            [void]$reference.AppendChild($setPlatform)
+          }
+          $projectXml.Save($project)
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=true /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
             Where-Object { $_.FullName -match '(?i)Validate Release' } |
