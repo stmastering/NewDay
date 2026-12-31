@@ -2,6 +2,11 @@ name: Adobe DNG SDK acquisition audit
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/adobe-dng-sdk-audit.yml'
   push:
     branches:
       - work/rawcolor-three-plane-adapter-v1
