@@ -67,16 +67,24 @@ jobs:
           Write-Host "Official SDK license and build files extracted for audit."
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
+      - name: Build Adobe JXL dependencies with their native Release configuration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $jxlSolution = Join-Path $sdkDir "libjxl/client_projects/win/jxl.sln"
+          msbuild $jxlSolution /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "Adobe SDK JXL dependency build failed: $LASTEXITCODE" }
       - name: Build official Adobe dng_validate project
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
           $project = Join-Path $sdkDir "dng_sdk/projects/win/dng_validate/dng_validate.vcxproj"
-          # Build the validator project directly. The SDK solution also contains
-          # legacy XMP projects pinned to the unavailable VS2010 v100 toolset;
-          # those are not project dependencies of this validator target.
-          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=true /verbosity:minimal
+          # The SDK solution includes legacy XMP projects pinned to the unavailable
+          # VS2010 v100 toolset. Build the validator target directly; JXL dependencies
+          # were built separately with their own Release configuration above.
+          msbuild $project /m /p:Configuration="Validate Release" /p:Platform=x64 /p:BuildProjectReferences=false /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw "Adobe dng_validate build failed: $LASTEXITCODE" }
           $validator = Get-ChildItem -Path $sdkDir -Filter "dng_validate.exe" -Recurse |
             Where-Object { $_.FullName -match '(?i)Validate Release' } |
