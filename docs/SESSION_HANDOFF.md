@@ -43,6 +43,17 @@ Working branch: `work/native-raw-metadata-audit-v1`.
 The branch adds a report to the existing manual Canon/Nikon/Sony fixture validator. For the five pinned CC0 samples, the report records Rawler's original RGBE white-balance coefficients, 4×3 XYZ-to-camera RGBE matrix, per-illuminant matrix entries, CFA, black/white level maps, active area, recommended crop, masked areas, orientation and DNG tag IDs. It deliberately does not convert or interpret any matrix, build a camera profile or run a develop pipeline. The fixture workflow must be triggered and its artifact inspected before the next implementation decision.
 
 Next step: obtain the Windows Actions artifact, inspect every camera result and compare exact matrix shape, finite/nonzero status, WB channel order and area semantics. Add a validated native profile adapter only after those semantics are confirmed; otherwise retain fail-closed behavior.
+
+
+## Latest native RAW audit findings — run 53028274881
+
+- Windows fixture workflow succeeded and produced `RAW-CAMERA-METADATA-AUDIT.txt` plus `SHA256SUMS.csv` for five external fixtures.
+- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to 2×2 RGGB single-plane mosaics.
+- Each exposed two finite/nonzero 9-element camera ColorMatrix database entries for illuminants 17 and 21.
+- WB coefficients are absent/invalid in the current NewDay validation, and all four rows of `xyz_to_camera` are zero. Do not feed either into a develop step.
+- This confirms RAW decoding and matrix-database availability only; it is not camera rendering validation. Audit per-format code paths in Rawler 0.8.0 and camera TOML/config provenance before implementing native color transforms.
+- PR #87 head `6107228bf5551f29f504406e12de6b9a69714ef7` passed exact-head Rust core and native fixture workflows. PR #87 is still open.
+
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
