@@ -15,8 +15,6 @@ use rawcolor::{
 
 const COLOR_MATRIX_1: u16 = 50_721;
 const COLOR_MATRIX_2: u16 = 50_722;
-const CAMERA_CALIBRATION_1: u16 = 50_723;
-const CAMERA_CALIBRATION_2: u16 = 50_724;
 const ANALOG_BALANCE: u16 = 50_727;
 const CALIBRATION_ILLUMINANT_1: u16 = 50_778;
 const CALIBRATION_ILLUMINANT_2: u16 = 50_779;
@@ -148,10 +146,6 @@ pub fn build_rawcolor_profile(
         CameraProfile::single(calibration_1)
     };
 
-    if metadata.color_matrix_2.is_some() && metadata.calibration_illuminant_2.is_none() {
-        return Err(DngColorAdapterError::MissingField(CALIBRATION_ILLUMINANT_2));
-    }
-
     if let Some(balance) = metadata.analog_balance.as_deref() {
         if balance.len() != 3 {
             return Err(DngColorAdapterError::InvalidMatrixLength {
@@ -237,6 +231,39 @@ mod tests {
             build_rawcolor_profile(&metadata, 3),
             Err(DngColorAdapterError::UnsupportedIlluminant(255))
         );
+    }
+
+    #[test]
+    fn interpolated_xyz_to_camera_matches_dng_reciprocal_cct_and_analog_balance_formula() {
+        // Independent DNG-spec reference: XYZtoCamera = AB * CC * CM.
+        // CameraCalibration is absent here, so CC is identity. The midpoint is
+        // selected in reciprocal temperature (mired), making the matrix blend 50/50.
+        let mut metadata = profile();
+        metadata.analog_balance = Some(vec![1.2, 0.9, 1.1]);
+        let result = build_rawcolor_profile(&metadata, 3).unwrap();
+
+        let t1 = CalibrationIlluminant::StandardA.cct();
+        let t2 = CalibrationIlluminant::D65.cct();
+        let midpoint_cct = 2.0 / (1.0 / t1 + 1.0 / t2);
+        let weight_1 = ((1.0 / midpoint_cct) - (1.0 / t2))
+            / ((1.0 / t1) - (1.0 / t2));
+        assert!((weight_1 - 0.5).abs() < 1e-12);
+
+        let cm1 = matrix3(COLOR_MATRIX_1, metadata.color_matrix_1.as_deref().unwrap()).unwrap();
+        let cm2 = matrix3(COLOR_MATRIX_2, metadata.color_matrix_2.as_deref().unwrap()).unwrap();
+        let expected = Mat3::from_diagonal(Vec3::new(1.2, 0.9, 1.1))
+            * cm2.lerp(&cm1, weight_1);
+        let actual = result.xyz_to_camera_at_cct(midpoint_cct);
+        for row in 0..3 {
+            for column in 0..3 {
+                assert!(
+                    (actual.rows[row][column] - expected.rows[row][column]).abs() < 1e-12,
+                    "matrix mismatch at [{row}][{column}]: {} vs {}",
+                    actual.rows[row][column],
+                    expected.rows[row][column]
+                );
+            }
+        }
     }
 
     #[test]
