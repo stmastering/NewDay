@@ -356,10 +356,19 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
                     analog_balance[row] * (weight_1 * cm1[index] + (1.0 - weight_1) * cm2[index]);
                 assert!(
                     (actual_value - expected).abs() < 1e-10,
-                    "{}: DNG scalar reference mismatch at [{row}][{column}]: {} vs {}",
+                    "{}: DNG scalar reference mismatch at [{row}][{column}]: actual={} expected={} delta={} primary={:?} secondary={:?} t1={} t2={} weight1={} analog_balance={:?} matrix1={:?} matrix2={:?}",
                     path.display(),
                     actual_value,
-                    expected
+                    expected,
+                    (actual_value - expected).abs(),
+                    camera_profile.primary.illuminant,
+                    camera_profile.secondary.map(|calibration| calibration.illuminant),
+                    t1,
+                    t2,
+                    weight_1,
+                    analog_balance,
+                    cm1,
+                    cm2
                 );
             }
         }
