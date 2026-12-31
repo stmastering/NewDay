@@ -269,3 +269,9 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - CameraCalibration is deliberately rejected pending CameraCalibrationSignature matching; ReductionMatrix and four-plane transforms remain future work.
 - Added an optional real-fixture assertion to the CC0 Ricoh GR III DNG integration test and enabled `dng-color` in its manual validator script.
 - CPU-side only; RAW sensor samples and GPU execution are unchanged. Formatting, isolated regression and workspace tests passed on code head `acbfd24`; Clippy/GPU rerun and the external fixture workflow remain pending.
+
+
+## 2026-12-31 — PR #81 validation update
+
+- Windows CI run #1759 (ID `52936656506`) passed on exact code head `df64b454ccfde112c2c6523b0b216bcb49e369ee`: formatting, isolated regression, workspace/all-features tests, Clippy, GPU feature check and GPU feature tests.
+- The manual/scheduled Ricoh GR III DNG fixture workflow has not yet been run on this branch; numerical parity and real-fixture validation remain merge gates.
