@@ -171,6 +171,21 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         path.display()
     );
 
+    #[cfg(feature = "dng-color")]
+    {
+        let camera_profile = newday_core::dng_color_adapter::build_rawcolor_profile(
+            &profile,
+            color_planes,
+        )
+        .unwrap_or_else(|error| panic!("{}: DNG color adapter rejected fixture: {error}", path.display()));
+        let xyz_to_camera = camera_profile.xyz_to_camera_at_cct(5000.0);
+        assert!(
+            xyz_to_camera.rows.iter().flatten().all(|value| value.is_finite()),
+            "{}: camera profile produced non-finite matrix coefficients",
+            path.display()
+        );
+    }
+
     println!(
         "{}: {}x{} CFA={} ColorPlanes={} tags={} matrix1={} matrix2={} illuminant1={:?} illuminant2={:?}",
         path.file_name().unwrap_or_default().to_string_lossy(),
