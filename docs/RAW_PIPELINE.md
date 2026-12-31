@@ -103,3 +103,10 @@ The fixture validator also downloads the CC0 Ricoh GR III native DNG (raw.pixls.
 - Added bounded retries, exponential backoff, request timeouts, a User-Agent and partial-file cleanup to the D850 and DNG fixture download scripts.
 - The combined D850 NEF + Ricoh DNG workflow is now scheduled/manual rather than a required pull-request/push check because raw.pixls.us was unavailable during repeated attempts. This isolates external hosting outages from code validation.
 - Post-merge Windows Rust/GPU CI run `52932622154` passed on merge commit `29b75cb72f4b850566781119c44f9141a3c8f4d9`. This does not claim that the external D850 fixture download or decode was rerun successfully.
+
+
+## DNG camera characterization status
+
+A feature-gated three-plane adapter (`dng-color`) now stages typed DNG ColorMatrix, CalibrationIlluminant, ForwardMatrix and AnalogBalance metadata through upstream `rawcolor 0.1.1`. It does not alter normalized sensor samples or apply the transform during decode.
+
+The adapter rejects four-plane DNG, rejects unknown illuminants, and currently refuses CameraCalibration until camera-signature matching is implemented. DNG ReductionMatrix and three-illuminant profiles remain unsupported. A single present ForwardMatrix is reused for both endpoints, following Adobe DNG SDK single-matrix behavior. The CPU reference remains authoritative; GPU integration is deferred until numerical parity is demonstrated.
