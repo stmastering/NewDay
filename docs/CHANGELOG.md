@@ -358,3 +358,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Clarified the boundary between CPU graph-tile execution and the separate strict unary GPU executor. Graph-wide GPU DAG execution/fan-out remains unimplemented.
 - Updated roadmap and handoff priorities: complete the end-to-end CPU RAW develop path, raster writer/output color management, preview tiers, and validation/measurement of the existing tile path.
 - Documentation-only changes; no runtime code or `main` changes.
+
+
+## 2026-12-31 — DNG documentation status reconciliation
+
+- Replaced stale working-branch/pending language with the merged PR #81 status and completed Adobe DNG SDK binary parity result (`2.22e-16` maximum coefficient delta at 5000 K).
+- Clarified that this validates only the supported three-plane ColorMatrix interpolation path; unsupported DNG profile cases and end-to-end RAW camera characterization remain open.
+- Documentation-only correction; no runtime behavior changed.
