@@ -331,3 +331,14 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - The SDK probe is being strengthened to invoke Adobe's own `dng_color_spec::SetWhiteXY` at 5000 K and instrument its internal `FindXYZtoCamera` interpolation output. This avoids treating a separately reimplemented scalar formula as the final binary-parity result.
 - The updated isolated workflow is `53007202920`; its SDK build is in progress. Binary interpolation parity is not yet claimed until the SDK-native 5000 K matrix is emitted and compared coefficient-by-coefficient.
 - This remains temporary SDK instrumentation only; no Adobe SDK source or binary is committed or redistributed. NewDay runtime and GPU code remain unchanged.
+
+
+## 2026-12-31 — Merge guarded three-plane DNG color adapter (PR #81)
+
+- Merged optional `dng-color` adapter backed by `rawcolor 0.1.1`.
+- Supports validated three-plane DNG ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance with Adobe-compatible normalization and reciprocal-CCT interpolation.
+- Explicitly rejects unsupported ForwardMatrix/CameraCalibration and four-plane/ReductionMatrix profile cases.
+- Validated five pinned CC0 Canon/Nikon/Sony native RAW samples.
+- Official Adobe DNG SDK 1.7.1 build 2835 binary parity passed at 5000 K for all nine matrix coefficients (maximum absolute delta `2.22e-16`); SDK remains isolated reference-only CI tooling.
+- Squash merge: `16235974221bf86e192e591177b31226ff082faa`.
+- CPU-only color metadata/math change; no GPU pipeline behavior changed.
