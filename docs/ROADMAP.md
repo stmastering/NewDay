@@ -575,3 +575,14 @@ The Ricoh GR III DNG sample is a generic DNG parser/profile smoke test only. It 
 - [x] Update the temporary Windows CI project copy to explicitly map the validator's JXL references to `Release|x64`, leaving the official SDK archive untouched.
 - [ ] Verify corrected validator build and run. Workflow `52991644341` queued at last update.
 - [ ] Produce a matrix-level reference and compare all nine coefficients at 5000 K. No Adobe SDK binary parity claim yet.
+
+
+### Adobe DNG SDK binary reference — harness refinement (2026-12-31)
+
+- [x] Add an isolated temporary-source probe that emits Adobe-parsed ColorMatrix1/2, nominal calibration temperatures and AnalogBalance from the official SDK's own DNG parser.
+- [x] Keep the DNG/JXL implementation path enabled and build the official JXL dependencies in Release; map validator project references to Release rather than inheriting the validator's custom configuration.
+- [x] Compile the SDK-bundled zlib C sources into the temporary validator target to satisfy DNG compressed-tile support.
+- [x] Disable XMP only in the temporary profile-validation build; remove XMP translation units and XMP library links because they are not needed to inspect the color profile.
+- [ ] Complete the official validator build and run against the pinned Ricoh GR III DNG.
+- [ ] Compare Adobe SDK's normalized matrices, temperatures and AnalogBalance-composed 5000 K result coefficient-by-coefficient with NewDay's adapter.
+- Current audit run: `52993631358` on commit `a8649a1a6c234bb57e29ab546b75fbaeb99d896f`; JXL dependency build was still running at last check.
