@@ -284,15 +284,8 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .iter()
             .map(|matrix| {
                 let finite = matrix.values.iter().all(|value| value.is_finite());
-                let nonzero = matrix
-                    .values
-                    .iter()
-                    .any(|value| value.abs() > f32::EPSILON);
-                let min = matrix
-                    .values
-                    .iter()
-                    .copied()
-                    .fold(f32::INFINITY, f32::min);
+                let nonzero = matrix.values.iter().any(|value| value.abs() > f32::EPSILON);
+                let min = matrix.values.iter().copied().fold(f32::INFINITY, f32::min);
                 let max = matrix
                     .values
                     .iter()
