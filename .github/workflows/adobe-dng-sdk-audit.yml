@@ -65,6 +65,22 @@ jobs:
           Write-Host "SDK SHA-256: $sdkHash"
           Write-Host "Fixture SHA-256: $fixtureHash"
           Write-Host "Official SDK license and build files extracted for audit."
+      - name: Build official Adobe XMP Toolkit static libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkDir = Join-Path $env:RUNNER_TEMP "adobe-dng-sdk/dng_sdk_1_7_1"
+          $xmpBuild = Join-Path $sdkDir "xmp/toolkit/build/vc17/static/windows_x64"
+          $xmpSource = Join-Path $sdkDir "xmp/toolkit/build"
+          cmake -S $xmpSource -B $xmpBuild -G "Visual Studio 17 2022" -A x64 -DXMP_CMAKEFOLDER_NAME="vc17/static/windows_x64" -DCMAKE_CL_64=ON -DCMAKE_ARCH=x64 -DXMP_BUILD_WARNING_AS_ERROR=OFF -DXMP_BUILD_STATIC=ON
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMP CMake generation failed: $LASTEXITCODE" }
+          cmake --build $xmpBuild --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw "Adobe XMP static library build failed: $LASTEXITCODE" }
+          $xmpLibDir = Join-Path $sdkDir "xmp/toolkit/public/libraries/windows_x64/Release"
+          foreach ($library in @("XMPCoreStatic.lib", "XMPFilesStatic.lib")) {
+            if (-not (Test-Path (Join-Path $xmpLibDir $library))) { throw "Expected Adobe XMP library missing: $library" }
+          }
+          Write-Host "Official Adobe XMP static libraries built in $xmpLibDir"
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
       - name: Build official Adobe dng_validate project
