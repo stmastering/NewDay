@@ -122,3 +122,8 @@ The Ricoh GR III DNG fixture exercises the generic DNG TIFF/profile parsing path
 ## Native camera fixture coverage — 2026-12-31
 
 The opt-in native target suite now covers five pinned samples: Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW. The test validates camera make/model, CFA presence, mosaic dimensions, unpacked sample count, sample variation and finite normalized sensor values. This is a decoder smoke/contract test, not yet a full image-quality or color-accuracy benchmark. Nikon D850 compression-mode tests remain a separate suite. Generic Ricoh GR III DNG parsing is isolated in validate-dng-fixture.ps1 and is not used as evidence for target camera support.
+
+
+## Current DNG adapter validation — 2026-12-31
+
+PR #81 merged the guarded `dng-color` adapter. It supports the validated three-plane ColorMatrix1/2, CalibrationIlluminant1/2 and AnalogBalance path. The official Adobe DNG SDK 1.7.1 build 2835 was executed in isolated Windows CI at 5000 K; all nine matrix coefficients matched the independent NewDay reference with maximum absolute delta `2.22e-16` (run `53007354789`). This is narrow matrix/interpolation parity, not full DNG/DCP conformance or camera-rendering accuracy. ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix, four-plane profiles and additional profile tables remain unsupported and must be rejected rather than approximated. The adapter stages metadata/math only; it is not yet wired into a complete RAW-to-working-space develop pipeline.
