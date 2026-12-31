@@ -1,18 +1,10 @@
-## 2026-12-31 — Native RAW fixture audit results
+## 2026-12-31 — Native RAW fixture audit
 
-- Ran the pinned Windows Canon/Nikon/Sony fixture audit (workflow `53028274881`) for five proprietary RAW files.
-- All five decode as single-plane RGGB mosaics with two finite/nonzero 3×3 camera ColorMatrix entries for illuminants 17 and 21.
-- Rawler `wb_coeffs` is unavailable/invalid and `xyz_to_cam` is zero-filled across these five files; the native develop path must not use these fields for WB/profile transforms.
-- This is metadata/decode evidence only, not golden image-quality or colorimetric validation. Per-format Rawler paths and camera database semantics remain the next investigation.
-
-
-
-## 2026-12-31 — Native RAW metadata audit harness
-
-- Extended the existing pinned Canon/Nikon/Sony fixture test to emit a deterministic per-camera metadata audit report.
-- The report preserves Rawler's original RGBE WB coefficients, XYZ-to-camera RGBE matrix, per-illuminant matrices, CFA, level maps, active/crop/masked areas, orientation and DNG tag IDs.
-- The Windows fixture workflow uploads the report beside the existing SHA-256 manifest.
-- This adds no camera transform and makes no image-quality claim; native camera characterization remains gated on exact fixture evidence and validated matrix semantics.
+- The exact-head Windows fixture workflow `53033600463` passed on `4d964960947f102b95b282b8ce854b9923d88201` and uploaded artifact `18355379876` with a SHA-256 manifest and a five-file metadata report.
+- Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decoded to single-plane 2×2 RGGB mosaics.
+- Each fixture exposes two finite/nonzero 3×3 Rawler camera-database ColorMatrix records for illuminants 17 and 21. The validated WB field is absent/invalid, and the 4×3 `xyz_to_cam` field is zero-filled across all five.
+- Findings are metadata/decode evidence only; they do not prove camera color rendering, nor that Rawler camera-database matrices can be treated as DNG ColorMatrix tags.
+- PR #87 remains open at `4d964960947f102b95b282b8ce854b9923d88201`; Rust core PR check `53033608435` and native fixture run `53033600463` passed.
 ## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
 
 - PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.
