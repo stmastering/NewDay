@@ -789,3 +789,10 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - The DNG adapter remains deliberately limited to three-plane ColorMatrix/AnalogBalance profiles. Adobe DNG SDK numerical parity, ForwardMatrix, CameraCalibrationSignature matching, ReductionMatrix and four-plane profiles remain open validation/implementation gates.
 - No GPU color kernel or fan-out is enabled; this work remains CPU-side.
 - Next: confirm exact-head required Rust/GPU CI, then continue with an independent Adobe DNG SDK reference fixture. Do not merge PR #81 until the remaining color-transform acceptance criteria are satisfied.
+
+
+## Exact-head CI confirmation — 2026-12-31
+
+- Full required Windows Rust/GPU CI passed on the exact code/test commit `d4de812c2629b6b4b5d2bb9175ca6f02d2db56de`: push run #1829 / `52975105410`, including formatting, isolated regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- The documentation-only follow-up head `e6d50cbec3b7c9463e318ccbf0997db75ef84dbc` passed both push CI #1834 / `52975547777` and PR CI #1835 / `52975558733`; documentation diff validation passed.
+- PR #81 is still open, unmerged and mergeable. Base is `main`; branch compare reports no commits behind main. Do not merge yet: independent Adobe DNG SDK numerical reference comparison remains outstanding.
