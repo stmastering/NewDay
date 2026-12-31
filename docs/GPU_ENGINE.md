@@ -454,3 +454,8 @@ The guarded three-plane DNG ColorMatrix/AnalogBalance adapter was merged as `162
 ## Dual-GPU-branch planner regression — 2026-12-31
 
 Added a planner-level regression for a shared GPU intermediate feeding two sibling GPU passes before a CPU-only two-input join. The test verifies one source upload, no premature readback of the shared intermediate, retention through the later sibling consumer, and readback of both branch outputs at the CPU join. This is coverage of the existing CPU-side planner and logical lifetime model only: it does not execute a multi-branch GPU DAG, add a multi-input GPU kernel, or enable fan-out in `GpuLinearChainExecutor`. Runtime fan-out remains disabled until execution, cancellation, cache-pin retention and CPU/GPU parity are implemented and validated.
+
+
+## Core readiness audit — 2026-12-31
+
+The new [core readiness audit](CORE_READINESS_AUDIT.md) reclassifies the next product milestone: stop expanding GPU graph infrastructure in isolation and establish the first end-to-end native RAW develop path. Existing GPU resource lifetime, cache, budget, cancellation and strict unary execution remain valuable foundations. Multi-branch runtime is not required for the first usable core and remains disabled until a real operation graph needs it and CPU parity is proven. The core is currently an early engine alpha, not a finished RAW engine.
