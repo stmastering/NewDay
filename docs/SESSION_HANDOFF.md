@@ -912,3 +912,13 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - It models source → shared exposure → two GPU exposure branches → CPU two-input join and checks the shared resource remains live through the later branch, one upload is planned, and both branch outputs cross the CPU boundary explicitly.
 - This is planner/lifetime regression coverage only. `GpuLinearChainExecutor` remains strict single-source unary execution; no runtime fan-out or multi-input GPU dispatch was added.
 - Next: build a branch-aware executor with explicit ownership per branch, preserve cache pins and submission leases through the last consumer, and validate CPU/GPU parity before enabling fan-out.
+
+
+## Core readiness audit handoff — 2026-12-31
+
+- Audit branch: `work/core-readiness-audit-v1`.
+- Added `docs/CORE_READINESS_AUDIT.md` from current `main` (`7f5d38a`). It inventories the actual core, compares Lightroom Classic, RawTherapee and RapidRAW, and defines measurable gates for first usable alpha.
+- Current verdict: early engine alpha / research-grade foundations. Do not call it a usable RAW-development core yet: there is no proven end-to-end native RAW → correctly color-managed rendered output path, and no complete writer/document/catalog/UI.
+- Highest priority: implement and test the CPU end-to-end RAW develop path on pinned Canon/Nikon/Sony fixtures, with intermediate golden tests. Then add tagged raster output and preview tiers; integrate bounded CPU tile execution; validate camera color; only then expand GPU execution where measured useful.
+- Keep current GPU unary path; do not make GPU fan-out a product milestone. Planner test PR #83 is not runtime fan-out.
+- No code/runtime changes in this audit branch. `main` remains untouched pending review/CI.
