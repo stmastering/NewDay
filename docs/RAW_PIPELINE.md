@@ -10,9 +10,10 @@
 The separate `raw_geometry::apply_raw_geometry` stage is implemented on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f` and is integrated into both DNG and native RAW develop outputs. It runs after demosaic and scene-linear exposure, never against the original Bayer mosaic.
 
 - ActiveArea is the initial visible sensor region; absent ActiveArea means the full decoded frame.
-- Rawler RecommendedCrop is interpreted as an absolute decoded-sensor rectangle and accepted only if valid and fully contained by ActiveArea. Its source is retained in `RawGeometryTransform`. DNG DefaultCropOrigin/DefaultCropSize are not yet parsed/applied.
+- Rawler RecommendedCrop is interpreted as an absolute decoded-sensor rectangle and accepted only if valid and fully contained by ActiveArea. Its source is retained in `RawGeometryTransform`. For DNG, tags 50719/50720 are preserved in `RawDngTag`; Rawler resolves DefaultCropOrigin relative to ActiveArea and exposes the absolute crop rectangle. NewDay does not yet independently reproduce Rawler's rational-to-pixel rounding.
 - All eight EXIF orientations are lossless pixel permutations. Transpose/90/transverse/270 swap output dimensions.
 - The transform maps every output coordinate back to immutable decoded sensor coordinates.
+- DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) are preserved with original TIFF value types. Rawler interprets the origin relative to ActiveArea and produces `crop_area`; NewDay currently consumes that absolute rectangle rather than duplicating Rawler's rational rounding.
 - Masked areas stay in sensor coordinates. A mask intersecting the visible region causes a fail-closed error; it is never silently treated as a crop.
 - Unknown orientation, invalid rectangles, dimension mismatch and crop/ActiveArea conflicts are rejected.
 
@@ -240,7 +241,7 @@ The existing contracts already preserve sensor metadata needed by downstream geo
 Implement geometry as a separate, testable post-demosaic stage before any display/export transform:
 1. Validate rectangles with checked arithmetic against the decoded sensor dimensions; reject zero-sized, overflowing or out-of-bounds active/crop regions instead of clamping silently.
 2. Intersect the sensor image with ActiveArea. Keep masked optical-black rectangles in sensor coordinates and exclude them from visible image data; they must not be reinterpreted as crop rectangles.
-3. Apply the DNG DefaultCropOrigin/DefaultCropSize or decoder recommended crop only after ActiveArea coordinate translation is proven; retain a provenance field identifying which metadata supplied the crop.
+3. Use the decoder's validated absolute crop rectangle after ActiveArea translation; for DNG retain the original DefaultCropOrigin/Size tag values and cross-check rational rounding against independent fixtures. Preserve provenance identifying the crop source.
 4. Apply all eight EXIF orientation states with lossless pixel permutation and width/height swap for transpose/90/transverse/270. Do not rewrite sensor metadata in-place.
 5. Return a geometry transform record mapping output coordinates back to sensor coordinates so ROI, masks, cache identity, and export metadata stay consistent.
 
