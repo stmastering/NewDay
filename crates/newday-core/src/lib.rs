@@ -186,6 +186,15 @@ pub mod raw {
         }
     }
 
+    /// How a camera matrix entered the metadata contract.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum RawMatrixProvenance {
+        /// Matrix declared by a DNG file's ColorMatrix tags.
+        EmbeddedDng,
+        /// Matrix supplied by the decoder's bundled camera database.
+        DecoderCameraDatabase,
+    }
+
     /// One camera color matrix, associated with a DNG calibration illuminant code.
     /// The flattened coefficients are preserved without assuming a fixed matrix shape.
     #[derive(Debug, Clone, PartialEq)]
