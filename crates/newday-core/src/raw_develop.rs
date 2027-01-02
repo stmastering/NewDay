@@ -174,7 +174,9 @@ pub struct DevelopedRawTileSource {
 }
 
 impl DevelopedRawTileSource {
-    pub fn new(image: Arc<DevelopedRawImage>) -> Result<Self, crate::graph_executor::TileExecutionError> {
+    pub fn new(
+        image: Arc<DevelopedRawImage>,
+    ) -> Result<Self, crate::graph_executor::TileExecutionError> {
         let validity = image.output_validity_plane().ok_or_else(|| {
             crate::graph_executor::TileExecutionError::Source(
                 "developed RAW image dimensions do not match resolved geometry".into(),
@@ -187,7 +189,10 @@ impl DevelopedRawTileSource {
     }
 
     pub fn image_dimensions(&self) -> (u32, u32) {
-        (self.image.geometry.output_width, self.image.geometry.output_height)
+        (
+            self.image.geometry.output_width,
+            self.image.geometry.output_height,
+        )
     }
 }
 
@@ -546,12 +551,7 @@ mod tests {
             }],
         };
         let developed = Arc::new(DevelopedRawImage {
-            image: LinearRgbImage::new(
-                3,
-                2,
-                vec![[0.1, 0.2, 0.3]; 6],
-            )
-            .unwrap(),
+            image: LinearRgbImage::new(3, 2, vec![[0.1, 0.2, 0.3]; 6]).unwrap(),
             geometry,
             make: "Test".into(),
             model: "Test camera".into(),
