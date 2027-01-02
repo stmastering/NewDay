@@ -1,7 +1,7 @@
 ## Current authoritative status — 2027-01-02
 
 - PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.
-- Current geometry branch: `work/native-raw-geometry-v1`; implementation head `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. Latest docs/API-comment sync commit: `a20bfb376f1e8466d0c3365c7c1b083bab67dde5`.
+- Current geometry branch: `work/native-raw-geometry-v1`; implementation head `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. The current branch also contains synchronized API comments and project documentation.
 - Exact-head Rust/GPU CI `53305363495` passed: formatting, cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check and GPU tests.
 - Exact-head Windows five-camera fixture CI `53305363513` passed and uploaded `target-camera-fixture-manifest`.
 - Geometry applies ActiveArea, checked Rawler RecommendedCrop and all eight EXIF orientations after demosaic. `DevelopedRawImage.geometry` maps output coordinates back to sensor coordinates. Mask overlap and ambiguous geometry fail closed.

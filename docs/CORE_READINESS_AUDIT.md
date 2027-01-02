@@ -11,9 +11,9 @@
 - The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
 - Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
-## Native RAW profile adapter v1 — exact-head validation (2027-01-02)
+## Native RAW profile adapter v1 — pre-merge exact-head validation (historical, 2027-01-02)
 
-Implementation branch: `work/native-camera-profile-v1`, code head `516e90b0109a6c4ed92d6d68958aa00488416704` (not yet merged). Main remains on PR #89 documentation sync commit `59abfbf84de86c5c84bff89e20110824df9b25cb`; the native feature is not in `main`.
+Historical implementation branch: `work/native-camera-profile-v1`, code head `516e90b0109a6c4ed92d6d68958aa00488416704`. This implementation was subsequently merged into `main` by PR #91 as `2ee10c05b99bee95e254072b13c1c7a5225b80af`.
 
 - Exact-head Windows Rust/GPU CI `53246027758` passed: formatting, isolated cancellation regression, workspace tests (including native profile and manual/As Shot WB tests), Clippy, GPU feature check and GPU feature tests.
 - Exact-head five-camera Windows fixture workflow `53245787603` passed; artifact `Windows fixture artifact from run `53245787603`` records `NATIVE_PROFILE_STATUS=developed_scene_linear`, `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five target files.
