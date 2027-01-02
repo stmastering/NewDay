@@ -667,6 +667,54 @@ mod tests {
     }
 
     #[test]
+    fn dng_default_crop_tags_are_applied_after_demosaic() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.extend([
+            RawDngTag {
+                tag: 50_719,
+                value: RawDngTagValue::Rational(vec![
+                    crate::raw::RawRational {
+                        numerator: 1,
+                        denominator: 1,
+                    },
+                    crate::raw::RawRational {
+                        numerator: 1,
+                        denominator: 1,
+                    },
+                ]),
+            },
+            RawDngTag {
+                tag: 50_720,
+                value: RawDngTagValue::Rational(vec![
+                    crate::raw::RawRational {
+                        numerator: 6,
+                        denominator: 1,
+                    },
+                    crate::raw::RawRational {
+                        numerator: 5,
+                        denominator: 1,
+                    },
+                ]),
+            },
+        ]);
+        let result = develop_dng_frame(&frame, RawDevelopSettings::default()).unwrap();
+        assert_eq!((result.image.width(), result.image.height()), (6, 5));
+        assert_eq!(
+            result.geometry.sensor_crop,
+            crate::raw_geometry::GeometryRect {
+                x: 1,
+                y: 1,
+                width: 6,
+                height: 5,
+            }
+        );
+        assert_eq!(
+            result.geometry.crop_source,
+            crate::raw_geometry::CropSource::DngDefaultCrop
+        );
+    }
+
+    #[test]
     fn dng_develop_connects_existing_stages_without_display_clipping() {
         let result = develop_dng_frame(&test_frame(), RawDevelopSettings::default()).unwrap();
         assert_eq!((result.image.width(), result.image.height()), (8, 8));
