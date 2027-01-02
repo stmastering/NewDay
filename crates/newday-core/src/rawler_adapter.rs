@@ -285,6 +285,7 @@ impl RawDecoder for RawlerDecoder {
             .iter()
             .map(|(illuminant, values)| RawColorMatrix {
                 illuminant: u16::from(*illuminant),
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
                 values: values.clone(),
             })
             .collect::<Vec<_>>();

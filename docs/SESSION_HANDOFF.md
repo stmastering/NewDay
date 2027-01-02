@@ -1,10 +1,15 @@
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+
+- The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
+- Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
+- Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # NewDay — session handoff
 
 Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8.0. Next work is diagnostic comparison with LibRaw 0.22.3 on the same pinned fixtures.
+Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
 
 ## Current verified state — 2026-12-31
 
@@ -26,6 +31,26 @@ Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8
 5. Next add active-area/masked-pixel/crop/orientation stages with explicit geometry contracts; then tagged TIFF/PNG/JPEG output and ICC embedding.
 6. Reconcile all affected docs and run exact-head Windows Rust/GPU CI before merge. Do not change `main` directly.
 
+## Native RAW profile/develop v1 — current validated branch state (2027-01-02)
+
+- Feature branch: `work/native-camera-profile-v1`.
+- Code head: `516e90b0109a6c4ed92d6d68958aa00488416704`.
+- Main remains at `59abfbf84de86c5c84bff89e20110824df9b25cb`; this branch's native feature is not in main.
+- Rust/GPU exact-head workflow `53246027758` passed: format, isolated cancellation regression, full workspace tests, Clippy, GPU check and GPU tests.
+- Windows five-camera fixture workflow `53245787603` passed; artifact `Windows fixture artifact from run `53245787603`` shows native scene-linear smoke output for Canon EOS R CR3, EOS 5D Mark IV CR2, EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
+- Feature `native-raw-develop` is opt-in and separate from the DNG `raw-develop` path. It reads Rawler's explicitly keyed camera-database A/D65 matrix pair, checks per-matrix provenance and RGB Bayer geometry, then builds a dual-illuminant profile using existing DNG matrix normalization and `rawcolor` color transforms.
+- Native functions: `develop_native_raw_frame` and `develop_native_raw_path`. As Shot WB requires the validated first three RGB gains; manual Kelvin/Duv is independent of As Shot gains. WB is applied before demosaic and output stops at unclipped scene-linear working RGB.
+- The fixture job decodes the complete RAW file and smoke-develops a row-preserving 128×128 top-left sensor crop. Do not represent this as full-resolution or colorimetric validation. No neutral/chart golden images exist yet.
+- The D65 matrix values match LibRaw 0.22.3 `cam_xyz` to ~`4e-8` maximum absolute delta for these five exact samples; D60 normalized green gain retains a ~`0.001319` G1/G2 discrepancy.
+- LibRaw is used only in the diagnostic CI workflow, not linked to NewDay or added to runtime dependencies.
+
+## Immediate next engineering increment
+
+1. Open the feature PR after this documentation sync and inspect the complete diff; retain the opt-in feature boundary and do not merge until exact-head CI is green.
+2. Add neutral/chart reference imagery and per-camera golden-stage comparisons for normalized mosaic, WB, demosaic and camera-to-working RGB before calling native color rendering accurate.
+3. Validate additional camera bodies and RAW modes/compression variants, especially Nikon Z6III variants and Canon CR3 modes; do not generalize from one file per model.
+4. Continue active-area, masked-pixel, crop and orientation stages with explicit sensor-coordinate contracts, then add tagged raster output and ICC embedding.
+5. Keep `main` unchanged until the PR is reviewed and all applicable checks pass.
 ## Merge and release discipline
 
 - Never edit `main` directly. Work in a task-specific branch and PR.
@@ -1004,3 +1029,23 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - This is a DNG-only first vertical slice. Native proprietary Canon/Nikon/Sony RAW characterization and end-to-end golden image-quality fixtures remain the next major RAW task; do not claim the full RAW engine is complete.
 - Exact-head push CI run `53019429092` passed formatting, isolated cancellation regression, workspace/all-target/all-feature tests, Clippy, GPU feature check and GPU feature tests on head `a26d3ab431ef7a3f73f9384052e12169d432701a` before the documentation-only follow-up commits.
 - Next: finish the docs sync in this PR, rerun exact-head CI, then merge only if the final PR head remains green. After merge, continue with native Canon/Nikon/Sony camera characterization and golden-stage RAW tests.
+
+## Native RAW color validation gate (2027-01-02)
+
+- Added `docs/NATIVE_RAW_COLOR_VALIDATION.md` to distinguish decoder metadata agreement from validated colorimetric rendering.
+- The current five-file Rawler/LibRaw comparison is metadata-only: no LibRaw demosaic, color conversion or image rendering is run. The ~4e-8 D65 matrix agreement is not evidence that the DNG ColorMatrix interpretation is correct for native camera-database entries.
+- The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
+- Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
+- Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
+
+## Next step — native RAW geometry (2027-01-02)
+
+The five-camera profile adapter remains opt-in and experimental. The next code increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG/decoder crop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and the kernel halo depend on full sensor coordinates. Tests and exact stage order are in `docs/RAW_PIPELINE.md`. Current native RAW output is still a scene-linear smoke path, not a fully framed/display-rendered image. Raster encode/write and output ICC embedding remain absent.
+
+## Next step — native RAW geometry (2027-01-02)
+
+The five-camera profile adapter remains opt-in and experimental. The next code increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG/decoder crop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and the kernel halo depend on full sensor coordinates. Tests and exact stage order are in `docs/RAW_PIPELINE.md`. Current native RAW output is still a scene-linear smoke path, not a fully framed/display-rendered image. Raster encode/write and output ICC embedding remain absent.
+
+## Next engineering step — native RAW geometry (2027-01-02)
+
+The profile branch remains an experimental scene-linear RAW pipeline. The next runtime increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG DefaultCrop/decoder RecommendedCrop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and kernel halos depend on sensor coordinates. Tests and exact ordering are documented at the end of `docs/RAW_PIPELINE.md`. Raster encode/write and output ICC embedding remain absent.

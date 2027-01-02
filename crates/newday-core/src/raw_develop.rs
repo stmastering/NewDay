@@ -67,6 +67,8 @@ pub enum RawDevelopError {
     Demosaic(DemosaicError),
     DngProfile(DngProfileError),
     DngColor(DngColorAdapterError),
+    #[cfg(feature = "native-raw-develop")]
+    NativeCameraProfile(crate::native_camera_profile::NativeCameraProfileError),
     MissingDngProfile,
     MissingAsShotWhiteBalance,
     WhiteBalanceResolutionFailed,
@@ -91,6 +93,13 @@ impl From<DemosaicError> for RawDevelopError {
         Self::Demosaic(value)
     }
 }
+#[cfg(feature = "native-raw-develop")]
+impl From<crate::native_camera_profile::NativeCameraProfileError> for RawDevelopError {
+    fn from(value: crate::native_camera_profile::NativeCameraProfileError) -> Self {
+        Self::NativeCameraProfile(value)
+    }
+}
+
 impl From<DngProfileError> for RawDevelopError {
     fn from(value: DngProfileError) -> Self {
         Self::DngProfile(value)
@@ -135,6 +144,86 @@ pub fn develop_dng_path(
 ///
 /// White balance is applied to normalized camera-native CFA samples before demosaic.
 /// This ordering is required by MHC and nonlinear RCD as well as by the camera matrix.
+/// Decode and develop a native Canon/Nikon/Sony RAW frame using Rawler's
+/// validated camera-database A/D65 matrices. This path is separate from the
+/// embedded-DNG profile path and currently supports three-channel RGB Bayer only.
+#[cfg(feature = "native-raw-develop")]
+pub fn develop_native_raw_frame(
+    frame: &RawFrame,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    frame.validate()?;
+    if !settings.exposure_stops.is_finite() {
+        return Err(RawDevelopError::InvalidExposure);
+    }
+    let profile = crate::native_camera_profile::build_native_camera_profile(&frame.metadata)?;
+    let working = settings.working_space.rawcolor();
+    let white_balance = match settings.white_balance {
+        WhiteBalanceSetting::AsShot => {
+            let gains = frame
+                .metadata
+                .camera_white_balance
+                .filter(|_| frame.metadata.white_balance_rgb_applicable)
+                .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
+            WhiteBalance::from_coefficients(
+                &profile,
+                Vec3::new(
+                    f64::from(gains[0]),
+                    f64::from(gains[1]),
+                    f64::from(gains[2]),
+                ),
+                &working,
+                Cat::Bradford,
+            )
+        }
+        WhiteBalanceSetting::TemperatureTint { kelvin, duv } => WhiteBalance::from_temp_tint(
+            &profile,
+            TempTint::new(kelvin, duv),
+            &working,
+            Cat::Bradford,
+        ),
+    }
+    .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
+
+    let wb_gains = white_balance.coefficients_f32();
+    let matrix = white_balance.matrix_f32();
+    let mut image = demosaic::demosaic_with_white_balance(frame, settings.demosaic, wb_gains)?;
+    for pixel in image.pixels_mut() {
+        let input = *pixel;
+        let converted = [
+            matrix[0][0] * input[0] + matrix[1][0] * input[1] + matrix[2][0] * input[2],
+            matrix[0][1] * input[0] + matrix[1][1] * input[1] + matrix[2][1] * input[2],
+            matrix[0][2] * input[0] + matrix[1][2] * input[1] + matrix[2][2] * input[2],
+        ];
+        if converted.iter().any(|value| !value.is_finite()) {
+            return Err(RawDevelopError::InvalidExposure);
+        }
+        *pixel = converted;
+    }
+    image.apply_exposure(settings.exposure_stops)?;
+
+    Ok(DevelopedRawImage {
+        image,
+        make: frame.metadata.make.clone(),
+        model: frame.metadata.model.clone(),
+        working_space: settings.working_space,
+        white_balance_coefficients: wb_gains,
+        camera_to_working: matrix,
+        white_balance_temp_tint: (white_balance.temp_tint.cct, white_balance.temp_tint.duv),
+    })
+}
+
+/// Decode and develop a native RAW path through Rawler's sensor and camera-profile
+/// adapters. No embedded DNG profile tags are synthesized or substituted.
+#[cfg(feature = "native-raw-develop")]
+pub fn develop_native_raw_path(
+    path: impl AsRef<Path>,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    let frame = RawlerDecoder.decode_sensor(path.as_ref())?;
+    develop_native_raw_frame(&frame, settings)
+}
+
 pub fn develop_dng_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,
@@ -308,6 +397,149 @@ mod tests {
             },
             samples: (0..64).map(|i| 512 + (i % 16) as u16 * 128).collect(),
         }
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_develop_uses_validated_camera_profile_and_unclipped_scene_values() {
+        let mut frame = test_frame();
+        frame.metadata.model = "EOS R".into();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                ],
+            },
+        ];
+        let result = develop_native_raw_frame(&frame, RawDevelopSettings::default()).unwrap();
+        assert_eq!(result.make, "Test");
+        assert_eq!(result.model, "EOS R");
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
+        assert!(result
+            .camera_to_working
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
+        assert!(result
+            .white_balance_coefficients
+            .iter()
+            .all(|v| v.is_finite()));
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_manual_temperature_tint_does_not_require_as_shot_gains() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = None;
+        frame.metadata.white_balance_rgb_applicable = false;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                ],
+            },
+        ];
+        let settings = RawDevelopSettings {
+            white_balance: WhiteBalanceSetting::TemperatureTint {
+                kelvin: 5200.0,
+                duv: 0.001,
+            },
+            ..RawDevelopSettings::default()
+        };
+        let result = develop_native_raw_frame(&frame, settings).unwrap();
+        assert!(result
+            .white_balance_coefficients
+            .iter()
+            .all(|gain| gain.is_finite()));
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|value| value.is_finite()));
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_as_shot_requires_valid_camera_gains() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = None;
+        frame.metadata.white_balance_rgb_applicable = false;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                ],
+            },
+        ];
+        assert_eq!(
+            develop_native_raw_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::MissingAsShotWhiteBalance)
+        );
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_develop_rejects_embedded_dng_matrix_provenance() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::EmbeddedDng,
+                values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::EmbeddedDng,
+                values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+        ];
+        assert_eq!(
+            develop_native_raw_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::NativeCameraProfile(
+                crate::native_camera_profile::NativeCameraProfileError::UnsupportedMatrixProvenance
+            ))
+        );
     }
 
     #[test]

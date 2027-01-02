@@ -83,6 +83,10 @@ jobs:
         if: steps.scope.outputs.run_rust == 'true'
         run: cargo test -p newday-core --lib cancellation_during_downstream_dispatch_releases_cached_read_lease -- --nocapture
 
+      - name: DNG develop without native profile feature
+        if: steps.scope.outputs.run_rust == 'true'
+        run: cargo check -p newday-core --features raw-develop
+
       - name: Tests
         if: steps.scope.outputs.run_rust == 'true'
         run: cargo test --workspace --all-targets --all-features -- --test-threads=1

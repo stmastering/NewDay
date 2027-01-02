@@ -11,6 +11,8 @@ pub mod gpu_allocation_budget;
 pub mod gpu_budget;
 pub mod gpu_cache;
 pub mod gpu_runtime;
+#[cfg(feature = "native-raw-develop")]
+pub mod native_camera_profile;
 
 pub mod color {
     /// Linear-light RGB in the sRGB primaries. Values are not clamped: scene data
@@ -186,11 +188,21 @@ pub mod raw {
         }
     }
 
+    /// How a camera matrix entered the metadata contract.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum RawMatrixProvenance {
+        /// Matrix declared by a DNG file's ColorMatrix tags.
+        EmbeddedDng,
+        /// Matrix supplied by the decoder's bundled camera database.
+        DecoderCameraDatabase,
+    }
+
     /// One camera color matrix, associated with a DNG calibration illuminant code.
     /// The flattened coefficients are preserved without assuming a fixed matrix shape.
     #[derive(Debug, Clone, PartialEq)]
     pub struct RawColorMatrix {
         pub illuminant: u16,
+        pub provenance: RawMatrixProvenance,
         pub values: Vec<f32>,
     }
 
@@ -638,10 +650,12 @@ pub mod raw {
             f.metadata.color_matrices = vec![
                 RawColorMatrix {
                     illuminant: 1,
+                    provenance: RawMatrixProvenance::EmbeddedDng,
                     values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
                 },
                 RawColorMatrix {
                     illuminant: 21,
+                    provenance: RawMatrixProvenance::EmbeddedDng,
                     values: vec![0.9, 0.0, 0.1, 0.0, 1.0, 0.0, 0.1, 0.0, 0.9],
                 },
             ];
@@ -649,6 +663,7 @@ pub mod raw {
 
             f.metadata.color_matrices.push(RawColorMatrix {
                 illuminant: 1,
+                provenance: RawMatrixProvenance::EmbeddedDng,
                 values: vec![1.0],
             });
             assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
@@ -659,6 +674,7 @@ pub mod raw {
             let mut f = frame();
             f.metadata.color_matrices = vec![RawColorMatrix {
                 illuminant: 1,
+                provenance: RawMatrixProvenance::EmbeddedDng,
                 values: vec![1.0, f32::NAN],
             }];
             assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
