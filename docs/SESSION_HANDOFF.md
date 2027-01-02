@@ -1159,3 +1159,13 @@ The profile branch remains an experimental scene-linear RAW pipeline. The next r
 - NewDay now rejects fractional, malformed, incomplete, zero-denominator and unresolved/out-of-bounds DNG crop metadata before applying integer-pixel geometry. Integral SHORT/LONG/RATIONAL pairs remain accepted. RawSpeed independently rejects fractional and zero-denominator crop rationals, supporting this fail-closed policy. Tests pin both dependency behavior and NewDay's fail-closed guard.
 - This does not implement fractional/sub-pixel crop. That requires an explicit pixel-edge and resampling contract, plus independent fixtures. Keep PR #92 open until CI for the new guard passes.
 - Current branch: `work/native-raw-geometry-v1`. Do not merge based on the earlier green runs; they predate this change. Re-run Rust/GPU CI and target-camera fixtures on the new head.
+
+
+## Latest code increment — overflow-safe RAW mask query (2027-01-02)
+
+- Branch: `work/native-raw-geometry-v1`.
+- Added `fix(raw): make public mask validity queries overflow-safe` (`9c400e1c6ea114da524f615cf22a94ed934c10c1`).
+- `RawGeometryTransform::is_output_pixel_valid` now widens rectangle edge arithmetic to `u64`; the public transform can be constructed outside the metadata resolver, so malformed `u32::MAX` edges must not overflow.
+- Added regression coverage for malformed mask rectangles and output bounds.
+- Documentation synchronized in `RAW_PIPELINE.md`, `CORE_READINESS_AUDIT.md`, `ROADMAP.md`, `CHANGELOG.md` and this handoff.
+- Next: verify exact-head Rust/GPU CI, then continue production graph-builder integration and downstream validity-consumer audit. PR #92 remains open; do not merge while the remaining correctness gates are open.
