@@ -715,3 +715,15 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - Apply all eight EXIF orientation permutations losslessly and retain an output-to-sensor coordinate mapping for ROI/cache/export metadata.
 - See `docs/RAW_PIPELINE.md` for exact ordering, rectangle validation and geometry golden tests. Do not claim full-size correct render/export until these tests pass.
 
+## Post-demosaic geometry v1 — implementation checkpoint (2027-01-02)
+
+- [x] Add an independent CPU geometry transform module for linear RGB crop and all eight EXIF orientations.
+- [x] Add checked rectangle bounds/overflow and ActiveArea containment validation.
+- [x] Preserve source sensor coordinates through an output-to-sensor mapping.
+- [x] Add asymmetric synthetic orientation/crop tests and HDR/negative-value preservation checks.
+- [ ] Parse/resolve DNG DefaultCrop metadata and establish its coordinate origin relative to ActiveArea.
+- [ ] Wire geometry into both DNG and native RAW develop paths.
+- [ ] Define/apply MaskedAreas without treating optical-black masks as visible crop.
+- [ ] Validate with real Canon/Nikon/Sony full-resolution fixtures and orientation/crop golden outputs.
+
+This is a post-demosaic linear-image stage only. It does not change RAW sensor normalization, CFA phase, WB or demosaic. See `docs/RAW_PIPELINE.md`.
