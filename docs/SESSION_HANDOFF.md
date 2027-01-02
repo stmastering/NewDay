@@ -1084,3 +1084,7 @@ Validation status:
 - Downstream mask/ROI/cache/export coordinate consumers are still pending. Raster encoding, display transform and output ICC embedding remain outside this milestone.
 
 Next steps: run and fix exact-head CI; add end-to-end DNG develop crop/orientation tests using synthetic RawFrame fixtures; then source/licence real camera RAW geometry fixtures and compare full-size output bounds and pixel-coordinate mappings. PR #90 remains separate/open; do not merge it as part of this geometry branch. Main remains untouched.
+
+## CI workflow cleanup — 2027-01-02
+
+The Windows Rust workflow was simplified: removed the no-op scope gate and its redundant conditions, added `Swatinem/rust-cache@v2`, and retained formatting, cancellation regression, DNG feature isolation, serial workspace tests, Clippy and GPU checks. Wait for the optimized workflow to finish on the exact branch head; earlier runs were cancelled or failed before full tests, so do not treat them as green.
