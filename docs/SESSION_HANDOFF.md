@@ -1049,3 +1049,18 @@ The five-camera profile adapter remains opt-in and experimental. The next code i
 ## Next engineering step — native RAW geometry (2027-01-02)
 
 The profile branch remains an experimental scene-linear RAW pipeline. The next runtime increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG DefaultCrop/decoder RecommendedCrop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and kernel halos depend on sensor coordinates. Tests and exact ordering are documented at the end of `docs/RAW_PIPELINE.md`. Raster encode/write and output ICC embedding remain absent.
+
+## Current work — post-demosaic geometry v1
+
+Branch: `work/raw-geometry-stage-v1`.
+
+Implemented a standalone `newday_core::raw_geometry` module:
+- Operates on scene-linear `LinearRgbImage` after demosaic.
+- Selects crop using DNG DefaultCrop > decoder RecommendedCrop > ActiveArea > full frame.
+- Validates bounds with checked arithmetic and requires explicit crops to remain inside ActiveArea.
+- Applies all eight EXIF orientation transformations by exact pixel permutation.
+- Returns `GeometryTransform::output_to_sensor()` to preserve coordinate provenance.
+- Leaves HDR and negative scene-linear values unclamped.
+- Keeps masked optical-black metadata separate; does not silently convert masks into a crop.
+
+Tests are synthetic/asymmetric. Remaining work: parse DNG DefaultCrop tags and translate from ActiveArea coordinates, define MaskedAreas semantics, wire geometry into DNG/native develop results, then test real Canon/Nikon/Sony full-resolution files. CI has not yet been run on this branch after the new module. Do not merge until exact-head Windows Rust/GPU CI passes.
