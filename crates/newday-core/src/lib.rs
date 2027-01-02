@@ -276,12 +276,14 @@ pub mod raw {
         pub dng_tags: Vec<RawDngTag>,
         pub active_area: Option<RawRect>,
         pub recommended_crop: Option<RawRect>,
+        /// DNG DefaultCrop resolved to the full sensor coordinate system.
+        pub dng_default_crop: Option<RawRect>,
+        /// Masked/optical-black regions; deliberately distinct from visible crop.
         pub masked_areas: Vec<RawRect>,
         pub orientation: Orientation,
     }
 
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub enum RawError {
+pub enum RawError {
         InvalidDimensions,
         InvalidBitDepth(u8),
         InvalidComponentCount(u8),
@@ -541,6 +543,7 @@ pub mod raw {
                     dng_tags: vec![],
                     active_area: None,
                     recommended_crop: None,
+                    dng_default_crop: None,
                     masked_areas: vec![],
                     orientation: Orientation::Normal,
                 },
