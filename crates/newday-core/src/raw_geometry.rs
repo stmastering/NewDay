@@ -152,6 +152,9 @@ pub fn resolve_raw_geometry(
         return Err(RawGeometryError::InvalidRectangle);
     }
     let has_dng_default_crop = validate_dng_crop_tags(metadata)?;
+    if has_dng_default_crop && metadata.recommended_crop.is_none() {
+        return Err(RawGeometryError::UnsupportedDngCropRepresentation);
+    }
     let (region, crop_source) = if let Some(crop) = metadata.recommended_crop {
         if !rect_is_valid(crop, sensor_width, sensor_height) {
             return Err(RawGeometryError::InvalidRectangle);
@@ -405,6 +408,11 @@ mod tests {
         let transform = resolve_raw_geometry(&meta).unwrap();
         assert_eq!(transform.crop_source, RawGeometryCropSource::DngDefaultCrop);
         assert_eq!(transform.sensor_region, meta.recommended_crop.unwrap());
+        meta.recommended_crop = None;
+        assert_eq!(
+            resolve_raw_geometry(&meta),
+            Err(RawGeometryError::UnsupportedDngCropRepresentation)
+        );
     }
 
     #[test]
