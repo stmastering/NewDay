@@ -420,3 +420,8 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
+
+## 2027-01-02 — Native RAW geometry plan
+
+- Defined the next pipeline stage for ActiveArea, crop, masked optical-black areas and EXIF orientation. These decoder metadata fields are preserved but not yet applied by the develop path.
+- Specified post-demosaic sensor-coordinate ordering, strict geometry validation, source provenance and inverse coordinate mapping; no rendering implementation or image-quality claim is added.
