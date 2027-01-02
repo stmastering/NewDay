@@ -8,11 +8,11 @@
 ## Current authoritative status — 2027-01-02
 
 - PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.
-- Current geometry branch: `work/native-raw-geometry-v1`; implementation head `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. The current branch also contains synchronized API comments and project documentation.
+- Current geometry branch: `work/native-raw-geometry-v1`; latest head `b27e4ea26127d974139759c761d93368c4362182`. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
 - Exact-head Rust/GPU CI `53305363495` passed: formatting, cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check and GPU tests.
 - Exact-head Windows five-camera fixture CI `53305363513` passed and uploaded `target-camera-fixture-manifest`.
 - Geometry applies ActiveArea, checked Rawler RecommendedCrop and all eight EXIF orientations after demosaic. `DevelopedRawImage.geometry` maps output coordinates back to sensor coordinates. Mask overlap and ambiguous geometry fail closed.
-- Remaining: DNG DefaultCropOrigin/DefaultCropSize parsing, explicit partial-mask output, wider real-camera geometry goldens and independent neutral/chart color validation.
+- Remaining: independent rational-crop rounding validation, explicit partial-mask output, wider real-camera geometry goldens and independent neutral/chart color validation.
 
 ## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
@@ -25,7 +25,7 @@ Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #91, `2ee10c05b99bee95e254072b13c1c7a5225b80af` (guarded native RAW A/D65 profile/develop v1).
-Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; exact-head Rust/GPU and five-camera Windows checks passed.
+Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; crop-tag preservation is implemented and exact-head CI is running.
 
 ## Current verified state — 2026-12-31
 
@@ -40,7 +40,7 @@ Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1
 
 ## Immediate next engineering increment
 
-1. Parse DNG DefaultCropOrigin/DefaultCropSize with strict type, dimension and bounds checks; define precedence against Rawler RecommendedCrop.
+1. Build independent fractional-rational crop fixtures and verify Rawler's rounding, origin-relative-to-ActiveArea handling, bounds behavior and precedence against decoder-provided crops.
 2. Validate ActiveArea/RecommendedCrop coordinate semantics across more Canon, Nikon and Sony bodies and RAW modes, not only the current five pinned fixtures.
 3. Add a consumer-facing mask representation or a safe policy for partial masked-area overlaps; preserve sensor-coordinate provenance.
 4. Add asymmetric real-camera geometry fixtures for all eight orientations and non-zero crop origins, plus ROI-to-sensor mapping tests.
