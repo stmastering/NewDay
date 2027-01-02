@@ -235,3 +235,16 @@ Do not apply these transforms inside the RAW decoder adapter or before black-lev
 - Masked-area exclusion does not alter visible image bounds except where a documented active-area rule requires it.
 - DNG DefaultCrop and decoder RecommendedCrop conflicts follow a documented deterministic precedence and are reported, not silently merged.
 
+## Post-demosaic geometry stage — implementation v1
+
+The new `raw_geometry` module applies a selected sensor-coordinate crop and all eight EXIF orientation variants to an existing scene-linear `LinearRgbImage`. It returns a `GeometryTransform` carrying the crop source, bounds, orientation, output dimensions and `output_to_sensor()` mapping.
+
+Contract:
+- Geometry runs only after demosaic; raw sensor samples and CFA phase are not modified.
+- Crop precedence is DNG DefaultCrop, decoder RecommendedCrop, ActiveArea, then full frame.
+- All rectangles use checked half-open bounds and are rejected if empty, overflowing, outside the image, or outside ActiveArea.
+- Unknown orientation fails closed.
+- The module preserves negative and above-one scene-linear values; it does not apply a display transform or clip.
+- Masked optical-black areas remain sensor metadata and are intentionally not treated as a crop by this API.
+
+Current limitation: callers must provide DNG/decoder crop rectangles already translated into full decoded-sensor coordinates. Metadata interpretation, masked-area policy, default-crop extraction, and wiring into `develop_dng_frame` / `develop_native_raw_frame` are not yet implemented. Tests use an asymmetric synthetic image; no real-camera geometry golden fixture has passed yet.
