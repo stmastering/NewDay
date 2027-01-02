@@ -1,10 +1,12 @@
 ## RAW masked-sample validity — 2027-01-02
 
-- `DevelopedRawImage::output_validity_plane()` exports a row-major output-space validity plane from the resolved geometry and checks that image and geometry dimensions agree.
-- CPU `TileRgba32f` stores validity independently from RGBA alpha. The validity plane survives ROI cropping and CPU tile-cache round trips.
-- The CPU graph propagates invalidity from all inputs into the corresponding output samples. Neighborhood operations must use `valid_pixel_at` or inspect the validity plane and exclude masked neighbors; a 3×3 mean regression verifies exclusion of an extreme masked sample.
+- `DevelopedRawImage::output_validity_plane()` exports a row-major output-space validity plane from resolved geometry and checks that image and geometry dimensions agree.
+- `DevelopedRawTileSource` is the production-facing `TileSource` adapter for a developed RAW image. It validates full-resolution ROI bounds, checks cancellation between rows, emits scene-linear RGB as RGBA with alpha fixed to 1, and slices the precomputed validity plane into every tile.
+- CPU `TileRgba32f` stores validity independently from RGBA alpha. The validity plane survives ROI cropping and CPU tile-cache serialization.
+- CPU graph outputs inherit invalidity from all upstream inputs. Neighborhood operations must use `valid_pixel_at` or inspect the validity plane and exclude masked neighbors; a 3×3 mean regression verifies exclusion of an extreme masked sample.
 - The strict GPU linear-chain executor rejects any masked source tile before cache lookup/upload. The current GPU ABI and resident cache carry RGBA only; silently dropping validity is prohibited.
-- This is the first CPU graph validity contract, not complete application-level mask enforcement. Production RAW tile-source wiring, statistics, preview and export consumers remain to be integrated and tested. No claim of full GPU mask support is made.
+- This is the first RAW-to-CPU-tile source connection, not complete application-level mask enforcement. Production graph construction must use `DevelopedRawTileSource`; source/cache fingerprints must change whenever the developed image, resolved geometry or validity mask changes. Statistics, preview and export consumers still require auditing and end-to-end verification.
+- Exact-head CI for source adapter commit `c3c48885b31e987a20d17627f2916e46a5ea3078`: formatting passed; isolated cancellation regression passed; DNG-only check and five-camera fixture validation were still running at the last status check. Full workspace tests, Clippy and GPU checks had not yet run.
 
 
 ## Geometry follow-up verification — 2027-01-02
