@@ -397,6 +397,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "native-raw-develop")]
     #[test]
     fn native_raw_develop_uses_validated_camera_profile_and_unclipped_scene_values() {
         let mut frame = test_frame();
