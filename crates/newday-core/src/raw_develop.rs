@@ -158,22 +158,24 @@ pub fn develop_native_raw_frame(
     }
     let profile = crate::native_camera_profile::build_native_camera_profile(&frame.metadata)?;
     let working = settings.working_space.rawcolor();
-    let gains = frame
-        .metadata
-        .camera_white_balance
-        .filter(|_| frame.metadata.white_balance_rgb_applicable)
-        .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
     let white_balance = match settings.white_balance {
-        WhiteBalanceSetting::AsShot => WhiteBalance::from_coefficients(
-            &profile,
-            Vec3::new(
-                f64::from(gains[0]),
-                f64::from(gains[1]),
-                f64::from(gains[2]),
-            ),
-            &working,
-            Cat::Bradford,
-        ),
+        WhiteBalanceSetting::AsShot => {
+            let gains = frame
+                .metadata
+                .camera_white_balance
+                .filter(|_| frame.metadata.white_balance_rgb_applicable)
+                .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
+            WhiteBalance::from_coefficients(
+                &profile,
+                Vec3::new(
+                    f64::from(gains[0]),
+                    f64::from(gains[1]),
+                    f64::from(gains[2]),
+                ),
+                &working,
+                Cat::Bradford,
+            )
+        }
         WhiteBalanceSetting::TemperatureTint { kelvin, duv } => WhiteBalance::from_temp_tint(
             &profile,
             TempTint::new(kelvin, duv),
@@ -439,6 +441,72 @@ mod tests {
             .white_balance_coefficients
             .iter()
             .all(|v| v.is_finite()));
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_manual_temperature_tint_does_not_require_as_shot_gains() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.color_matrix_provenance = crate::raw::RawMatrixProvenance::DecoderCameraDatabase;
+        frame.metadata.camera_white_balance = None;
+        frame.metadata.white_balance_rgb_applicable = false;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                ],
+            },
+        ];
+        let settings = RawDevelopSettings {
+            white_balance: WhiteBalanceSetting::TemperatureTint {
+                kelvin: 5200.0,
+                duv: 0.001,
+            },
+            ..RawDevelopSettings::default()
+        };
+        let result = develop_native_raw_frame(&frame, settings).unwrap();
+        assert!(result.white_balance_coefficients.iter().all(|gain| gain.is_finite()));
+        assert!(result.image.pixels().iter().flatten().all(|value| value.is_finite()));
+    }
+
+    #[cfg(feature = "native-raw-develop")]
+    #[test]
+    fn native_raw_as_shot_requires_valid_camera_gains() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.color_matrix_provenance = crate::raw::RawMatrixProvenance::DecoderCameraDatabase;
+        frame.metadata.camera_white_balance = None;
+        frame.metadata.white_balance_rgb_applicable = false;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                ],
+            },
+        ];
+        assert_eq!(
+            develop_native_raw_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::MissingAsShotWhiteBalance)
+        );
     }
 
     #[cfg(feature = "native-raw-develop")]
