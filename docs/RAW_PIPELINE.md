@@ -311,3 +311,8 @@ Do not apply these transforms inside the RAW decoder adapter or before black-lev
 - NewDay now explicitly validates typed crop tags before accepting decoder geometry. Integer SHORT/LONG pairs and integral RATIONAL pairs are accepted; fractional, malformed, incomplete, zero-denominator, or unresolved/out-of-bounds DNG crop metadata fail closed with `UnsupportedDngCropRepresentation`.
 - This is intentionally a safety gate, not a sub-pixel crop implementation. Correct fractional crop support requires an explicit pixel-edge/resampling contract and cross-backend golden fixtures; do not silently trust Rawler 0.8.0's integer rectangle for fractional metadata.
 - Unit tests pin the dependency conversion behavior and NewDay's fail-closed policy.
+
+
+## Mask validity query overflow hardening — 2027-01-02
+
+`RawGeometryTransform::is_output_pixel_valid` now widens rectangle edge arithmetic to `u64` before containment checks. The transform is public and can be constructed outside the checked metadata resolver, so the query must remain panic-free even for malformed rectangles near `u32::MAX`. A regression covers overflowing right/bottom edges and out-of-bounds output coordinates. This does not change the resolved geometry or mask semantics.
