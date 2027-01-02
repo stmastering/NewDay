@@ -1,3 +1,12 @@
+## 2027-01-02 — Native RAW A/D65 profile adapter v1 (branch validation)
+
+- Added the opt-in `native-raw-develop` feature on `work/native-camera-profile-v1`, separate from the embedded-DNG `raw-develop` path.
+- Added per-matrix provenance tracking and a fail-closed Rawler-native profile adapter requiring exactly one camera-database A(17) and one D65(21) matrix plus a single-plane 2×2 RGB Bayer CFA.
+- Added `develop_native_raw_frame` and `develop_native_raw_path`; white balance is applied to normalized CFA samples before demosaic. As Shot requires validated RGB gains; manual Kelvin/Duv does not require As Shot gains.
+- Exact-head Windows Rust/GPU CI `53244690031` passed on `e2963f26c8f2347793c1884f6d5ef1a851944fec`; exact-head five-camera Windows fixture workflow `53244690017` passed and uploaded artifact `18444182894`.
+- All five pinned fixtures report finite native scene-linear smoke output on a row-preserving 128×128 top-left sensor crop. This does not establish full-resolution image quality, chart neutrality, or universal support for the named camera families.
+- Rawler/LibRaw D65 matrix comparison agrees to ~`4e-8` maximum absolute delta for these five files. A D60 green-plane WB discrepancy (~`0.001319`) remains documented.
+- LibRaw remains a CI diagnostic only; no LibRaw runtime dependency or bundled third-party camera sample was added.
 ## 2027-01-02 — Rawler camera-matrix provenance audit
 
 - Traced Rawler 0.8.0 `color_matrix` ingestion to its illuminant-keyed bundled camera TOML database. The five audited camera definitions include A/D65 entries but do not record enough matrix source/basis/normalization provenance to construct validated NewDay camera profiles.
