@@ -4,7 +4,7 @@
 //! separate checked post-demosaic geometry stage. Display transforms, tone curves,
 //! clipping and export encoding remain downstream responsibilities.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use rawcolor::{cat::Cat, cct::TempTint, math::Vec3, rgb::RgbSpace, wb::WhiteBalance};
 
@@ -160,6 +160,84 @@ impl DevelopedRawImage {
             }
         }
         Some(validity)
+    }
+}
+
+/// Full-resolution source adapter for developed RAW images.
+///
+/// The validity plane is computed once when the source is created and sliced with
+/// each requested ROI. Pixels under sensor MaskedAreas remain present in the
+/// developed RGB buffer, but are explicitly marked invalid in every emitted tile.
+pub struct DevelopedRawTileSource {
+    image: Arc<DevelopedRawImage>,
+    validity: Arc<[u8]>,
+}
+
+impl DevelopedRawTileSource {
+    pub fn new(image: Arc<DevelopedRawImage>) -> Result<Self, crate::graph_executor::TileExecutionError> {
+        let validity = image.output_validity_plane().ok_or_else(|| {
+            crate::graph_executor::TileExecutionError::Source(
+                "developed RAW image dimensions do not match resolved geometry".into(),
+            )
+        })?;
+        Ok(Self {
+            image,
+            validity: Arc::from(validity),
+        })
+    }
+
+    pub fn image_dimensions(&self) -> (u32, u32) {
+        (self.image.geometry.output_width, self.image.geometry.output_height)
+    }
+}
+
+impl crate::graph_executor::TileSource for DevelopedRawTileSource {
+    fn load(
+        &self,
+        _node: &crate::graph::Node,
+        roi: crate::graph::Roi,
+        cancellation: &crate::scheduler::CancellationToken,
+    ) -> Result<crate::graph_executor::TileRgba32f, crate::graph_executor::TileExecutionError> {
+        use crate::graph_executor::{TileExecutionError, TileRgba32f};
+
+        if roi.scale_milli != 1000 {
+            return Err(TileExecutionError::Source(
+                "developed RAW source currently accepts full-resolution ROIs only".into(),
+            ));
+        }
+        let right = roi.x.checked_add(roi.width).ok_or(TileExecutionError::SizeOverflow)?;
+        let bottom = roi.y.checked_add(roi.height).ok_or(TileExecutionError::SizeOverflow)?;
+        let (width, height) = self.image_dimensions();
+        if roi.width == 0 || roi.height == 0 || right > width || bottom > height {
+            return Err(TileExecutionError::Source(
+                "requested RAW tile ROI is outside the developed image".into(),
+            ));
+        }
+        let count = (roi.width as usize)
+            .checked_mul(roi.height as usize)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let mut pixels = Vec::with_capacity(count);
+        let mut validity = Vec::with_capacity(count);
+        for y in roi.y..bottom {
+            if cancellation.is_cancelled() {
+                return Err(TileExecutionError::Cancelled);
+            }
+            for x in roi.x..right {
+                let index = (y as usize)
+                    .checked_mul(width as usize)
+                    .and_then(|row| row.checked_add(x as usize))
+                    .ok_or(TileExecutionError::SizeOverflow)?;
+                let rgb = *self.image.image.pixels().get(index).ok_or_else(|| {
+                    TileExecutionError::Source("developed RAW pixel buffer is incomplete".into())
+                })?;
+                let valid = *self.validity.get(index).ok_or_else(|| {
+                    TileExecutionError::Source("developed RAW validity plane is incomplete".into())
+                })?;
+                pixels.push([rgb[0], rgb[1], rgb[2], 1.0]);
+                validity.push(valid);
+            }
+        }
+        TileRgba32f::new_with_validity(roi, pixels, validity)
     }
 }
 
@@ -433,6 +511,75 @@ mod tests {
             },
             samples: (0..64).map(|i| 512 + (i % 16) as u16 * 128).collect(),
         }
+    }
+
+    #[test]
+    fn developed_raw_tile_source_preserves_mask_validity_for_requested_roi() {
+        use crate::{
+            graph::{Node, NodeId, Quality, Roi},
+            scheduler::CancellationToken,
+        };
+        use std::sync::Arc;
+
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = Arc::new(DevelopedRawImage {
+            image: LinearRgbImage::new(
+                3,
+                2,
+                vec![[0.1, 0.2, 0.3]; 6],
+            )
+            .unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        });
+        let source = DevelopedRawTileSource::new(developed).unwrap();
+        let roi = Roi {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 2,
+            scale_milli: 1000,
+        };
+        let node = Node {
+            id: NodeId(1),
+            inputs: vec![],
+            operation: "source".into(),
+            parameter_fingerprint: [0; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let tile = crate::graph_executor::TileSource::load(
+            &source,
+            &node,
+            roi,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(tile.validity(), &[0, 1, 1, 1]);
+        assert_eq!(tile.pixels()[0], [0.1, 0.2, 0.3, 1.0]);
     }
 
     #[test]
