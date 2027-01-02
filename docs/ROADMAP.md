@@ -706,3 +706,12 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
+
+## Native RAW geometry implementation gate (2027-01-02)
+
+- Metadata capture is already present for ActiveArea, RecommendedCrop, MaskedAreas and orientation, but current DNG/native develop functions do not apply these fields. This is a real gap between decode metadata and a display-ready image.
+- Next implement a separate checked geometry stage after sensor-domain black/white normalization and Bayer demosaic, before display/export. Keep CFA phase and demosaic halos in original sensor coordinates.
+- ActiveArea, DNG DefaultCrop, decoder crop and masked optical-black regions must remain distinct typed concepts with source provenance and explicit coordinate spaces.
+- Apply all eight EXIF orientation permutations losslessly and retain an output-to-sensor coordinate mapping for ROI/cache/export metadata.
+- See `docs/RAW_PIPELINE.md` for exact ordering, rectangle validation and geometry golden tests. Do not claim full-size correct render/export until these tests pass.
+
