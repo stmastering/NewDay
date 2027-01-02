@@ -52,7 +52,8 @@ jobs:
 
           $docsOnly = $true
           foreach ($path in $changed) {
-            if ($path -notmatch '^(docs/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md) {
+            $isDocs = $path -match '^(docs/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md)$'
+            if (-not $isDocs) {
               $docsOnly = $false
               break
             }
