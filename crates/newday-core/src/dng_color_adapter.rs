@@ -75,7 +75,7 @@ impl From<DngProfileError> for DngColorAdapterError {
     }
 }
 
-fn matrix3(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
+pub(crate) fn matrix3(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
     if values.len() != 9 {
         return Err(DngColorAdapterError::InvalidMatrixLength {
             tag,
@@ -95,7 +95,7 @@ fn matrix3(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
 /// Adobe DNG SDK's `IlluminantToTemperature` mapping for
 /// `CalibrationIlluminant` codes. rawcolor derives CCT from illuminant
 /// chromaticity; Adobe's DNG profile interpolation uses nominal temperatures.
-fn dng_sdk_illuminant_temperature(code: u16) -> Option<f64> {
+pub(crate) fn dng_sdk_illuminant_temperature(code: u16) -> Option<f64> {
     Some(match code {
         1 | 4 | 9 | 18 | 20 => 5500.0,
         2 | 14 => 4150.0,
@@ -114,7 +114,7 @@ fn dng_sdk_illuminant_temperature(code: u16) -> Option<f64> {
 /// Match Adobe DNG SDK's NormalizeColorMatrix: scale to PCS D50 only
 /// when the maximum neutral coordinate falls outside [0.99, 1.01], then
 /// round every coefficient to four decimal places.
-fn normalize_dng_sdk_color_matrix(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
+pub(crate) fn normalize_dng_sdk_color_matrix(tag: u16, values: &[f64]) -> Result<Mat3, DngColorAdapterError> {
     let matrix = matrix3(tag, values)?;
     // Adobe's PCStoXYZ() expands the D50 PCS xy white point at Y = 1.
     let d50_xyz = Vec3::new(0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585);
@@ -133,7 +133,7 @@ fn normalize_dng_sdk_color_matrix(tag: u16, values: &[f64]) -> Result<Mat3, DngC
     Ok(Mat3::new(rows))
 }
 
-fn illuminant(code: Option<u16>, tag: u16) -> Result<CalibrationIlluminant, DngColorAdapterError> {
+pub(crate) fn illuminant(code: Option<u16>, tag: u16) -> Result<CalibrationIlluminant, DngColorAdapterError> {
     let code = code.ok_or(DngColorAdapterError::MissingField(tag))?;
     CalibrationIlluminant::from_exif_code(code)
         .ok_or(DngColorAdapterError::UnsupportedIlluminant(code))?;
