@@ -492,7 +492,7 @@ mod tests {
         }
         append_entry(&mut bytes, DNG_VERSION_TAG, 1, 4, [1, 4, 0, 0]);
         append_entry(&mut bytes, 50_710, 1, 3, [0, 1, 2, 0]);
-        append_entry(&mut bytes, 50_721, 5, 9, 62_u32.to_le_bytes());
+        append_entry(&mut bytes, 50_721, 5, 9, 86_u32.to_le_bytes());
         append_entry(&mut bytes, 50_778, 3, 1, [17, 0, 0, 0]);
         append_entry(&mut bytes, 50_719, 3, 2, [1, 0, 1, 0]);
         append_entry(&mut bytes, 50_720, 3, 2, [4, 0, 3, 0]);
