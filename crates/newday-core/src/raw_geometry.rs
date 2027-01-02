@@ -65,7 +65,7 @@ impl GeometryRect {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeometrySettings {
     /// Optional decoder-provided active sensor area. If absent, the full frame is used.
     pub active_area: Option<GeometryRect>,
