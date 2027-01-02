@@ -1386,6 +1386,55 @@ mod allocation_tests {
     }
 
     #[test]
+    fn paired_allocations_validate_shared_device_and_acquire_both_read_leases() {
+        let backend = MockBackend::new();
+        let budget = Arc::new(GpuAllocationBudget::new(1024));
+        let activity = Arc::new(GpuDeviceActivity::new());
+        let primary_layout =
+            GpuBufferLayout::tight(2, 2, GpuPixelFormat::Rgba32Float).unwrap();
+        let secondary_layout =
+            GpuBufferLayout::tight(2, 2, GpuPixelFormat::R32Float).unwrap();
+
+        let mut primary_reservation = budget
+            .reserve_layout(primary_layout, GpuAllocationKind::Upload)
+            .unwrap();
+        let primary_descriptor = backend.allocate(primary_layout).unwrap();
+        primary_reservation
+            .reconcile_descriptor(&primary_descriptor)
+            .unwrap();
+        let primary = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            primary_descriptor,
+            GpuDeviceGeneration(1),
+            Arc::clone(&activity),
+            Arc::clone(&budget),
+            Some(primary_reservation.into_resource_charge()),
+        );
+
+        let mut secondary_reservation = budget
+            .reserve_layout(secondary_layout, GpuAllocationKind::Upload)
+            .unwrap();
+        let secondary_descriptor = backend.allocate(secondary_layout).unwrap();
+        secondary_reservation
+            .reconcile_descriptor(&secondary_descriptor)
+            .unwrap();
+        let secondary = GpuResidentAllocation::new_with_charge(
+            backend,
+            secondary_descriptor,
+            GpuDeviceGeneration(1),
+            activity,
+            Arc::clone(&budget),
+            Some(secondary_reservation.into_resource_charge()),
+        );
+
+        let pair = GpuResidentAllocationPair::new(primary, secondary).unwrap();
+        assert_eq!(budget.used_bytes().unwrap(), 80);
+        let (_primary_lease, _secondary_lease) = pair.acquire_read_leases().unwrap();
+        assert_eq!(pair.primary().layout().format, GpuPixelFormat::Rgba32Float);
+        assert_eq!(pair.secondary().layout().format, GpuPixelFormat::R32Float);
+    }
+
+    #[test]
     fn read_lease_keeps_native_buffer_alive_until_last_owner_drops() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
