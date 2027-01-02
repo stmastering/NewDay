@@ -4111,10 +4111,7 @@ mod tests {
             Arc::new(CpuScheduler::new(1).unwrap()),
             Arc::new(Mutex::new(TileCache::new(1_000_000))),
             Arc::new(MaskedCenterSource),
-            BTreeMap::from([(
-                "mean-3x3".into(),
-                operation as Arc<dyn TileOperation>,
-            )]),
+            BTreeMap::from([("mean-3x3".into(), operation as Arc<dyn TileOperation>)]),
         );
         let request = GraphTileRequest {
             output: NodeId(11),
