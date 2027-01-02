@@ -195,8 +195,18 @@ mod tests {
             bits_per_sample: 12,
             components_per_pixel: 1,
             cfa: None,
-            black_levels: LevelMap {\n                width: 1,\n                height: 1,\n                components: 1,\n                values: vec![0.0],\n            },
-            white_levels: LevelMap {\n                width: 1,\n                height: 1,\n                components: 1,\n                values: vec![4095.0],\n            },
+            black_levels: LevelMap {
+                width: 1,
+                height: 1,
+                components: 1,
+                values: vec![0.0],
+            },
+            white_levels: LevelMap {
+                width: 1,
+                height: 1,
+                components: 1,
+                values: vec![4095.0],
+            },
             camera_white_balance: None,
             white_balance_rgb_applicable: false,
             xyz_to_camera: [[0.0; 3]; 4],
@@ -231,12 +241,24 @@ mod tests {
         for orientation in orientations {
             let meta = metadata(3, 2, orientation);
             let (out, transform) = apply_raw_geometry(image(3, 2), &meta).unwrap();
-            let swapped = matches!(\n                orientation,\n                Orientation::Transpose\n                    | Orientation::Rotate90\n                    | Orientation::Transverse\n                    | Orientation::Rotate270\n            );
-            assert_eq!(\n                (out.width(), out.height()),\n                if swapped { (2, 3) } else { (3, 2) }\n            );
+            let swapped = matches!(
+                orientation,
+                Orientation::Transpose
+                    | Orientation::Rotate90
+                    | Orientation::Transverse
+                    | Orientation::Rotate270
+            );
+            assert_eq!(
+                (out.width(), out.height()),
+                if swapped { (2, 3) } else { (3, 2) }
+            );
             for y in 0..out.height() {
                 for x in 0..out.width() {
                     let (sx, sy) = transform.output_to_sensor(x, y).unwrap();
-                    assert_eq!(\n                        out.pixels()[(y * out.width() + x) as usize][0],\n                        (sy * 3 + sx) as f32\n                    );
+                    assert_eq!(
+                        out.pixels()[(y * out.width() + x) as usize][0],
+                        (sy * 3 + sx) as f32
+                    );
                 }
             }
             assert_eq!(transform.output_to_sensor(out.width(), 0), None);
@@ -246,11 +268,24 @@ mod tests {
     #[test]
     fn active_area_and_recommended_crop_keep_absolute_sensor_mapping() {
         let mut meta = metadata(6, 5, Orientation::Normal);
-        meta.active_area = Some(RawRect {\n            x: 1,\n            y: 1,\n            width: 4,\n            height: 3,\n        });
-        meta.recommended_crop = Some(RawRect {\n            x: 2,\n            y: 1,\n            width: 2,\n            height: 3,\n        });
+        meta.active_area = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 4,
+            height: 3,
+        });
+        meta.recommended_crop = Some(RawRect {
+            x: 2,
+            y: 1,
+            width: 2,
+            height: 3,
+        });
         let (out, transform) = apply_raw_geometry(image(6, 5), &meta).unwrap();
         assert_eq!((out.width(), out.height()), (2, 3));
-        assert_eq!(\n            transform.crop_source,\n            RawGeometryCropSource::DecoderRecommendedCrop\n        );
+        assert_eq!(
+            transform.crop_source,
+            RawGeometryCropSource::DecoderRecommendedCrop
+        );
         assert_eq!(transform.output_to_sensor(0, 0), Some((2, 1)));
         assert_eq!(transform.output_to_sensor(1, 2), Some((3, 3)));
     }
@@ -259,18 +294,40 @@ mod tests {
     fn rejects_crop_outside_active_area_and_mask_overlap() {
         let mut meta = metadata(6, 5, Orientation::Normal);
         meta.active_area = Some(RawRect { x: 1, y: 1, width: 4, height: 3 });
-        meta.recommended_crop = Some(RawRect {\n            x: 0,\n            y: 1,\n            width: 2,\n            height: 2,\n        });
-        assert_eq!(\n            apply_raw_geometry(image(6, 5), &meta),\n            Err(RawGeometryError::RecommendedCropOutsideActiveArea)\n        );
+        meta.recommended_crop = Some(RawRect {
+            x: 0,
+            y: 1,
+            width: 2,
+            height: 2,
+        });
+        assert_eq!(
+            apply_raw_geometry(image(6, 5), &meta),
+            Err(RawGeometryError::RecommendedCropOutsideActiveArea)
+        );
         meta.recommended_crop = None;
-        meta.masked_areas = vec![RawRect {\n            x: 2,\n            y: 2,\n            width: 1,\n            height: 1,\n        }];
-        assert_eq!(\n            apply_raw_geometry(image(6, 5), &meta),\n            Err(RawGeometryError::MaskedAreaIntersectsVisibleArea)\n        );
+        meta.masked_areas = vec![RawRect {
+            x: 2,
+            y: 2,
+            width: 1,
+            height: 1,
+        }];
+        assert_eq!(
+            apply_raw_geometry(image(6, 5), &meta),
+            Err(RawGeometryError::MaskedAreaIntersectsVisibleArea)
+        );
     }
 
     #[test]
     fn rejects_unknown_orientation_and_dimension_mismatch() {
         let meta = metadata(3, 2, Orientation::Unknown);
-        assert_eq!(\n            apply_raw_geometry(image(3, 2), &meta),\n            Err(RawGeometryError::UnsupportedOrientation)\n        );
+        assert_eq!(
+            apply_raw_geometry(image(3, 2), &meta),
+            Err(RawGeometryError::UnsupportedOrientation)
+        );
         let meta = metadata(4, 2, Orientation::Normal);
-        assert_eq!(\n            apply_raw_geometry(image(3, 2), &meta),\n            Err(RawGeometryError::ImageDimensionsMismatch)\n        );
+        assert_eq!(
+            apply_raw_geometry(image(3, 2), &meta),
+            Err(RawGeometryError::ImageDimensionsMismatch)
+        );
     }
 }
