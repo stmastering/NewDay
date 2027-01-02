@@ -25,15 +25,18 @@ $records = foreach ($name in $targets) {
     }
 
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
-    $output = & $executable -i -v $file 2>&1
+    $output = & $executable -v $file 2>&1
     $exitCode = $LASTEXITCODE
+    $outputText = ($output | ForEach-Object { "$_" }) -join "`n"
+    $decodeError = $outputText -match "(?i)Cannot decode"
 
     [PSCustomObject]@{
         File = $name
         SHA256 = $hash
-        LibRawVersion = (& $executable -V 2>&1 | Out-String).Trim()
+        LibRawVersion = "0.22.3 (source commit cf02d66eb5c19d4e46df7aee0582e47a4918509a)"
         ExitCode = $exitCode
-        Output = ($output | ForEach-Object { "$_" }) -join "`n"
+        DecodeError = $decodeError
+        Output = $outputText
     }
 }
 
@@ -57,6 +60,6 @@ $body = foreach ($record in $records) {
 }
 Set-Content -LiteralPath $OutputPath -Value ($header + ($body -join "`n")) -Encoding UTF8
 Write-Host "LibRaw metadata comparison written: $OutputPath"
-if (($records | Where-Object { $_.ExitCode -ne 0 }).Count -gt 0) {
+if (($records | Where-Object { $_.ExitCode -ne 0 -or $_.DecodeError }).Count -gt 0) {
     throw "LibRaw failed to identify one or more pinned target-camera fixtures."
 }
