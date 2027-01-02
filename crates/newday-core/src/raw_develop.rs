@@ -67,6 +67,8 @@ pub enum RawDevelopError {
     Demosaic(DemosaicError),
     DngProfile(DngProfileError),
     DngColor(DngColorAdapterError),
+    #[cfg(feature = "native-raw-develop")]
+    NativeCameraProfile(crate::native_camera_profile::NativeCameraProfileError),
     MissingDngProfile,
     MissingAsShotWhiteBalance,
     WhiteBalanceResolutionFailed,
@@ -91,6 +93,13 @@ impl From<DemosaicError> for RawDevelopError {
         Self::Demosaic(value)
     }
 }
+#[cfg(feature = "native-raw-develop")]
+impl From<crate::native_camera_profile::NativeCameraProfileError> for RawDevelopError {
+    fn from(value: crate::native_camera_profile::NativeCameraProfileError) -> Self {
+        Self::NativeCameraProfile(value)
+    }
+}
+
 impl From<DngProfileError> for RawDevelopError {
     fn from(value: DngProfileError) -> Self {
         Self::DngProfile(value)
@@ -138,6 +147,7 @@ pub fn develop_dng_path(
 /// Decode and develop a native Canon/Nikon/Sony RAW frame using Rawler's
 /// validated camera-database A/D65 matrices. This path is separate from the
 /// embedded-DNG profile path and currently supports three-channel RGB Bayer only.
+#[cfg(feature = "native-raw-develop")]
 pub fn develop_native_raw_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,
@@ -146,8 +156,7 @@ pub fn develop_native_raw_frame(
     if !settings.exposure_stops.is_finite() {
         return Err(RawDevelopError::InvalidExposure);
     }
-    let profile = crate::native_camera_profile::build_native_camera_profile(&frame.metadata)
-        .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
+    let profile = crate::native_camera_profile::build_native_camera_profile(&frame.metadata)?;
     let working = settings.working_space.rawcolor();
     let gains = frame
         .metadata
@@ -204,6 +213,7 @@ pub fn develop_native_raw_frame(
 
 /// Decode and develop a native RAW path through Rawler's sensor and camera-profile
 /// adapters. No embedded DNG profile tags are synthesized or substituted.
+#[cfg(feature = "native-raw-develop")]
 pub fn develop_native_raw_path(
     path: impl AsRef<Path>,
     settings: RawDevelopSettings,
@@ -392,7 +402,6 @@ mod tests {
         let mut frame = test_frame();
         frame.metadata.model = "EOS R".into();
         frame.metadata.dng_tags.clear();
-        frame.metadata.dng_tags.clear();
         frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
         frame.metadata.white_balance_rgb_applicable = true;
         frame.metadata.color_matrices = vec![
@@ -421,6 +430,7 @@ mod tests {
         assert!(result.white_balance_coefficients.iter().all(|v| v.is_finite()));
     }
 
+    #[cfg(feature = "native-raw-develop")]
     #[test]
     fn native_raw_develop_rejects_embedded_dng_matrix_provenance() {
         let mut frame = test_frame();
