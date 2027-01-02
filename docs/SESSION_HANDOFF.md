@@ -1064,3 +1064,23 @@ Implemented a standalone `newday_core::raw_geometry` module:
 - Keeps masked optical-black metadata separate; does not silently convert masks into a crop.
 
 Tests are synthetic/asymmetric. Remaining work: parse DNG DefaultCrop tags and translate from ActiveArea coordinates, define MaskedAreas semantics, wire geometry into DNG/native develop results, then test real Canon/Nikon/Sony full-resolution files. CI has not yet been run on this branch after the new module. Do not merge until exact-head Windows Rust/GPU CI passes.
+
+## Current engineering handoff — RAW geometry v2 (2027-01-02)
+
+Branch: `work/raw-geometry-stage-v2`.
+
+Implemented on this branch:
+- Standalone checked post-demosaic crop/orientation module with all eight EXIF orientations.
+- Both DNG and opt-in native RAW develop functions now apply geometry after demosaic, camera-to-working conversion and scene-linear exposure.
+- `DevelopedRawImage` preserves `GeometryTransform::output_to_sensor()`.
+- Rawler metadata retains a separate DNG DefaultCrop field, populated from typed TIFF tags 50719/50720 using DNG crop origin relative to ActiveArea.
+- Crop parsing rejects partial/duplicate tags, fractional coordinates, zero dimensions and out-of-frame/out-of-ActiveArea crops.
+- MaskedAreas are passed separately and bounds-validated, never silently treated as visible crop.
+
+Validation status:
+- Synthetic unit tests exist for geometry and DNG DefaultCrop parsing.
+- The latest exact branch head still needs Windows CI; earlier runs were cancelled while the branch was receiving multiple commits, and previous CI workflow YAML was repaired. Do not claim tests pass until the current head's complete workflow succeeds.
+- No real full-resolution Canon/Nikon/Sony geometry golden fixtures have been validated.
+- Downstream mask/ROI/cache/export coordinate consumers are still pending. Raster encoding, display transform and output ICC embedding remain outside this milestone.
+
+Next steps: run and fix exact-head CI; add end-to-end DNG develop crop/orientation tests using synthetic RawFrame fixtures; then source/licence real camera RAW geometry fixtures and compare full-size output bounds and pixel-coordinate mappings. PR #90 remains separate/open; do not merge it as part of this geometry branch. Main remains untouched.
