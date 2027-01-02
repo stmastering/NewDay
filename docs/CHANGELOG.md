@@ -475,5 +475,5 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 ### Fixed — DNG fractional crop safety (2027-01-02)
 
-- Reject fractional/malformed `DefaultCropOrigin` and `DefaultCropSize` values because the pinned Rawler 0.8.0 decoder truncates RATIONAL values through `f32` when producing integer geometry.
+- Reject fractional/malformed and zero-denominator `DefaultCropOrigin` and `DefaultCropSize` values because the pinned Rawler 0.8.0 decoder truncates RATIONAL values through `f32` when producing integer geometry; RawSpeed independently rejects fractional crop coordinates.
 - Added regression coverage for Rawler's conversion behavior and NewDay's fail-closed crop validation.
