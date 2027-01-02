@@ -128,6 +128,8 @@ pub struct DevelopedRawImage {
     /// Column-major camera-to-working matrix, matching rawcolor's GPU upload contract.
     pub camera_to_working: [[f32; 3]; 3],
     pub white_balance_temp_tint: (f64, f64),
+    /// Map from output pixels to the decoded RAW sensor coordinates.
+    pub geometry: crate::raw_geometry::GeometryTransform,
 }
 
 /// Decode and develop a DNG file using Rawler and the guarded three-plane DNG adapter.
