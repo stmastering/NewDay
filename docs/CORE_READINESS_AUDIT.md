@@ -1,9 +1,14 @@
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+
+- The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
+- Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
+- Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 ## Native RAW profile adapter v1 — exact-head validation (2027-01-02)
 
-Implementation branch: `work/native-camera-profile-v1`, code head `e2963f26c8f2347793c1884f6d5ef1a851944fec` (not yet merged). Main remains on PR #89 documentation sync commit `59abfbf84de86c5c84bff89e20110824df9b25cb`; the native feature is not in `main`.
+Implementation branch: `work/native-camera-profile-v1`, code head `516e90b0109a6c4ed92d6d68958aa00488416704` (not yet merged). Main remains on PR #89 documentation sync commit `59abfbf84de86c5c84bff89e20110824df9b25cb`; the native feature is not in `main`.
 
-- Exact-head Windows Rust/GPU CI `53244690031` passed: formatting, isolated cancellation regression, workspace tests (including native profile and manual/As Shot WB tests), Clippy, GPU feature check and GPU feature tests.
-- Exact-head five-camera Windows fixture workflow `53244690017` passed; artifact `18444182894` records `NATIVE_PROFILE_STATUS=developed_scene_linear`, `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five target files.
+- Exact-head Windows Rust/GPU CI `53246027758` passed: formatting, isolated cancellation regression, workspace tests (including native profile and manual/As Shot WB tests), Clippy, GPU feature check and GPU feature tests.
+- Exact-head five-camera Windows fixture workflow `53245787603` passed; artifact `Windows fixture artifact from run `53245787603`` records `NATIVE_PROFILE_STATUS=developed_scene_linear`, `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five target files.
 - The native adapter consumes only Rawler camera-database `RawColorMatrix` records explicitly keyed A(17) and D65(21), with per-matrix provenance checks and strict one-plane RGB Bayer CFA validation. Duplicate, missing or additional illuminants fail closed.
 - The separate `native-raw-develop` feature creates a dual-illuminant profile and provides `develop_native_raw_frame` / `develop_native_raw_path`; it does not modify or replace the DNG-only `develop_dng_*` entry points.
 - As Shot WB requires validated RGB gains. Manual Kelvin/Duv does not require those gains. Both paths apply sensor-domain WB before demosaic and return finite, unclipped scene-linear working RGB in current smoke tests.
