@@ -4287,12 +4287,8 @@ mod tests {
             height: 1,
             scale_milli: 1000,
         };
-        let source = TileRgba32f::new_with_validity(
-            roi,
-            vec![[0.2, 0.3, 0.4, 1.0]; 2],
-            vec![1, 0],
-        )
-        .unwrap();
+        let source =
+            TileRgba32f::new_with_validity(roi, vec![[0.2, 0.3, 0.4, 1.0]; 2], vec![1, 0]).unwrap();
         let mut output = TileRgba32f::new(roi, vec![[0.4, 0.6, 0.8, 1.0]; 2]).unwrap();
         let input = TileInput {
             node: NodeId(1),
