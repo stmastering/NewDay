@@ -83,10 +83,7 @@ impl RawGeometryTransform {
             return None;
         }
         Some(!self.masked_regions.iter().any(|rect| {
-            x >= rect.x
-                && x < rect.x + rect.width
-                && y >= rect.y
-                && y < rect.y + rect.height
+            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
         }))
     }
 
