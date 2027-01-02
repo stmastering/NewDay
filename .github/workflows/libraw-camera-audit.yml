@@ -1,0 +1,77 @@
+name: LibRaw native camera metadata comparison
+
+on:
+  push:
+    branches:
+      - work/native-camera-profile-v1
+    paths:
+      - '.github/workflows/libraw-camera-audit.yml'
+      - 'scripts/libraw-camera-audit.cpp'
+      - 'scripts/run-libraw-camera-audit.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/libraw-camera-audit.yml'
+      - 'scripts/libraw-camera-audit.cpp'
+      - 'scripts/run-libraw-camera-audit.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  compare-metadata:
+    runs-on: ubuntu-latest
+    env:
+      LIBRAW_VERSION: '0.22.3'
+      LIBRAW_COMMIT: 'cf02d66eb5c19d4e46df7aee0582e47a4918509a'
+      LIBRAW_AUDIT_BIN: './build/libraw-camera-audit'
+    steps:
+      - name: Checkout NewDay
+        uses: actions/checkout@v4
+
+      - name: Install LibRaw build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool pkg-config build-essential \
+            zlib1g-dev libjpeg-dev
+
+      - name: Checkout pinned LibRaw 0.22.3 source
+        run: |
+          git clone --no-checkout https://github.com/LibRaw/LibRaw.git LibRaw
+          git -C LibRaw fetch --depth 1 origin "$LIBRAW_COMMIT"
+          git -C LibRaw checkout --detach "$LIBRAW_COMMIT"
+          test "$(git -C LibRaw rev-parse HEAD)" = "$LIBRAW_COMMIT"
+          test "$(grep -E '^AC_INIT' LibRaw/configure.ac | grep -c LibRaw)" -eq 1
+
+      - name: Build pinned LibRaw static library
+        run: |
+          cd LibRaw
+          autoreconf --install
+          ./configure --disable-openmp --disable-lcms --disable-examples \
+            --disable-shared --enable-static
+          make -j2
+          test -f lib/.libs/libraw.a
+
+      - name: Build metadata-only audit harness
+        run: |
+          mkdir -p build
+          c++ -std=c++14 -O2 -Wall -Wextra \
+            -I LibRaw \
+            scripts/libraw-camera-audit.cpp \
+            LibRaw/lib/.libs/libraw.a \
+            -lz -ljpeg -lm -pthread \
+            -o build/libraw-camera-audit
+
+      - name: Decode identical pinned RAW fixtures and compare metadata
+        run: bash scripts/run-libraw-camera-audit.sh
+
+      - name: Upload LibRaw metadata comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libraw-native-camera-metadata-audit
+          path: |
+            ${{runner.temp }}/newday-libraw-camera-audit/LIBRAW-CAMERA-METADATA-AUDIT.txt
+            ${{runner.temp }}/newday-libraw-camera-audit/SHA256SUMS.csv
+          if-no-files-found: ignore
+          retention-days: 30
