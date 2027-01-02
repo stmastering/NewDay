@@ -6,7 +6,9 @@ Rawler's 4×3 `xyz_to_camera` remains zero-filled for every fixture. The two fin
 
 - Exact-head Windows push Rust/GPU workflow `53046990006` passed on `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`, including formatting, cancellation regression, workspace tests, Clippy and GPU checks/tests.
 - Exact-head PR Rust/GPU workflow `53046996752` passed on the same head.
-- Exact-head Windows five-camera fixture workflow `53046990007` passed; audit artifact `18361474516` contains `RAW-CAMERA-METADATA-AUDIT.txt` and `SHA256SUMS.csv`.
+- Exact-head Windows five-camera fixture workflow `53046990007` passed; final audit artifact `18362009740` contains `RAW-CAMERA-METADATA-AUDIT.txt` and `SHA256SUMS.csv`.
+- Post-merge Windows Rust/GPU CI `53047774723` passed on merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`; formatting, cancellation regression, workspace tests, Clippy and GPU checks all passed.
+- Rawler 0.8.0 source audit: camera-database `color_matrix` is loaded from illuminant-keyed TOML tables; the legacy develop helper picks `.values().next()` and hard-codes D65 with a `TODO: need CAT`. Do not reuse this behavior or treat TOML provenance as verified.
 - PR #87 merged by squash into `main` as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`.
 - Next: inspect the pinned Rawler 0.8.0 per-format color-metadata population and compare it with a second decoder on the same fixtures before defining any native profile contract.
 ## Post-PR #85 main-branch status — 2026-12-31
