@@ -16,49 +16,38 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
-    outputs:
-      run_rust: ${{ steps.scope.outputs.run_rust }}
-      base_sha: ${{ steps.scope.outputs.base_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Enable Rust validation
-        id: scope
-        shell: pwsh
-        run: |
-          "run_rust=true" >> $env:GITHUB_OUTPUT
-
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.scope.outputs.run_rust == 'true'
         with:
           components: rustfmt, clippy
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-rust-core
+          cache-on-failure: true
+
       - name: Verify formatting
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo fmt --all -- --check
 
       - name: Isolated cached cancellation regression
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo test -p newday-core --lib cancellation_during_downstream_dispatch_releases_cached_read_lease -- --nocapture
 
       - name: DNG develop without native profile feature
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo check -p newday-core --features raw-develop
 
       - name: Tests
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo test --workspace --all-targets --all-features -- --test-threads=1
 
       - name: Clippy
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: GPU feature check
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo check -p newday-core --features gpu-wgpu
 
       - name: GPU feature tests
-        if: steps.scope.outputs.run_rust == 'true'
         run: cargo test -p newday-core --features gpu-wgpu
