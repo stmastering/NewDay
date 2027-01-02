@@ -1,3 +1,10 @@
+## 2027-01-02 — Preserve partial RAW masked areas through geometry
+
+- Replaced blanket rejection of any `MaskedAreas` overlap with clipped sensor-space intersections transformed into output-image coordinates.
+- Added `RawGeometryTransform.masked_regions`, bidirectional sensor/output pixel mapping, and `is_output_pixel_valid`.
+- Added asymmetric tests verifying exact mask membership and coordinate round trips for all eight EXIF orientations.
+- Masked RGB values are preserved, not repaired. Downstream statistics, filtering and export consumers still need to enforce the validity metadata; this is not yet end-to-end mask handling.
+
 ## Latest geometry regression — 2027-01-02
 
 - Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
