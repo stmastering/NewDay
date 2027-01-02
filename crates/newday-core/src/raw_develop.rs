@@ -410,25 +410,35 @@ mod tests {
                 illuminant: 17,
                 provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
                 values: vec![
-                    0.7137, -0.1793, -0.0442, -0.4894, 1.2521, 0.2647, -0.0774, 0.1258,
-                    0.7773,
+                    0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
                 ],
             },
             crate::raw::RawColorMatrix {
                 illuminant: 21,
                 provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
                 values: vec![
-                    0.7866, -0.2108, -0.0555, -0.4869, 1.2483, 0.2681, -0.0856, 0.1287,
-                    0.7473,
+                    0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
                 ],
             },
         ];
         let result = develop_native_raw_frame(&frame, RawDevelopSettings::default()).unwrap();
         assert_eq!(result.make, "Test");
         assert_eq!(result.model, "EOS R");
-        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
-        assert!(result.camera_to_working.iter().flatten().all(|v| v.is_finite()));
-        assert!(result.white_balance_coefficients.iter().all(|v| v.is_finite()));
+        assert!(result
+            .image
+            .pixels()
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
+        assert!(result
+            .camera_to_working
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
+        assert!(result
+            .white_balance_coefficients
+            .iter()
+            .all(|v| v.is_finite()));
     }
 
     #[cfg(feature = "native-raw-develop")]
