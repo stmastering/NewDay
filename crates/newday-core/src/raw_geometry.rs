@@ -130,14 +130,11 @@ fn contains(outer: RawRect, inner: RawRect) -> bool {
             <= u64::from(outer.y) + u64::from(outer.height)
 }
 
-
 fn intersection(a: RawRect, b: RawRect) -> Option<RawRect> {
     let x0 = a.x.max(b.x);
     let y0 = a.y.max(b.y);
-    let x1 = (u64::from(a.x) + u64::from(a.width))
-        .min(u64::from(b.x) + u64::from(b.width));
-    let y1 = (u64::from(a.y) + u64::from(a.height))
-        .min(u64::from(b.y) + u64::from(b.height));
+    let x1 = (u64::from(a.x) + u64::from(a.width)).min(u64::from(b.x) + u64::from(b.width));
+    let y1 = (u64::from(a.y) + u64::from(a.height)).min(u64::from(b.y) + u64::from(b.height));
     (u64::from(x0) < x1 && u64::from(y0) < y1).then_some(RawRect {
         x: x0,
         y: y0,
@@ -508,7 +505,12 @@ mod tests {
         assert_eq!((out.width(), out.height()), (4, 3));
         assert_eq!(
             transform.masked_regions,
-            vec![RawRect { x: 1, y: 1, width: 1, height: 1 }]
+            vec![RawRect {
+                x: 1,
+                y: 1,
+                width: 1,
+                height: 1,
+            }]
         );
         assert_eq!(transform.output_to_sensor(1, 1), Some((2, 2)));
     }
@@ -527,21 +529,42 @@ mod tests {
         ];
         for orientation in orientations {
             let mut meta = metadata(6, 5, orientation);
-            meta.active_area = Some(RawRect { x: 1, y: 1, width: 4, height: 3 });
-            meta.masked_areas = vec![RawRect { x: 0, y: 2, width: 3, height: 2 }];
+            meta.active_area = Some(RawRect {
+                x: 1,
+                y: 1,
+                width: 4,
+                height: 3,
+            });
+            meta.masked_areas = vec![RawRect {
+                x: 0,
+                y: 2,
+                width: 3,
+                height: 2,
+            }];
             let transform = resolve_raw_geometry(&meta).unwrap();
             assert_eq!(transform.masked_regions.len(), 1, "{orientation:?}");
-            assert_eq!(transform.is_output_pixel_valid(transform.output_width, 0), None);
+            assert_eq!(
+                transform.is_output_pixel_valid(transform.output_width, 0),
+                None
+            );
             let mask = transform.masked_regions[0];
             assert_eq!(mask.width * mask.height, 4, "{orientation:?}");
             for y in 0..transform.output_height {
                 for x in 0..transform.output_width {
                     let sensor = transform.output_to_sensor(x, y).unwrap();
                     let expected_masked = (1..3).contains(&sensor.0) && (2..4).contains(&sensor.1);
-                    let actual_masked = x >= mask.x && x < mask.x + mask.width
-                        && y >= mask.y && y < mask.y + mask.height;
-                    assert_eq!(actual_masked, expected_masked, "{orientation:?} at ({x},{y})");
-                    assert_eq!(transform.is_output_pixel_valid(x, y), Some(!expected_masked));
+                    let actual_masked = x >= mask.x
+                        && x < mask.x + mask.width
+                        && y >= mask.y
+                        && y < mask.y + mask.height;
+                    assert_eq!(
+                        actual_masked, expected_masked,
+                        "{orientation:?} at ({x},{y})"
+                    );
+                    assert_eq!(
+                        transform.is_output_pixel_valid(x, y),
+                        Some(!expected_masked)
+                    );
                     assert_eq!(transform.sensor_to_output(sensor.0, sensor.1), Some((x, y)));
                 }
             }
@@ -551,11 +574,31 @@ mod tests {
     #[test]
     fn masked_areas_outside_or_touching_crop_edges_do_not_mask_output_pixels() {
         let mut meta = metadata(8, 6, Orientation::Normal);
-        meta.recommended_crop = Some(RawRect { x: 2, y: 1, width: 3, height: 3 });
+        meta.recommended_crop = Some(RawRect {
+            x: 2,
+            y: 1,
+            width: 3,
+            height: 3,
+        });
         meta.masked_areas = vec![
-            RawRect { x: 0, y: 1, width: 2, height: 3 },
-            RawRect { x: 2, y: 4, width: 3, height: 2 },
-            RawRect { x: 5, y: 1, width: 2, height: 3 },
+            RawRect {
+                x: 0,
+                y: 1,
+                width: 2,
+                height: 3,
+            },
+            RawRect {
+                x: 2,
+                y: 4,
+                width: 3,
+                height: 2,
+            },
+            RawRect {
+                x: 5,
+                y: 1,
+                width: 2,
+                height: 3,
+            },
         ];
         let transform = resolve_raw_geometry(&meta).unwrap();
         assert!(transform.masked_regions.is_empty());
