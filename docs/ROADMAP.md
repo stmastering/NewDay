@@ -1,3 +1,11 @@
+## Partial RAW mask geometry — 2027-01-02
+
+- [x] Clip `MaskedAreas` to the selected visible sensor region and transform each overlap into output coordinates for all eight EXIF orientations.
+- [x] Expose `RawGeometryTransform.masked_regions`, `sensor_to_output`, `output_to_sensor` and `is_output_pixel_valid`.
+- [ ] Integrate validity checks into downstream statistics, neighborhood filters, preview and export paths; do not treat masked RGB values as valid samples.
+- [ ] Add end-to-end tests proving masked samples cannot contaminate downstream output or statistics.
+- [ ] Continue real-camera pixel-level geometry goldens and the separate neutral/chart colorimetric gate.
+
 ## Geometry follow-up verification — 2027-01-02
 
 - Latest PR #92 head: `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
