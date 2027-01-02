@@ -278,3 +278,9 @@ Do not apply these transforms inside the RAW decoder adapter or before black-lev
 - Masked-area exclusion does not alter visible image bounds except where a documented active-area rule requires it.
 - DNG DefaultCrop and decoder RecommendedCrop conflicts follow a documented deterministic precedence and are reported, not silently merged.
 
+## Fractional DNG DefaultCrop guard — 2027-01-02
+
+- Audited the exact pinned Rawler 0.8.0 source (`ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668b7`). Its DNG decoder converts `DefaultCropOrigin`/`DefaultCropSize` RATIONAL values through `f32` and casts to `usize`; fractional values are truncated (for example, 3/2 becomes 1). A zero denominator can also produce a saturating cast result.
+- NewDay now explicitly validates typed crop tags before accepting decoder geometry. Integer SHORT/LONG pairs and integral RATIONAL pairs are accepted; fractional, malformed, incomplete, and non-zero-over-zero rationals fail closed with `UnsupportedDngCropRepresentation`. The compatibility case 0/0 is treated as zero, matching Rawler's conversion behavior.
+- This is intentionally a safety gate, not a sub-pixel crop implementation. Correct fractional crop support requires an explicit pixel-edge/resampling contract and cross-backend golden fixtures; do not silently trust Rawler 0.8.0's integer rectangle for fractional metadata.
+- Unit tests pin the dependency conversion behavior and NewDay's fail-closed policy.
