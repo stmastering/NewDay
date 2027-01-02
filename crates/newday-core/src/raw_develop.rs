@@ -203,6 +203,16 @@ pub fn develop_native_raw_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = crate::raw_geometry::apply_geometry(
+        &image,
+        crate::raw_geometry::GeometrySettings {
+            active_area: frame.metadata.active_area.map(crate::raw_geometry::GeometryRect::from_raw),
+            dng_default_crop: None,
+            decoder_recommended_crop: frame.metadata.recommended_crop.map(crate::raw_geometry::GeometryRect::from_raw),
+            orientation: frame.metadata.orientation,
+        },
+    )
+    .map_err(|_| RawDevelopError::InvalidOutput(EngineError::EmptyImage))?;
 
     Ok(DevelopedRawImage {
         image,
@@ -212,6 +222,7 @@ pub fn develop_native_raw_frame(
         white_balance_coefficients: wb_gains,
         camera_to_working: matrix,
         white_balance_temp_tint: (white_balance.temp_tint.cct, white_balance.temp_tint.duv),
+        geometry,
     })
 }
 
@@ -298,6 +309,16 @@ pub fn develop_dng_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = crate::raw_geometry::apply_geometry(
+        &image,
+        crate::raw_geometry::GeometrySettings {
+            active_area: frame.metadata.active_area.map(crate::raw_geometry::GeometryRect::from_raw),
+            dng_default_crop: None,
+            decoder_recommended_crop: frame.metadata.recommended_crop.map(crate::raw_geometry::GeometryRect::from_raw),
+            orientation: frame.metadata.orientation,
+        },
+    )
+    .map_err(|_| RawDevelopError::InvalidOutput(EngineError::EmptyImage))?;
 
     Ok(DevelopedRawImage {
         image,
@@ -307,6 +328,7 @@ pub fn develop_dng_frame(
         white_balance_coefficients: gains,
         camera_to_working: matrix,
         white_balance_temp_tint: (white_balance.temp_tint.cct, white_balance.temp_tint.duv),
+        geometry,
     })
 }
 
