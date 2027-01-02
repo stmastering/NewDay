@@ -1,0 +1,42 @@
+name: LibRaw native RAW metadata comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare-metadata:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pinned LibRaw 0.22.3
+        shell: pwsh
+        run: |
+          $release = "https://api.github.com/repos/LibRaw/LibRaw/releases/tags/0.22.3"
+          $metadata = Invoke-RestMethod -Uri $release -Headers @{ "User-Agent" = "NewDay-LibRaw-audit" }
+          if ($metadata.tag_name -ne "0.22.3" -or $metadata.draft -or $metadata.prerelease) {
+            throw "Unexpected LibRaw release metadata"
+          }
+          $archive = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3.zip"
+          Invoke-WebRequest -Uri $metadata.zipball_url -OutFile $archive -TimeoutSec 300
+          $extract = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3"
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+          $source = Get-ChildItem -LiteralPath $extract -Directory | Select-Object -First 1
+          if (-not $source) { throw "LibRaw source archive did not extract" }
+          cmake -S $source.FullName -B (Join-Path $source.FullName "build") -DCMAKE_BUILD_TYPE=Release -DBUILD_EXAMPLES=ON -DBUILD_EXAMPLES_LIBRAW=ON -DBUILD_SHARED_LIBS=OFF -DENABLE_OPENMP=OFF
+          if ($LASTEXITCODE -ne 0) { throw "LibRaw CMake configure failed" }
+          cmake --build (Join-Path $source.FullName "build") --config Release --target dcraw_emu
+          if ($LASTEXITCODE -ne 0) { throw "LibRaw dcraw_emu build failed" }
+          $exe = Get-ChildItem -LiteralPath (Join-Path $source.FullName "build") -Filter "dcraw_emu.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "dcraw_emu.exe was not produced" }
+          "LIBRAW_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          "LIBRAW_SOURCE=$($source.FullName)" >> $env:GITHUB_ENV
+
+      - name: Download and verify the five pinned CC0 fixtures
+        shell: pwsh
+        run: |
+          ./scripts/validate-target-camera-fixtures.ps1 -DownloadOnly
