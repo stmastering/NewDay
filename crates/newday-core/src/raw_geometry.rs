@@ -132,7 +132,10 @@ fn intersection(a: RawRect, b: RawRect) -> Option<RawRect> {
     let y0 = a.y.max(b.y);
     let x1 = (u64::from(a.x) + u64::from(a.width)).min(u64::from(b.x) + u64::from(b.width));
     let y1 = (u64::from(a.y) + u64::from(a.height)).min(u64::from(b.y) + u64::from(b.height));
-    (u64::from(x0) < x1 && u64::from(y0) < y1).then_some(RawRect {
+    if u64::from(x0) >= x1 || u64::from(y0) >= y1 {
+        return None;
+    }
+    Some(RawRect {
         x: x0,
         y: y0,
         width: (x1 - u64::from(x0)) as u32,
