@@ -305,9 +305,21 @@ impl GpuResidentAllocation {
         kind: GpuAllocationKind,
     ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
     {
-        self.inner
-            .allocation_budget
-            .reserve_layout(self.inner.descriptor.layout, kind)
+        self.reserve_sibling_layout(self.inner.descriptor.layout, kind)
+    }
+
+    /// Reserve a sibling resource with an explicitly selected format/layout.
+    ///
+    /// Paired resources such as RGBA pixels and an R32Float validity plane have
+    /// different physical layouts but share this allocation budget and device
+    /// lifetime. The reservation is acquired before the backend allocation.
+    pub(crate) fn reserve_sibling_layout(
+        &self,
+        layout: crate::gpu::GpuBufferLayout,
+        kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
+    {
+        self.inner.allocation_budget.reserve_layout(layout, kind)
     }
 
     pub(crate) fn create_sibling_allocation(
@@ -1252,6 +1264,33 @@ mod allocation_tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn sibling_layout_reservation_accounts_for_distinct_validity_plane_size() {
+        let backend = MockBackend::new();
+        let rgba_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(rgba_layout).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(8 * 4 * (16 + 4)));
+        let mut rgba_reservation = budget
+            .reserve_layout(rgba_layout, GpuAllocationKind::Upload)
+            .unwrap();
+        rgba_reservation.reconcile_descriptor(&descriptor).unwrap();
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            Some(rgba_reservation.into_resource_charge()),
+        );
+
+        let validity_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::R32Float).unwrap();
+        let reservation = allocation
+            .reserve_sibling_layout(validity_layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        assert_eq!(reservation.reserved_bytes(), 8 * 4 * 4);
+        assert_eq!(budget.used_bytes().unwrap(), 8 * 4 * (16 + 4));
     }
 
     #[test]
