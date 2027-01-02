@@ -3995,7 +3995,7 @@ mod tests {
                     let mut samples = 0.0_f32;
                     for sample_y in y.saturating_sub(1)..=y.saturating_add(1) {
                         for sample_x in x.saturating_sub(1)..=x.saturating_add(1) {
-                            if let Some(pixel) = input.image.pixel_at(sample_x, sample_y) {
+                            if let Some(pixel) = input.image.valid_pixel_at(sample_x, sample_y) {
                                 for channel in 0..3 {
                                     sum[channel] += pixel[channel];
                                 }
@@ -4077,6 +4077,68 @@ mod tests {
             }
         }
         pixels
+    }
+
+    struct MaskedCenterSource;
+
+    impl TileSource for MaskedCenterSource {
+        fn load(
+            &self,
+            _: &Node,
+            roi: Roi,
+            _: &CancellationToken,
+        ) -> Result<TileRgba32f, TileExecutionError> {
+            let mut pixels = Vec::with_capacity(tile_pixel_count(roi)?);
+            let mut validity = Vec::with_capacity(tile_pixel_count(roi)?);
+            for y in roi.y..roi.y + roi.height {
+                for x in roi.x..roi.x + roi.width {
+                    let is_masked = x == 1 && y == 1;
+                    let value = if is_masked { 1000.0 } else { 1.0 };
+                    pixels.push([value, value, value, 1.0]);
+                    validity.push(u8::from(!is_masked));
+                }
+            }
+            TileRgba32f::new_with_validity(roi, pixels, validity)
+        }
+    }
+
+    #[test]
+    fn neighborhood_filter_excludes_masked_samples_from_its_kernel() {
+        let operation = Arc::new(Mean3x3 {
+            saw_expanded_input: std::sync::atomic::AtomicBool::new(false),
+        });
+        let executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1_000_000))),
+            Arc::new(MaskedCenterSource),
+            BTreeMap::from([(
+                "mean-3x3".into(),
+                operation as Arc<dyn TileOperation>,
+            )]),
+        );
+        let request = GraphTileRequest {
+            output: NodeId(11),
+            image_width: 3,
+            image_height: 3,
+            roi: Roi {
+                x: 1,
+                y: 1,
+                width: 1,
+                height: 1,
+                scale_milli: 1000,
+            },
+            tile_width: 1,
+            tile_height: 1,
+            quality: Quality::Preview,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: [21; 32],
+            color_context_fingerprint: [22; 32],
+            upstream_fingerprints: BTreeMap::from([(NodeId(10), [23; 32]), (NodeId(11), [24; 32])]),
+        };
+        let result = executor.execute(neighborhood_graph(), request).unwrap();
+        let tile = &result.tiles[0];
+        assert_eq!(tile.pixels()[0][0], 1.0);
+        assert_eq!(tile.validity(), &[0]);
     }
 
     #[test]
