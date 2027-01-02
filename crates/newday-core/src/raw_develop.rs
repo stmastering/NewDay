@@ -589,6 +589,95 @@ mod tests {
     }
 
     #[test]
+    fn developed_raw_tile_source_executes_through_graph_and_preserves_cached_validity() {
+        use crate::{
+            engine::cache::TileCache,
+            graph::{Node, NodeId, ProcessingGraph, Quality, Roi, RoiHalo},
+            graph_executor::{GraphTileExecutor, GraphTileRequest},
+            scheduler::{CpuScheduler, TaskPriority},
+        };
+        use std::{collections::BTreeMap, sync::Mutex};
+
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = Arc::new(DevelopedRawImage {
+            image: LinearRgbImage::new(3, 2, vec![[0.1, 0.2, 0.3]; 6]).unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        });
+        let source = Arc::new(DevelopedRawTileSource::new(developed).unwrap());
+        let mut graph = ProcessingGraph::default();
+        graph
+            .insert(Node {
+                id: NodeId(1),
+                inputs: vec![],
+                operation: "source".into(),
+                parameter_fingerprint: [1; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo::default(),
+            })
+            .unwrap();
+        let graph = Arc::new(graph);
+        let executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1_000_000))),
+            source,
+            BTreeMap::new(),
+        );
+        let request = GraphTileRequest {
+            output: NodeId(1),
+            image_width: 3,
+            image_height: 2,
+            roi: Roi {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2,
+                scale_milli: 1000,
+            },
+            tile_width: 2,
+            tile_height: 2,
+            quality: Quality::Preview,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: [31; 32],
+            color_context_fingerprint: [32; 32],
+            upstream_fingerprints: BTreeMap::from([(NodeId(1), [33; 32])]),
+        };
+
+        let first = executor.execute(Arc::clone(&graph), request.clone()).unwrap();
+        assert_eq!(first.tiles.len(), 1);
+        assert_eq!(first.tiles[0].validity(), &[0, 1, 1, 1]);
+        assert_eq!(first.tiles[0].pixels()[0], [0.1, 0.2, 0.3, 1.0]);
+
+        let second = executor.execute(graph, request).unwrap();
+        assert_eq!(second.tiles, first.tiles);
+        assert_eq!(second.cache_hits, 1);
+        assert_eq!(second.computed_tiles, 0);
+    }
+
+    #[test]
     fn developed_raw_image_exposes_output_validity_plane() {
         let geometry = RawGeometryTransform {
             sensor_region: crate::raw::RawRect {
