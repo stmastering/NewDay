@@ -1,17 +1,17 @@
 # NewDay — session handoff
 
-Updated: 2027-01-01
+Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: PR #87 has been merged into `main`; next work is Rawler native camera-matrix provenance audit.
+Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8.0. Next work is diagnostic comparison with LibRaw 0.22.3 on the same pinned fixtures.
 
 ## Current verified state — 2026-12-31
 
 - PR #84 merged: `54e5b1775a379612264d825bb327184b72013100`.
 - PR #85 merged by squash: `6df86723441b259c715d086bf4d49554cb925150`.
 - PR #85 exact-head Windows Rust/GPU CI run `53020355660` succeeded on `bddf95f4bcb86df8af5793e280814f5f457b306d`; its only job completed successfully, including GPU feature tests.
-- `main` currently points to the PR #87 merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. The post-merge combined status endpoint reports `pending` with no individual status entries; do not claim a post-merge CI run has passed.
+- `main` currently points to the PR #87 merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Post-merge Windows Rust/GPU workflow run `53047774723` passed on merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`; formatting, isolated cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests all succeeded. The subsequent main docs commit `9005f48095c8940c6323ead36016b5b617676059` also passed Rust core CI run `53048094051`.
 - The opt-in `raw-develop` feature currently handles three-plane Bayer DNG inputs only. It stops at unclipped scene-linear working RGB.
 - Native Canon/Nikon/Sony RAW decode fixtures are smoke/contract coverage only. They are not validated full camera-characterized image output or universal model/format support.
 - Do not use DNG-only profile logic as a generic proprietary RAW path. Build a separate validated native camera-characterization adapter using actual decoder metadata and fail closed when matrix semantics or illuminant provenance are insufficient.
@@ -41,7 +41,7 @@ Current work: PR #87 has been merged into `main`; next work is Rawler native cam
 - PR #87: https://github.com/stmastering/NewDay/pull/87 — merged by squash.
 - Merge commit: `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Final PR head before merge: `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`.
 - Exact-head push Rust/GPU run `53046990006` and PR Rust/GPU run `53046996752` passed: formatting, isolated cached cancellation regression, full workspace tests, Clippy, GPU feature check and GPU feature tests.
-- Exact-head five-camera fixture run `53046990007` passed and uploaded artifact `18361474516` (`RAW-CAMERA-METADATA-AUDIT.txt`, `SHA256SUMS.csv`).
+- Exact-head five-camera fixture run `53046990007` passed and uploaded artifact `18362009740` (`RAW-CAMERA-METADATA-AUDIT.txt`, `SHA256SUMS.csv`).
 - Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decode to a single-plane 2×2 RGGB mosaic.
 - For all five, Rawler provides finite positive RGB WB multipliers in RGBE layout. The E slot is `NaN` because no fourth color plane is present; NewDay correctly preserves RGB gains and marks WB applicable only for matching one-plane `[R,G,B]` RGB Bayer mapping. The final report records `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five.
 - DNG `AsShotNeutral` is still preferred when present; Rawler decoder WB is fallback. White balance is applied before demosaic.
@@ -55,6 +55,17 @@ Current work: PR #87 has been merged into `main`; next work is Rawler native cam
 3. Do not construct native camera-to-working transforms from Rawler ColorMatrix entries until matrix direction, interpolation, normalization, channel order, illuminant mapping and camera/mode identity are validated.
 4. Add chart/neutral references and per-stage golden tests before claiming image quality or full native camera development.
 5. Continue from `main` at `75d2feefbbb3c7e213073ca0447b12f3d22879e0`; keep the next bounded increment in a new branch and PR.
+## Rawler 0.8.0 matrix provenance audit — current findings (2027-01-02)
+
+Pinned source: `dnglab/dnglab` commit `ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668b7`, Rawler 0.8.0.
+
+- Rawler `Camera::update_from_toml` loads camera `color_matrix` arrays from its bundled TOML camera database into a `HashMap<Illuminant, FlatColorMatrix>`. The five target TOMLs contain A and D65 entries. The metadata audit's matrices are database values, not embedded per-file DNG profile tags.
+- Those TOMLs do not identify original source/basis/reference/normalization provenance. We cannot yet assert they are DNG-compatible ColorMatrix data or directly use them as a native camera characterization.
+- `RawImage::develop_params()` selects `.color_matrix.values().next()` and hardcodes illuminant D65 while commenting `TODO: need CAT`; never reuse this path in NewDay. Preserve the illuminant key and explicitly validate matrix direction and adaptation.
+- `xyz_to_cam` has source documentation as XYZ→camera RGBE but is all zeros for the five fixtures; do not invert or use it as a fallback.
+- The native path remains decoder/metadata plus validated RGB Bayer WB extraction. It is not yet a full proprietary camera develop path.
+
+**Next bounded increment:** build a diagnostic-only LibRaw 0.22.3 comparator for the same SHA-pinned fixtures. Compare decoder model/mode, CFA, WB, camera matrices, black/white levels, active/crop areas and orientation; record any decode failures and differences. Do not make LibRaw a NewDay runtime dependency yet. Do not implement native camera-to-working transforms until matrix provenance and neutral/chart goldens establish a sound contract.
 ## Product direction
 
 NewDay is a professional, local-first Windows photo editor. Preserve the user's 24-section product plan and its priorities while maintaining a stable, testable image-engine core. Product priorities remain image I/O, RAW and color correctness; reliable render engine; RAW develop; Windows desktop application; professional editing/retouching tools; neural features; batch/export; and measured optimization/release packaging.
