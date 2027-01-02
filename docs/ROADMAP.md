@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit). PR #87 is merged into `main`. Exact-head push/PR Rust-GPU CI (`53046990006`, `53046996752`) and five-camera fixture workflow (`53046990007`) passed on branch head `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`. Next engineering increment: trace and validate Rawler camera-matrix provenance and compare a second decoder. Keep unsupported profile cases fail-closed.
+Updated 2027-01-02. Latest code merge in `main`: PR #89 documentation sync, `59abfbf84de86c5c84bff89e20110824df9b25cb`. Current code work is on `work/native-camera-profile-v1` at `e2963f26c8f2347793c1884f6d5ef1a851944fec`; the native profile feature is validated but not yet merged. Exact-head Windows Rust/GPU CI `53244690031` and five-camera native fixture workflow `53244690017` passed. Next gate: review and merge the native-profile PR only after its docs-only sync CI succeeds; preserve the image-quality limitations below.
 
 ## Native RAW decoder metadata audit — result and next gate
 
@@ -13,9 +13,11 @@ Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3
 - [x] PR #87 merged by squash into `main` as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`.
 - [x] Post-merge Windows Rust/GPU CI run `53047774723` passed on merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
 - [x] Main documentation-sync commit `9005f48095c8940c6323ead36016b5b617676059` passed Rust core CI run `53048094051`.
-- [ ] Establish each decoder's matrix source, direction, precision, normalization, channel mapping and camera/mode identity before native camera-profile construction.
-- [ ] Compare an alternate metadata/decode backend on identical external fixtures; preserve decoder provenance and fail closed on disagreement.
-- [ ] Add neutral/chart reference imagery and per-stage golden tests before asserting native color rendering quality.
+- [x] Compare Rawler 0.8.0 with LibRaw 0.22.3 on the same five SHA-pinned files. All five decode in both; D65 camera matrices agree to within approximately `4e-8` maximum absolute difference. LibRaw is CI-diagnostic only, not a NewDay runtime dependency.
+- [x] Add an opt-in `native-raw-develop` profile adapter on `work/native-camera-profile-v1`: explicit A(17)/D65(21) matrix selection, per-matrix `DecoderCameraDatabase` provenance, 3-channel RGB Bayer validation and fail-closed handling for missing/duplicate/extra illuminants.
+- [x] Windows native scene-linear smoke test passed on all five pinned files (128×128 top-left sensor crop); artifact `18444182894`.
+- [ ] Add neutral/chart reference imagery and per-stage golden tests before asserting native color rendering accuracy. Current smoke tests prove finite output and wiring, not colorimetric image quality.
+- [ ] Expand validation beyond these five files to other camera models and RAW compression modes. Do not claim universal Canon/Nikon/Sony support.
 ## Rawler 0.8.0 matrix provenance audit — findings and safety gate
 
 - [x] Pinned source inspection confirms `Camera::update_from_toml` loads each camera-database `color_matrix` table entry into a `HashMap<Illuminant, FlatColorMatrix>`. The values in the five fixture reports therefore originate from Rawler's bundled camera database, not from per-file embedded DNG profile tags.
@@ -26,6 +28,15 @@ Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3
 - [ ] Compare the exact five SHA-pinned fixtures with a second decoder. Initial diagnostic target: LibRaw 0.22.3 metadata only; no LibRaw runtime dependency or pixel rendering integration is planned in this step.
 - [ ] Promote only if the alternate decoder provides independent, consistent camera metadata and per-camera neutral/chart golden tests pass. Otherwise retain extraction-only support and fail closed.
 
+## Native RAW profile adapter v1 — branch validation
+
+- [x] Added `native-raw-develop`, separate from `raw-develop`; the existing DNG path remains unchanged and is still the only native develop path in `main` until this branch merges.
+- [x] Added `RawMatrixProvenance` to each `RawColorMatrix`. The native adapter accepts only Rawler camera-database provenance and exactly one A(17) plus one D65(21) matrix; it never chooses `.values().next()` and never re-labels an unknown illuminant.
+- [x] Reused the guarded DNG ColorMatrix normalization and illuminant-temperature helpers, then built an explicit dual-illuminant `rawcolor::CameraProfile`. No ForwardMatrix or CameraCalibration is synthesized.
+- [x] Added `develop_native_raw_frame` / `develop_native_raw_path`. WB is applied to normalized CFA samples before demosaic; As Shot requires validated RGB gains; manual Kelvin/Duv does not require As Shot gains.
+- [x] Exact-head Windows Rust/GPU workflow `53244690031` passed: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- [x] Exact-head Windows five-camera workflow `53244690017` passed; artifact `18444182894` reports `NATIVE_PROFILE_STATUS=developed_scene_linear` for EOS R CR3, 5D Mark IV CR2, D60 CRW, Z6III NEF and a7 III ARW.
+- [ ] Remaining validation: neutral/chart golden images, full-resolution stages, alternative camera modes/compression variants, active-area/crop/orientation and visual comparisons. The 128×128 sensor crop is smoke coverage only.
 ## Core foundation
 
 - [x] Establish Rust workspace and core crate.
