@@ -1029,3 +1029,11 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - This is a DNG-only first vertical slice. Native proprietary Canon/Nikon/Sony RAW characterization and end-to-end golden image-quality fixtures remain the next major RAW task; do not claim the full RAW engine is complete.
 - Exact-head push CI run `53019429092` passed formatting, isolated cancellation regression, workspace/all-target/all-feature tests, Clippy, GPU feature check and GPU feature tests on head `a26d3ab431ef7a3f73f9384052e12169d432701a` before the documentation-only follow-up commits.
 - Next: finish the docs sync in this PR, rerun exact-head CI, then merge only if the final PR head remains green. After merge, continue with native Canon/Nikon/Sony camera characterization and golden-stage RAW tests.
+
+## Native RAW color validation gate (2027-01-02)
+
+- Added `docs/NATIVE_RAW_COLOR_VALIDATION.md` to distinguish decoder metadata agreement from validated colorimetric rendering.
+- The current five-file Rawler/LibRaw comparison is metadata-only: no LibRaw demosaic, color conversion or image rendering is run. The ~4e-8 D65 matrix agreement is not evidence that the DNG ColorMatrix interpretation is correct for native camera-database entries.
+- The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
+- Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
+- Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
