@@ -2,10 +2,10 @@
 
 - Repository: `stmastering/NewDay`.
 - Current branch: `work/native-raw-geometry-v1`.
-- PR #92: open and unmerged. Latest head: `5c2cb8318f05401abbb68b5540e87005d08bf491`.
+- PR #92: open and unmerged. Latest head: `2f6c9fa15095da59edc6014ba65ea24362615b6f`.
 - `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
-- Exact current-head Rust/GPU CI passed: run `53325088090` (formatting, cancellation regression, DNG-only check, workspace tests, Clippy, GPU check and GPU tests). Push run `53325083073` also passed.
-- Five-camera Canon/Nikon/Sony fixture workflow passed on source/test head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`; later commits through current head are documentation-only.
+- Exact current-head Rust/GPU CI passed: run `53326002490` (formatting, cancellation regression, DNG-only check, workspace tests, Clippy, GPU check and GPU tests). Exact-head push run `53326000598` also passed.
+- Five-camera Canon/Nikon/Sony fixture workflow passed on source/test head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`; subsequent commits through current head are documentation-only.
 - Geometry is post-demosaic and applies ActiveArea, validated crop and all eight EXIF orientations. Output-to-sensor mapping is retained. Synthetic asymmetric tests verify every pixel across all orientations with non-zero crop origins. Five real-camera fixtures validate metadata geometry and endpoint mappings, not full-resolution pixel output.
 - Rawler 0.8.0 DNG crop rational behavior is guarded: integral pairs accepted; fractional, malformed, incomplete, zero-denominator and unresolved crop metadata fail closed. Fractional/sub-pixel crop is not implemented.
 - Masked-area overlap remains fail-closed; partial-mask output is not implemented.
