@@ -283,6 +283,7 @@ pub mod raw {
         pub orientation: Orientation,
     }
 
+    #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum RawError {
         InvalidDimensions,
         InvalidBitDepth(u8),
