@@ -63,7 +63,7 @@ jobs:
             -o build/libraw-camera-audit
 
       - name: Decode identical pinned RAW fixtures and compare metadata
-        run: ./scripts/run-libraw-camera-audit.sh
+        run: bash scripts/run-libraw-camera-audit.sh
 
       - name: Upload LibRaw metadata comparison
         if: always()
