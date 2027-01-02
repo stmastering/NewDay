@@ -1,3 +1,11 @@
+## Partial MaskedAreas geometry — 2027-01-02
+
+- `resolve_raw_geometry` now clips each sensor-space `MaskedAreas` rectangle to the selected visible sensor region instead of rejecting every overlap.
+- The clipped rectangle is transformed through the selected EXIF orientation and exposed as `RawGeometryTransform.masked_regions` in output-image coordinates.
+- `output_to_sensor` and `sensor_to_output` provide bidirectional pixel-coordinate mapping. `is_output_pixel_valid(x, y)` returns `Some(false)` for masked output pixels, `Some(true)` for valid in-bounds pixels and `None` outside the image.
+- Masked pixel values remain present in the RGB buffer; the mask is validity metadata, not inpainting or pixel replacement. Consumers must exclude invalid pixels from statistics, filtering neighborhoods and export/quality decisions. End-to-end consumer enforcement remains a separate integration gate.
+- Synthetic coverage checks clipped partial overlap and exact mask membership for all eight EXIF orientations.
+
 ## Geometry follow-up verification — 2027-01-02
 
 - Latest PR #92 head: `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
