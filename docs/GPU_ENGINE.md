@@ -464,3 +464,14 @@ The new [core readiness audit](CORE_READINESS_AUDIT.md) reclassifies the next pr
 ## Current status correction — 2026-12-31
 
 The CPU-side `GpuGraphPlan` now has regression coverage for a shared GPU intermediate consumed by two GPU branches and joined by a CPU node. The test verifies planned upload/readback boundaries and last-consumer lifetime. This is planning/lifetime validation only: it does not add a runtime multi-branch executor, GPU cache integration, or arbitrary multi-input dispatch. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains strict unary/zero-halo. Keep fan-out disabled until executable CPU/GPU parity, cancellation, cache-pin and last-consumer retirement tests pass.
+
+
+## RAW validity-plane status — 2027-01-02
+
+PR #92 was squash-merged as `133f81d8c86f492504e6882db1084a87c1ae8938` after exact-head Rust/GPU CI and the five-camera fixture workflow passed. CPU `TileRgba32f` now carries a validity plane separately from alpha and preserves it through ROI crops, CPU cache serialization and graph propagation. `DevelopedRawTileSource` transfers RAW geometry validity into CPU graph tiles. GPU upload and the strict linear-chain path deliberately reject invalid/masked tiles because the current resident GPU ABI and cache carry RGBA only. The next implementation branch is `work/gpu-validity-plane-v1`; do not remove the fail-closed checks until GPU validity storage, cache identity, readback and dispatch semantics are implemented together. The repository still has no desktop application crate, so production UI graph wiring is not yet possible.
+
+## GPU validity-plane transport contract — 2027-01-02
+
+- Added `GpuValidityPlane`, an immutable row-major CPU representation encoded as a separate tightly packed `R32Float` resource with canonical `0.0`/`1.0` values. It is not stored in RGBA alpha.
+- Added explicit backend upload and readback validation for that resource, including dimensions, exact layout and binary-value checks. The current wgpu backend's generic storage-buffer upload/readback path supports this layout; exposure kernels remain RGBA-only.
+- This is the first low-level transport slice, not yet full resident graph integration: the descriptor must still be registered and retired through the matching `GpuDeviceOwner`; resident tile/output pairing, cache identity/accounting and dispatch propagation remain open. GPU masked-input fail-closed checks must stay enabled.

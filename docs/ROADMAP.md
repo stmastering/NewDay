@@ -805,3 +805,19 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 
 - Completed: overflow-safe `RawGeometryTransform::is_output_pixel_valid` rectangle checks and a malformed-public-transform regression.
 - Still open: production graph-builder wiring, auditing preview/statistics/export consumers, GPU validity transport, real-camera pixel goldens, and independent native RAW color validation.
+
+
+## Current continuation state — 2027-01-02 (PR #92 merged)
+
+- PR #92 was squash-merged into `main` as `133f81d8c86f492504e6882db1084a87c1ae8938` after exact-head Rust/GPU CI run `53340550823` passed (formatting, DNG-only check, workspace tests, Clippy, GPU feature check and GPU feature tests) and five-camera fixture run `53340550785` passed.
+- The merged CPU validity path is a safe foundation: `DevelopedRawTileSource` carries the output validity plane into CPU graph tiles and CPU cache entries; neighborhood sampling can exclude invalid pixels.
+- Remaining implementation work is not a desktop-app wiring task yet: the repository tree currently contains the core and RCD crates, documentation and scripts, but no desktop application crate or graph builder. Do not claim production UI integration.
+- Current work branch: `work/gpu-validity-plane-v1`, created from the merged `main`.
+- Next engine task: extend GPU resident input/output and resident-cache payload semantics to transport validity independently from RGBA, then enable masked GPU inputs only after CPU/GPU behavior and cache round-trips agree. Until then, GPU masked inputs remain fail-closed.
+- Keep native RAW colorimetric validation separate; no universal camera color-accuracy claim is justified without neutral/chart references.
+
+### GPU validity-plane transport — initial code slice (2027-01-02)
+
+- Added `GpuValidityPlane` with canonical binary R32Float encoding, bounds-safe pixel queries, and explicit backend upload/readback validation.
+- This does not yet enable masked GPU graph execution. The descriptor is a separate backend allocation and is not yet paired with `GpuResidentTile` / `GpuResidentOutput`, cache entries, submission leases or graph dispatch. Keep masked GPU inputs fail-closed until that end-to-end resource lifecycle is implemented.
+- Next: integrate the plane into resident tile/output ownership and allocation-budget accounting, then include it in cache payload identity and readback snapshots. Keep the existing RGBA exposure kernel unchanged until a validity-aware operation contract is added.

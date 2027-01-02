@@ -522,3 +522,15 @@ The isolated regression now runs and exposed a test expectation error: the backe
 ### Fixed — 2027-01-02
 
 - Made RAW output-mask validity queries overflow-safe for publicly constructed transforms with malformed rectangles near `u32::MAX`; added a regression test.
+
+
+### Added — RAW geometry validity propagation (2027-01-02)
+
+- Merged PR #92 (`133f81d8c86f492504e6882db1084a87c1ae8938`): checked post-demosaic crop/orientation geometry, output-space masked-region validity, and a `DevelopedRawTileSource` adapter for CPU graph tiles.
+- CPU tile validity is distinct from alpha and survives ROI cropping, CPU cache serialization and graph propagation. GPU masked inputs remain rejected until GPU resident buffers/cache transport validity metadata.
+- Exact-head Rust/GPU CI `53340550823` and five-camera fixture CI `53340550785` passed before merge.
+
+### Added — GPU validity-plane transport foundation (2027-01-02)
+
+- Added `GpuValidityPlane` as a separate R32Float resource with canonical binary values, bounds-safe queries, backend upload and strict readback validation.
+- Kept validity independent from RGBA alpha. This is a low-level transport slice only; resident graph integration, cache identity, aggregate allocation accounting and GPU masked-input enablement remain open.
