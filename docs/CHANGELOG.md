@@ -442,3 +442,12 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added crop provenance and an output-to-sensor coordinate mapping for downstream ROI/cache/export.
 - Added synthetic tests for orientation permutations, crop precedence, invalid rectangle handling, ActiveArea containment and HDR/negative-value preservation.
 - This module is not yet wired into RAW develop paths. DNG crop extraction, masked-area application and real-camera geometry validation remain pending.
+
+## 2027-01-02 — RAW geometry v2 integration
+
+- Wired post-demosaic crop/orientation into DNG and native RAW develop output.
+- Added output-to-sensor geometry provenance to `DevelopedRawImage`.
+- Retained separate DNG DefaultCrop metadata and parsed TIFF tags 50719/50720 relative to ActiveArea.
+- Validated MaskedAreas separately without converting optical-black regions into crop bounds.
+- Added synthetic DefaultCrop parsing tests for coordinate conversion and malformed metadata.
+- Exact-head CI and real-camera full-resolution geometry validation remain pending.
