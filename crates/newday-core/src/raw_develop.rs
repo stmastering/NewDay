@@ -448,8 +448,6 @@ mod tests {
     fn native_raw_manual_temperature_tint_does_not_require_as_shot_gains() {
         let mut frame = test_frame();
         frame.metadata.dng_tags.clear();
-        frame.metadata.color_matrix_provenance =
-            crate::raw::RawMatrixProvenance::DecoderCameraDatabase;
         frame.metadata.camera_white_balance = None;
         frame.metadata.white_balance_rgb_applicable = false;
         frame.metadata.color_matrices = vec![
@@ -493,8 +491,6 @@ mod tests {
     fn native_raw_as_shot_requires_valid_camera_gains() {
         let mut frame = test_frame();
         frame.metadata.dng_tags.clear();
-        frame.metadata.color_matrix_provenance =
-            crate::raw::RawMatrixProvenance::DecoderCameraDatabase;
         frame.metadata.camera_white_balance = None;
         frame.metadata.white_balance_rgb_applicable = false;
         frame.metadata.color_matrices = vec![
