@@ -288,9 +288,8 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             let mut tile_samples = Vec::with_capacity((tile_width * tile_height) as usize);
             for row in 0..tile_height as usize {
                 let row_start = row * source_width;
-                tile_samples.extend_from_slice(
-                    &frame.samples[row_start..row_start + tile_width as usize],
-                );
+                tile_samples
+                    .extend_from_slice(&frame.samples[row_start..row_start + tile_width as usize]);
             }
             let mut tile_metadata = metadata.clone();
             tile_metadata.width = tile_width;
@@ -306,13 +305,27 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
                 &tile_frame,
                 newday_core::raw_develop::RawDevelopSettings::default(),
             )
-            .unwrap_or_else(|error| panic!("{}: native profile develop failed: {error}", path.display()));
+            .unwrap_or_else(|error| {
+                panic!("{}: native profile develop failed: {error}", path.display())
+            });
     
             #[cfg(feature = "native-raw-develop")]
             assert!(
-                native_result.image.pixels().iter().flatten().all(|value| value.is_finite())
-                    && native_result.camera_to_working.iter().flatten().all(|value| value.is_finite())
-                    && native_result.white_balance_coefficients.iter().all(|value| value.is_finite()),
+                native_result
+                    .image
+                    .pixels()
+                    .iter()
+                    .flatten()
+                    .all(|value| value.is_finite())
+                    && native_result
+                        .camera_to_working
+                        .iter()
+                        .flatten()
+                        .all(|value| value.is_finite())
+                    && native_result
+                        .white_balance_coefficients
+                        .iter()
+                        .all(|value| value.is_finite()),
                 "{}: native develop returned non-finite output",
                 path.display()
             );
