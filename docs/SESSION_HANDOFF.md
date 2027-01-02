@@ -1,10 +1,15 @@
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+
+- The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
+- Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
+- Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # NewDay — session handoff
 
 Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `e2963f26c8f2347793c1884f6d5ef1a851944fec`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
+Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
 
 ## Current verified state — 2026-12-31
 
@@ -29,10 +34,10 @@ Current work: native A/D65 camera profile/develop v1 is implemented and validate
 ## Native RAW profile/develop v1 — current validated branch state (2027-01-02)
 
 - Feature branch: `work/native-camera-profile-v1`.
-- Code head: `e2963f26c8f2347793c1884f6d5ef1a851944fec`.
+- Code head: `516e90b0109a6c4ed92d6d68958aa00488416704`.
 - Main remains at `59abfbf84de86c5c84bff89e20110824df9b25cb`; this branch's native feature is not in main.
-- Rust/GPU exact-head workflow `53244690031` passed: format, isolated cancellation regression, full workspace tests, Clippy, GPU check and GPU tests.
-- Windows five-camera fixture workflow `53244690017` passed; artifact `18444182894` shows native scene-linear smoke output for Canon EOS R CR3, EOS 5D Mark IV CR2, EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
+- Rust/GPU exact-head workflow `53246027758` passed: format, isolated cancellation regression, full workspace tests, Clippy, GPU check and GPU tests.
+- Windows five-camera fixture workflow `53245787603` passed; artifact `Windows fixture artifact from run `53245787603`` shows native scene-linear smoke output for Canon EOS R CR3, EOS 5D Mark IV CR2, EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
 - Feature `native-raw-develop` is opt-in and separate from the DNG `raw-develop` path. It reads Rawler's explicitly keyed camera-database A/D65 matrix pair, checks per-matrix provenance and RGB Bayer geometry, then builds a dual-illuminant profile using existing DNG matrix normalization and `rawcolor` color transforms.
 - Native functions: `develop_native_raw_frame` and `develop_native_raw_path`. As Shot WB requires the validated first three RGB gains; manual Kelvin/Duv is independent of As Shot gains. WB is applied before demosaic and output stops at unclipped scene-linear working RGB.
 - The fixture job decodes the complete RAW file and smoke-develops a row-preserving 128×128 top-left sensor crop. Do not represent this as full-resolution or colorimetric validation. No neutral/chart golden images exist yet.
