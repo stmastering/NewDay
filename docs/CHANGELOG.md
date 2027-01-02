@@ -1,3 +1,13 @@
+## 2027-01-02 — Carry RAW mask validity into CPU graph tiles
+
+- Added `DevelopedRawImage::output_validity_plane()`, a row-major output-space mask plane derived from `RawGeometryTransform`.
+- Added an independent 0/1 validity plane to `TileRgba32f`; alpha remains image data. ROI cropping and CPU cache serialization preserve validity.
+- CPU graph outputs inherit invalidity from all upstream inputs. Added validity-aware `valid_pixel_at` sampling and documented the requirement for neighborhood operators to exclude invalid samples.
+- Added regressions for validity-plane shape/value validation, ROI crop/cache round-trip, CPU output propagation and a 3×3 mean filter excluding a deliberately extreme masked center pixel.
+- GPU strict linear-chain execution rejects masked inputs before cache lookup because the current RGBA-only GPU ABI does not transport validity. GPU mask support is not claimed.
+- Remaining: wire the developed validity plane into production tile sources, audit statistics/preview/export, add end-to-end consumer tests and design GPU validity transport.
+- Rust/GPU workflow `53331323210` and five-camera workflow `53331323354` are running on code head `ee17ebed0876040046d6d88f795dee4d43bf9337`; only formatting and the isolated cancellation regression are confirmed passed so far.
+
 ## 2027-01-02 — Partial RAW mask geometry: exact-head CI and disjoint-mask fix
 
 - Partial `MaskedAreas` intersections are clipped to the selected visible sensor region and transformed to output-image coordinates for all eight EXIF orientations.
