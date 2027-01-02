@@ -1,3 +1,17 @@
+## Latest verified geometry state — 2027-01-02
+
+- PR #92 remains open on `work/native-raw-geometry-v1`; latest code head `876d645fc06d7e83808b9b9014fc4f323e85b9cb`.
+- Exact-head Rust/GPU CI `53328095618` passed formatting, regression, DNG-only check, workspace tests, Clippy and GPU checks/tests.
+- Exact-head Canon/Nikon/Sony fixture workflow `53328090428` passed all five pinned fixtures and uploaded its manifest.
+- Fixed eager unsigned underflow for disjoint/touching MaskedAreas intersections; the real-camera fixture workflow now passes on the corrected head.
+- Partial masks are represented as clipped output-space rectangles and exposed through `is_output_pixel_valid`, with bidirectional sensor/output mapping.
+- [ ] Propagate validity through image/tile/graph contracts and ensure statistics, neighborhood filters, preview and export exclude invalid samples.
+- [ ] Add end-to-end contamination tests for masked samples.
+- [ ] Add real-camera pixel-level geometry goldens and independent neutral/chart color validation.
+- `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`; PR #92 is intentionally not merged.
+
+---
+
 ## Partial RAW mask geometry — 2027-01-02
 
 - [x] Clip `MaskedAreas` to the selected visible sensor region and transform each overlap into output coordinates for all eight EXIF orientations.
