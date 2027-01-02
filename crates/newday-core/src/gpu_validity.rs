@@ -54,7 +54,9 @@ impl GpuValidityPlane {
     pub fn from_readback(readback: &GpuReadback) -> Result<Self, GpuError> {
         if readback.layout.format != GpuPixelFormat::R32Float
             || readback.layout.bytes_per_row
-                != u64::from(readback.layout.width).checked_mul(4).ok_or(GpuError::SizeOverflow)?
+                != u64::from(readback.layout.width)
+                    .checked_mul(4)
+                    .ok_or(GpuError::SizeOverflow)?
         {
             return Err(GpuError::Backend(
                 "validity readback must use tightly packed R32Float rows".into(),
@@ -112,7 +114,10 @@ impl GpuValidityPlane {
     }
 
     /// Read and validate a separate GPU validity resource.
-    pub fn readback(backend: &dyn GpuBackend, descriptor: &GpuBufferDescriptor) -> Result<Self, GpuError> {
+    pub fn readback(
+        backend: &dyn GpuBackend,
+        descriptor: &GpuBufferDescriptor,
+    ) -> Result<Self, GpuError> {
         let expected = GpuBufferLayout::tight(
             descriptor.layout.width,
             descriptor.layout.height,
