@@ -1,8 +1,8 @@
-# RAW pipeline contract
+## Native RAW profile v1 — merged state (2027-01-02)\n\nPR #91 is merged into `main` at `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Exact-head Rust/GPU (`53302773563`), LibRaw metadata (`53302773258`) and Windows five-camera fixture (`53302762989`) runs passed on PR head `7f7b07a3255a8f43f2160469b72ba586fc37e298`. Post-merge Rust CI `53304875635` is pending at this documentation update. The five-camera path is still a bounded 128×128 scene-linear smoke test, not chart-level color validation.\n\n# RAW pipeline contract
 
 ## Current integrated status — PR #85 merged (2026-12-31)
 
-The `raw-develop` feature is in `main` (merge commit `6df86723441b259c715d086bf4d49554cb925150`) and remains the embedded-DNG path. A separate opt-in `native-raw-develop` feature is implemented on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`; it is not yet in `main`. It uses Rawler camera-database A/D65 matrices through a dedicated native adapter. Do not route proprietary RAW files through the embedded-DNG tag parser or claim universal camera support from the five smoke-tested samples.
+The `raw-develop` feature in `main` remains the embedded-DNG path. The separate opt-in `native-raw-develop` feature was merged by PR #91 as `2ee10c05b99bee95e254072b13c1c7a5225b80af`. It uses Rawler camera-database A/D65 matrices through a dedicated native adapter. Do not route proprietary RAW files through the embedded-DNG tag parser or claim universal camera support from the five smoke-tested samples.
 
 Native profile v1 has an explicit provenance contract: each A/D65 matrix must be tagged `DecoderCameraDatabase`; the set must contain exactly one A(17) and one D65(21); the sensor must be one-plane 2×2 RGB Bayer; and matrix/WB inputs must be valid for the selected WB mode. No hash-map iteration fallback, ForwardMatrix or CameraCalibration is synthesized. The embedded-DNG profile path remains separate. These checks are structural and are not a substitute for chart-level color validation.
 
