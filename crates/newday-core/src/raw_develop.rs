@@ -140,6 +140,29 @@ pub struct DevelopedRawImage {
     pub white_balance_temp_tint: (f64, f64),
 }
 
+impl DevelopedRawImage {
+    /// Build a row-major validity plane for the developed output image.
+    /// Returns None if image dimensions and resolved geometry disagree.
+    pub fn output_validity_plane(&self) -> Option<Vec<u8>> {
+        if self.image.width() != self.geometry.output_width
+            || self.image.height() != self.geometry.output_height
+        {
+            return None;
+        }
+        let count = (self.geometry.output_width as usize)
+            .checked_mul(self.geometry.output_height as usize)?;
+        let mut validity = Vec::with_capacity(count);
+        for y in 0..self.geometry.output_height {
+            for x in 0..self.geometry.output_width {
+                validity.push(u8::from(
+                    self.geometry.is_output_pixel_valid(x, y) == Some(true),
+                ));
+            }
+        }
+        Some(validity)
+    }
+}
+
 /// Decode and develop a DNG file using Rawler and the guarded three-plane DNG adapter.
 pub fn develop_dng_path(
     path: impl AsRef<Path>,
@@ -410,6 +433,42 @@ mod tests {
             },
             samples: (0..64).map(|i| 512 + (i % 16) as u16 * 128).collect(),
         }
+    }
+
+    #[test]
+    fn developed_raw_image_exposes_output_validity_plane() {
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = DevelopedRawImage {
+            image: LinearRgbImage::new(3, 2, vec![[0.0; 3]; 6]).unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        };
+        assert_eq!(
+            developed.output_validity_plane().unwrap(),
+            vec![1, 0, 1, 1, 1, 1]
+        );
     }
 
     #[cfg(feature = "native-raw-develop")]
