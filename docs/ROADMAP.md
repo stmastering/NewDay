@@ -1,9 +1,18 @@
+## Geometry follow-up verification — 2027-01-02
+
+- Latest PR #92 head: `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
+- Rust/GPU CI run `53322695487` passed on this exact head: formatting, cancellation regression, DNG-only develop smoke, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Canon/Nikon/Sony fixture workflow `53322688946` passed on this exact head; all five pinned fixtures validated and the manifest uploaded.
+- The additional asymmetric pixel regression checks every output pixel and output-to-sensor mapping with non-zero ActiveArea/crop origins for all eight EXIF orientations.
+- PR #92 remains open and unmerged. `main` is unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- These are geometry and build checks, not full-resolution pixel goldens or independent colorimetric validation.
+
 ## Latest geometry regression — 2027-01-02
 
 - Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
 - The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
 - This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
-- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+- Follow-up CI on exact PR head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98` passed: Rust/GPU run `53322695487` and five-camera fixture run `53322688946`.
 
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
@@ -31,7 +40,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
 - Geometry still consumes Rawler's decoded `crop_area` as `recommended_crop`; Rawler's DNG decoder interprets DefaultCropOrigin relative to the ActiveArea and resolves the crop into the decoded sensor coordinate system.
 - This avoids a second, potentially divergent rational-to-pixel rounding implementation in NewDay. The adapter test now verifies both crop tags survive TIFF parsing and remain sorted with the other DNG tags.
-- Outstanding validation: compare Rawler's crop result against independently calculated rational-coordinate fixtures, including fractional and zero-denominator rational edge cases, and verify crop metadata on actual DNG camera files.
+- Rational crop validation is now implemented: integral SHORT/LONG/RATIONAL pairs are accepted; fractional, malformed, incomplete, zero-denominator and unresolved/out-of-bounds DNG crop metadata fail closed. Fractional/sub-pixel crop remains deferred pending an explicit pixel-edge/resampling contract.
 
 ## Native RAW geometry v1 — implementation branch (2027-01-02)
 
@@ -52,7 +61,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1`; PR #92 remains open. Rust/GPU CI and five-camera metadata validation passed on source commit `0548c8a5cfb6e686e4480d5823d3b7131c7f7f7b`; the subsequent change adds a synthetic all-orientation/non-zero-crop pixel regression and awaits CI. Next gates: expand real-camera asymmetric geometry fixtures, define partial-mask output semantics, and retain neutral/chart tests as the color-accuracy gate.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1`; PR #92 remains open at `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`. Exact-head Rust/GPU CI `53322695487` and five-camera metadata validation `53322688946` passed, including the all-orientation/non-zero-origin pixel regression. Next gates: expand real-camera asymmetric geometry fixtures, define partial-mask output semantics, and retain neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 
