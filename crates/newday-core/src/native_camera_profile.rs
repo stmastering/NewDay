@@ -25,7 +25,6 @@ pub enum NativeCameraProfileError {
     UnsupportedIlluminant(u16),
     UnsupportedMatrixSet,
     InvalidCfa,
-    InvalidCameraWhiteBalance,
     Matrix(DngColorAdapterError),
 }
 
@@ -42,10 +41,10 @@ impl From<DngColorAdapterError> for NativeCameraProfileError {
     }
 }
 
-fn matrix_values<'a>(
-    matrices: &'a [RawColorMatrix],
+fn matrix_values(
+    matrices: &[RawColorMatrix],
     code: u16,
-) -> Result<&'a [f32], NativeCameraProfileError> {
+) -> Result<&[f32], NativeCameraProfileError> {
     let mut matching = matrices.iter().filter(|matrix| matrix.illuminant == code);
     let first = matching.next().ok_or(match code {
         STANDARD_A => NativeCameraProfileError::MissingStandardA,
@@ -84,13 +83,6 @@ fn validate_sensor_contract(metadata: &RawMetadata) -> Result<(), NativeCameraPr
             .any(|c| !matches!(c, CfaColor::Red | CfaColor::Green | CfaColor::Blue))
     {
         return Err(NativeCameraProfileError::InvalidCfa);
-    }
-    let valid_wb = metadata.white_balance_rgb_applicable
-        && metadata
-            .camera_white_balance
-            .is_some_and(|g| g[..3].iter().all(|v| v.is_finite() && *v > 0.0));
-    if !valid_wb {
-        return Err(NativeCameraProfileError::InvalidCameraWhiteBalance);
     }
     Ok(())
 }
@@ -270,18 +262,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_bayer_or_missing_rgb_wb() {
+    fn rejects_non_bayer_sensor_contract() {
         let mut m = metadata();
         m.components_per_pixel = 3;
         assert_eq!(
             build_native_camera_profile(&m),
             Err(NativeCameraProfileError::InvalidCfa)
-        );
-        let mut m = metadata();
-        m.white_balance_rgb_applicable = false;
-        assert_eq!(
-            build_native_camera_profile(&m),
-            Err(NativeCameraProfileError::InvalidCameraWhiteBalance)
         );
     }
 
