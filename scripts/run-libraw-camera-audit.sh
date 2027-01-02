@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LIBRAW_VERSION="$LIBRAW_VERSION"
-LIBRAW_COMMIT="$LIBRAW_COMMIT"
-LIBRAW_AUDIT_BIN="$LIBRAW_AUDIT_BIN"
+LIBRAW_VERSION="${LIBRAW_VERSION:-0.22.3}"
+LIBRAW_COMMIT="${LIBRAW_COMMIT:-cf02d66eb5c19d4e46df7aee0582e47a4918509a}"
+LIBRAW_AUDIT_BIN="${LIBRAW_AUDIT_BIN:-./build/libraw-camera-audit}"
 
-RUN_DIR="$RUNNER_TEMP:-${TMPDIR:-/tmp}}/newday-libraw-camera-audit"
+RUN_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/newday-libraw-camera-audit"
 FIXTURE_DIR="$RUN_DIR/fixtures"
 REPORT="$RUN_DIR/LIBRAW-CAMERA-METADATA-AUDIT.txt"
 mkdir -p "$FIXTURE_DIR"
@@ -28,7 +28,7 @@ declare -a INPUTS=()
 MANIFEST="$RUN_DIR/SHA256SUMS.csv"
 printf 'file,sha256,source,license_note\n' > "$MANIFEST"
 
-for item in "$FILES[$]}"; do
+for item in "${FILES[@]}"; do
   file="${item%%|*}"
   expected="${item##*|}"
   path="$FIXTURE_DIR/$file"
@@ -58,7 +58,7 @@ done
 } > "$REPORT"
 
 set +e
-"$LIBRAW_AUDIT_BIN" "${INPUTS[$]}" > "$RUN_DIR/libraw-output.txt" 2>&1
+"$LIBRAW_AUDIT_BIN" "${INPUTS[@]}" > "$RUN_DIR/libraw-output.txt" 2>&1
 audit_status=$?
 set -e
 cat "$RUN_DIR/libraw-output.txt" >> "$REPORT"
