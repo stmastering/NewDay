@@ -216,7 +216,6 @@ pub fn dng_color_plane_count(
     }
 }
 
-
 /// Resolve DNG DefaultCropOrigin/DefaultCropSize into decoded sensor coordinates.
 ///
 /// DNG crop origin is relative to the top-left of ActiveArea. Fractional pixel
@@ -249,7 +248,11 @@ pub fn default_crop_rect(
     let (Some(origin), Some(size)) = (origin_tag, size_tag) else {
         if origin_tag.is_some() || size_tag.is_some() {
             return Err(DngProfileError::InvalidCropMetadata(
-                if origin_tag.is_some() { DEFAULT_CROP_SIZE } else { DEFAULT_CROP_ORIGIN },
+                if origin_tag.is_some() {
+                    DEFAULT_CROP_SIZE
+                } else {
+                    DEFAULT_CROP_ORIGIN
+                },
             ));
         }
         return Ok(None);
@@ -261,7 +264,8 @@ pub fn default_crop_rect(
         return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN));
     }
     let to_integer = |tag: u16, value: f64| -> Result<u32, DngProfileError> {
-        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > f64::from(u32::MAX) {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > f64::from(u32::MAX)
+        {
             return Err(DngProfileError::InvalidCropMetadata(tag));
         }
         Ok(value as u32)
@@ -274,17 +278,33 @@ pub fn default_crop_rect(
         return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE));
     }
 
-    let active = active_area.unwrap_or(RawRect { x: 0, y: 0, width, height });
-    let x = active.x.checked_add(origin_x).ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
-    let y = active.y.checked_add(origin_y).ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
-    let crop = RawRect { x, y, width: crop_width, height: crop_height };
-    let within_active =
-        u64::from(crop.x) >= u64::from(active.x)
+    let active = active_area.unwrap_or(RawRect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    });
+    let x = active
+        .x
+        .checked_add(origin_x)
+        .ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
+    let y = active
+        .y
+        .checked_add(origin_y)
+        .ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
+    let crop = RawRect {
+        x,
+        y,
+        width: crop_width,
+        height: crop_height,
+    };
+    let within_active = u64::from(crop.x) >= u64::from(active.x)
         && u64::from(crop.y) >= u64::from(active.y)
-        && u64::from(crop.x) + u64::from(crop.width) <= u64::from(active.x) + u64::from(active.width)
-        && u64::from(crop.y) + u64::from(crop.height) <= u64::from(active.y) + u64::from(active.height);
-    let within_frame =
-        u64::from(crop.x) + u64::from(crop.width) <= u64::from(width)
+        && u64::from(crop.x) + u64::from(crop.width)
+            <= u64::from(active.x) + u64::from(active.width)
+        && u64::from(crop.y) + u64::from(crop.height)
+            <= u64::from(active.y) + u64::from(active.height);
+    let within_frame = u64::from(crop.x) + u64::from(crop.width) <= u64::from(width)
         && u64::from(crop.y) + u64::from(crop.height) <= u64::from(height);
     if !within_active || !within_frame {
         return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE));
@@ -863,22 +883,44 @@ mod tests {
             tag(
                 DEFAULT_CROP_ORIGIN,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 5, denominator: 1 },
-                    RawRational { numerator: 10, denominator: 1 },
+                    RawRational {
+                        numerator: 5,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 10,
+                        denominator: 1,
+                    },
                 ]),
             ),
             tag(
                 DEFAULT_CROP_SIZE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 100, denominator: 1 },
-                    RawRational { numerator: 50, denominator: 1 },
+                    RawRational {
+                        numerator: 100,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 50,
+                        denominator: 1,
+                    },
                 ]),
             ),
         ];
-        let active = RawRect { x: 3, y: 4, width: 200, height: 150 };
+        let active = RawRect {
+            x: 3,
+            y: 4,
+            width: 200,
+            height: 150,
+        };
         assert_eq!(
             default_crop_rect(&tags, Some(active), 400, 300).unwrap(),
-            Some(RawRect { x: 8, y: 14, width: 100, height: 50 })
+            Some(RawRect {
+                x: 8,
+                y: 14,
+                width: 100,
+                height: 50
+            })
         );
     }
 
@@ -888,8 +930,14 @@ mod tests {
         let partial = vec![tag(
             DEFAULT_CROP_ORIGIN,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 1, denominator: 1 },
-                RawRational { numerator: 2, denominator: 1 },
+                RawRational {
+                    numerator: 1,
+                    denominator: 1,
+                },
+                RawRational {
+                    numerator: 2,
+                    denominator: 1,
+                },
             ]),
         )];
         assert_eq!(
@@ -904,15 +952,27 @@ mod tests {
             tag(
                 DEFAULT_CROP_ORIGIN,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 1, denominator: 2 },
-                    RawRational { numerator: 0, denominator: 1 },
+                    RawRational {
+                        numerator: 1,
+                        denominator: 2,
+                    },
+                    RawRational {
+                        numerator: 0,
+                        denominator: 1,
+                    },
                 ]),
             ),
             tag(
                 DEFAULT_CROP_SIZE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 10, denominator: 1 },
-                    RawRational { numerator: 10, denominator: 1 },
+                    RawRational {
+                        numerator: 10,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 10,
+                        denominator: 1,
+                    },
                 ]),
             ),
         ];
@@ -937,7 +997,12 @@ mod tests {
                 ]),
             ),
         ];
-        let active = RawRect { x: 10, y: 10, width: 100, height: 60 };
+        let active = RawRect {
+            x: 10,
+            y: 10,
+            width: 100,
+            height: 60,
+        };
         assert_eq!(
             default_crop_rect(&outside, Some(active), 200, 100),
             Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE))
@@ -949,15 +1014,27 @@ mod tests {
         let origin = tag(
             DEFAULT_CROP_ORIGIN,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 0, denominator: 1 },
-                RawRational { numerator: 0, denominator: 1 },
+                RawRational {
+                    numerator: 0,
+                    denominator: 1,
+                },
+                RawRational {
+                    numerator: 0,
+                    denominator: 1,
+                },
             ]),
         );
         let size = tag(
             DEFAULT_CROP_SIZE,
             RawDngTagValue::Rational(vec![
-                RawRational { numerator: 20, denominator: 1 },
-                RawRational { numerator: 20, denominator: 1 },
+                RawRational {
+                    numerator: 20,
+                    denominator: 1,
+                },
+                RawRational {
+                    numerator: 20,
+                    denominator: 1,
+                },
             ]),
         );
         assert_eq!(
@@ -965,6 +1042,5 @@ mod tests {
             Err(DngProfileError::DuplicateTag(DEFAULT_CROP_ORIGIN))
         );
     }
-
-
 }
+
