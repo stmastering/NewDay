@@ -215,8 +215,9 @@ pub fn develop_native_raw_frame(
         &image,
         crate::raw_geometry::GeometrySettings {
             active_area: frame.metadata.active_area.map(crate::raw_geometry::GeometryRect::from_raw),
-            dng_default_crop: None,
+            dng_default_crop: frame.metadata.dng_default_crop.map(crate::raw_geometry::GeometryRect::from_raw),
             decoder_recommended_crop: frame.metadata.recommended_crop.map(crate::raw_geometry::GeometryRect::from_raw),
+            masked_areas: frame.metadata.masked_areas.iter().copied().map(crate::raw_geometry::GeometryRect::from_raw).collect(),
             orientation: frame.metadata.orientation,
         },
     )
@@ -321,8 +322,9 @@ pub fn develop_dng_frame(
         &image,
         crate::raw_geometry::GeometrySettings {
             active_area: frame.metadata.active_area.map(crate::raw_geometry::GeometryRect::from_raw),
-            dng_default_crop: None,
+            dng_default_crop: frame.metadata.dng_default_crop.map(crate::raw_geometry::GeometryRect::from_raw),
             decoder_recommended_crop: frame.metadata.recommended_crop.map(crate::raw_geometry::GeometryRect::from_raw),
+            masked_areas: frame.metadata.masked_areas.iter().copied().map(crate::raw_geometry::GeometryRect::from_raw).collect(),
             orientation: frame.metadata.orientation,
         },
     )
