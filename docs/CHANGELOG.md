@@ -1,3 +1,10 @@
+## 2027-01-02 — Connect developed RAW to CPU tile source
+
+- Added `DevelopedRawTileSource`, implementing the graph `TileSource` contract for a developed RAW image.
+- The source validates full-resolution ROI bounds, checks cooperative cancellation per row and transfers scene-linear RGB and the matching precomputed output validity plane into `TileRgba32f`.
+- Added a source-adapter regression verifying that a partial MaskedAreas region remains invalid in a cropped tile while RGB sample data is preserved.
+- Exact-head CI for `c3c48885`: formatting and isolated cancellation regression passed; DNG-only check and five-camera fixture validation were running at the last check. Full workspace tests, Clippy and GPU checks remain unconfirmed.
+
 ## 2027-01-02 — Carry RAW mask validity into CPU graph tiles
 
 - Added `DevelopedRawImage::output_validity_plane()`, a row-major output-space mask plane derived from `RawGeometryTransform`.
