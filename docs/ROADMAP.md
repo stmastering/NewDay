@@ -15,7 +15,7 @@
 - Unknown orientation, invalid/out-of-bounds rectangles, dimension mismatch and ambiguous crop/active-area relationships are rejected.
 - Unit coverage exercises all eight pixel permutations, non-zero crop origins, sensor mapping, mask overlap and invalid inputs.
 - Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed on this code head. Formatting, isolated cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check/tests and five-camera smoke validation succeeded.
-- Remaining geometry work: parse and validate DNG DefaultCropOrigin/DefaultCropSize, establish per-decoder crop semantics across a wider camera corpus, define a consumer-facing mask representation for partial overlaps, and add real-camera asymmetric geometry fixtures. Neutral/chart color goldens remain a separate mandatory gate.
+- Remaining geometry work: independently cross-validate Rawler's rational DefaultCrop interpretation against reference fixtures and a wider camera corpus, define a consumer-facing mask representation for partial overlaps, and add real-camera asymmetric geometry fixtures. Neutral/chart color goldens remain a separate mandatory gate.
 
 ## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
@@ -24,7 +24,7 @@
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; exact-head Rust/GPU CI `53305363495` and five-camera Windows fixture CI `53305363513` passed. Next gate: broaden real-camera geometry coverage and parse DNG DefaultCrop tags; retain independent neutral/chart tests as the color-accuracy gate.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New exact-head Rust/GPU and Windows fixture CI are running. Next gate: independently validate rational crop rounding and broaden real-camera geometry coverage; retain neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 
