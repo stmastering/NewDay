@@ -33,7 +33,7 @@ Rawler's 4×3 `xyz_to_camera` remains zero-filled for every fixture. The two fin
 Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.
 
 - PR #85 is merged. The first integrated CPU DNG develop path is now in `main`; remove any remaining wording that says it exists only on a feature branch.
-- The integrated path is opt-in and limited to three-plane Bayer DNG sources. It outputs unclipped scene-linear RGB and does not apply display rendering, active-area/crop/orientation, raster encoding or output ICC embedding.
+- At that historical revision the integrated path was DNG-only and did not apply geometry. The later opt-in native camera-profile path and post-demosaic geometry v2 are documented below; display rendering, raster encoding and output ICC embedding remain outstanding.
 - The five pinned Canon/Nikon/Sony RAW samples currently validate decoder contracts only. They do not prove native proprietary RAW camera characterization or end-to-end image quality.
 - PR #85 exact-head CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. The current post-merge commit status endpoint has no individual check records and reports pending; do not claim post-merge CI is green.
 - Immediate priority remains a native Canon/Nikon/Sony camera-color path with explicit Rawler matrix semantics and per-camera golden-stage tests. Fail closed for insufficient metadata; do not copy DNG tag assumptions into proprietary RAW.
@@ -246,18 +246,18 @@ This order deliberately moves image correctness and usable editing ahead of furt
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
 
-## Native RAW geometry implementation gate (2027-01-02)
+## Native RAW geometry implementation gate — superseded by v2 (2027-01-02)
 
-- The Rawler adapter captures ActiveArea, RecommendedCrop, MaskedAreas and EXIF orientation, but current DNG/native develop functions do not apply these fields. This is a confirmed pipeline gap.
+- Historical audit finding: Rawler captured ActiveArea, RecommendedCrop, MaskedAreas and EXIF orientation but the develop paths did not apply them. Geometry v2 below closes this integration gap; real-camera golden validation remains open.
 - Implement the operation as a separate checked stage after sensor-domain level normalization and Bayer demosaic, preserving CFA phase and sensor-neighbor halos. Keep all geometry source fields and coordinate spaces distinct.
 - Required coverage: rectangle bounds/overflow, non-zero ActiveArea origin, DNG crop versus decoder recommended crop precedence, masked-area exclusion, all eight orientation permutations, and output-to-sensor coordinate mapping.
 - The complete ordering and tests are specified in `docs/RAW_PIPELINE.md`; the separate colorimetric validation gate remains in `docs/NATIVE_RAW_COLOR_VALIDATION.md`.
 
-## Post-demosaic geometry v1 — readiness (2027-01-02)
+## Post-demosaic geometry v1 — historical prototype (superseded by v2)
 
 A new standalone `raw_geometry` module now supports checked crop selection and all eight EXIF orientation permutations on scene-linear RGB. It returns an output-to-sensor coordinate transform to keep later ROI/mask/cache/export coordinates traceable. Synthetic asymmetric tests cover pixel order, dimensions, crop precedence, invalid bounds, unknown orientation and preservation of negative/HDR scene values.
 
-Not yet complete: it is not wired into DNG/native develop functions; DNG DefaultCrop metadata parsing/coordinate conversion and MaskedAreas handling remain pending; real-camera geometry golden tests are absent. Do not treat the RAW pipeline as display-ready based on this module alone.
+Historical v1 limitation (resolved by v2): the standalone module was not wired into develop and did not parse DNG DefaultCrop. V2 wires both develop paths, parses tags 50719/50720 relative to ActiveArea, validates MaskedAreas separately and includes an end-to-end DNG crop regression. Real-camera geometry golden tests remain absent.
 
 ## RAW geometry v2 — code integration checkpoint (2027-01-02)
 
