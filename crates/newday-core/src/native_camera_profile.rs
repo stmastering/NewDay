@@ -7,7 +7,7 @@
 use rawcolor::camera::{Calibration, CameraProfile};
 
 use crate::{
-    dng_color_adapter::{DngColorAdapterError, illuminant, normalize_dng_sdk_color_matrix},
+    dng_color_adapter::{illuminant, normalize_dng_sdk_color_matrix, DngColorAdapterError},
     raw::{CfaColor, RawColorMatrix, RawMatrixProvenance, RawMetadata},
 };
 
@@ -65,20 +65,30 @@ fn validate_sensor_contract(metadata: &RawMetadata) -> Result<(), NativeCameraPr
     if metadata.components_per_pixel != 1 {
         return Err(NativeCameraProfileError::InvalidCfa);
     }
-    let cfa = metadata.cfa.as_ref().ok_or(NativeCameraProfileError::InvalidCfa)?;
+    let cfa = metadata
+        .cfa
+        .as_ref()
+        .ok_or(NativeCameraProfileError::InvalidCfa)?;
     let red = cfa.cells.iter().filter(|c| **c == CfaColor::Red).count();
     let green = cfa.cells.iter().filter(|c| **c == CfaColor::Green).count();
     let blue = cfa.cells.iter().filter(|c| **c == CfaColor::Blue).count();
-    if cfa.width != 2 || cfa.height != 2 || red != 1 || green != 2 || blue != 1
+    if cfa.width != 2
+        || cfa.height != 2
+        || red != 1
+        || green != 2
+        || blue != 1
         || cfa.cells.len() != 4
-        || cfa.cells.iter().any(|c| !matches!(c, CfaColor::Red | CfaColor::Green | CfaColor::Blue))
+        || cfa
+            .cells
+            .iter()
+            .any(|c| !matches!(c, CfaColor::Red | CfaColor::Green | CfaColor::Blue))
     {
         return Err(NativeCameraProfileError::InvalidCfa);
     }
     let valid_wb = metadata.white_balance_rgb_applicable
-        && metadata.camera_white_balance.is_some_and(|g|
-            g[..3].iter().all(|v| v.is_finite() && *v > 0.0)
-        );
+        && metadata
+            .camera_white_balance
+            .is_some_and(|g| g[..3].iter().all(|v| v.is_finite() && *v > 0.0));
     if !valid_wb {
         return Err(NativeCameraProfileError::InvalidCameraWhiteBalance);
     }
@@ -193,13 +203,22 @@ mod tests {
     fn rejects_wrong_provenance_and_missing_or_duplicate_illuminants() {
         let mut m = metadata();
         m.color_matrices[0].provenance = RawMatrixProvenance::EmbeddedDng;
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::UnsupportedMatrixProvenance));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::UnsupportedMatrixProvenance)
+        );
         let mut m = metadata();
         m.color_matrices.retain(|v| v.illuminant != D65);
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::MissingD65));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::MissingD65)
+        );
         let mut m = metadata();
         m.color_matrices.push(m.color_matrices[0].clone());
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::DuplicateIlluminant(STANDARD_A)));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::DuplicateIlluminant(STANDARD_A))
+        );
     }
 
     #[test]
@@ -220,17 +239,31 @@ mod tests {
     fn rejects_non_bayer_or_missing_rgb_wb() {
         let mut m = metadata();
         m.components_per_pixel = 3;
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::InvalidCfa));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::InvalidCfa)
+        );
         let mut m = metadata();
         m.white_balance_rgb_applicable = false;
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::InvalidCameraWhiteBalance));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::InvalidCameraWhiteBalance)
+        );
     }
 
     #[test]
     fn rejects_non_three_by_three_matrix() {
         let mut m = metadata();
         m.color_matrices[1].values.pop();
-        assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::Matrix(DngColorAdapterError::InvalidMatrixLength { tag: CAMERA_COLOR_MATRIX_2, actual: 8 })));
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::Matrix(
+                DngColorAdapterError::InvalidMatrixLength {
+                    tag: CAMERA_COLOR_MATRIX_2,
+                    actual: 8
+                }
+            ))
+        );
     }
 
     #[test]
@@ -239,11 +272,23 @@ mod tests {
         let gains = metadata().camera_white_balance.unwrap();
         let white_balance = rawcolor::wb::WhiteBalance::from_coefficients(
             &p,
-            rawcolor::math::Vec3::new(f64::from(gains[0]), f64::from(gains[1]), f64::from(gains[2])),
+            rawcolor::math::Vec3::new(
+                f64::from(gains[0]),
+                f64::from(gains[1]),
+                f64::from(gains[2]),
+            ),
             &rawcolor::rgb::RgbSpace::REC2020,
             rawcolor::cat::Cat::Bradford,
-        ).unwrap();
-        assert!(white_balance.coefficients_f32().iter().all(|v| v.is_finite()));
-        assert!(white_balance.matrix_f32().iter().flatten().all(|v| v.is_finite()));
+        )
+        .unwrap();
+        assert!(white_balance
+            .coefficients_f32()
+            .iter()
+            .all(|v| v.is_finite()));
+        assert!(white_balance
+            .matrix_f32()
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite()));
     }
 }
