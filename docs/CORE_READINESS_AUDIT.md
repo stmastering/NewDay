@@ -1,3 +1,12 @@
+## Geometry follow-up verification — 2027-01-02
+
+- Latest PR #92 head: `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
+- Rust/GPU CI run `53322695487` passed on this exact head: formatting, cancellation regression, DNG-only develop smoke, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Canon/Nikon/Sony fixture workflow `53322688946` passed on this exact head; all five pinned fixtures validated and the manifest uploaded.
+- The additional asymmetric pixel regression checks every output pixel and output-to-sensor mapping with non-zero ActiveArea/crop origins for all eight EXIF orientations.
+- PR #92 remains open and unmerged. `main` is unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- These are geometry and build checks, not full-resolution pixel goldens or independent colorimetric validation.
+
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
 Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
@@ -24,9 +33,11 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
 - Geometry still consumes Rawler's decoded `crop_area` as `recommended_crop`; Rawler's DNG decoder interprets DefaultCropOrigin relative to the ActiveArea and resolves the crop into the decoded sensor coordinate system.
 - This avoids a second, potentially divergent rational-to-pixel rounding implementation in NewDay. The adapter test now verifies both crop tags survive TIFF parsing and remain sorted with the other DNG tags.
-- Outstanding validation: compare Rawler's crop result against independently calculated rational-coordinate fixtures, including fractional and zero-denominator rational edge cases, and verify crop metadata on actual DNG camera files.
+- Rational crop validation is now implemented: integer SHORT/LONG and integral RATIONAL pairs are accepted; fractional, malformed, incomplete, zero-denominator and unresolved/out-of-bounds DNG crop metadata fail closed. Regression tests pin Rawler 0.8.0's conversion behavior. Fractional/sub-pixel crop remains deferred pending an explicit pixel-edge/resampling contract.
 
 ## Checked RAW geometry stage — implementation branch (2027-01-02)
+
+The follow-up all-orientation/non-zero-origin pixel regression and both exact-head workflows passed on PR head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98` (Rust/GPU `53322695487`; five-camera fixtures `53322688946`). PR #92 remains open; main is unchanged.
 
 - Implemented `raw_geometry::apply_raw_geometry` on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; integrated after demosaic in DNG and native RAW develop.
 - Applies ActiveArea, a bounds-checked absolute-coordinate Rawler RecommendedCrop contained by ActiveArea, and all eight EXIF orientation permutations.
