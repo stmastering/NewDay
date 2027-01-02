@@ -1,3 +1,11 @@
+## 2027-01-02 — LibRaw 0.22.3 metadata comparison harness
+
+- Added a diagnostic-only Windows Actions workflow pinned to LibRaw tag 0.22.3 / source commit `cf02d66eb5c19d4e46df7aee0582e47a4918509a`.
+- Build plan uses upstream Visual Studio solution because LibRaw marks its separate CMake scripts unsupported.
+- Added an identify-only comparer over the same five SHA-pinned Canon/Nikon/Sony samples; it records LibRaw verbose metadata and source fixture hashes, without pixel unpacking/development or rendering.
+- LibRaw's `cam_mul`, `pre_mul`, `cam_xyz`, `rgb_cam` and DNG records remain separate observations; no direct matrix conversion or runtime dependency was introduced.
+- First Windows workflow run is pending; no LibRaw comparison or native camera transform is claimed.
+
 ## 2027-01-02 — Rawler camera-matrix provenance audit
 
 - Traced Rawler 0.8.0 `color_matrix` ingestion to its illuminant-keyed bundled camera TOML database. The five audited camera definitions include A/D65 entries but do not record enough matrix source/basis/normalization provenance to construct validated NewDay camera profiles.
