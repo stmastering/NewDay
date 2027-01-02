@@ -985,15 +985,27 @@ mod tests {
             tag(
                 DEFAULT_CROP_ORIGIN,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 95, denominator: 1 },
-                    RawRational { numerator: 0, denominator: 1 },
+                    RawRational {
+                        numerator: 95,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 0,
+                        denominator: 1,
+                    },
                 ]),
             ),
             tag(
                 DEFAULT_CROP_SIZE,
                 RawDngTagValue::Rational(vec![
-                    RawRational { numerator: 10, denominator: 1 },
-                    RawRational { numerator: 10, denominator: 1 },
+                    RawRational {
+                        numerator: 10,
+                        denominator: 1,
+                    },
+                    RawRational {
+                        numerator: 10,
+                        denominator: 1,
+                    },
                 ]),
             ),
         ];
@@ -1043,4 +1055,3 @@ mod tests {
         );
     }
 }
-
