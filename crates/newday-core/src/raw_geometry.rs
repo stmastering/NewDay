@@ -549,6 +549,24 @@ mod tests {
     }
 
     #[test]
+    fn masked_areas_outside_or_touching_crop_edges_do_not_mask_output_pixels() {
+        let mut meta = metadata(8, 6, Orientation::Normal);
+        meta.recommended_crop = Some(RawRect { x: 2, y: 1, width: 3, height: 3 });
+        meta.masked_areas = vec![
+            RawRect { x: 0, y: 1, width: 2, height: 3 },
+            RawRect { x: 2, y: 4, width: 3, height: 2 },
+            RawRect { x: 5, y: 1, width: 2, height: 3 },
+        ];
+        let transform = resolve_raw_geometry(&meta).unwrap();
+        assert!(transform.masked_regions.is_empty());
+        for y in 0..transform.output_height {
+            for x in 0..transform.output_width {
+                assert_eq!(transform.is_output_pixel_valid(x, y), Some(true));
+            }
+        }
+    }
+
+    #[test]
     fn dng_default_crop_tags_are_reported_as_the_crop_provenance() {
         let mut meta = metadata(6, 5, Orientation::Normal);
         meta.active_area = Some(RawRect {
