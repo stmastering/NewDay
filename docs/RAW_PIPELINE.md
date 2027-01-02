@@ -248,3 +248,17 @@ Contract:
 - Masked optical-black areas remain sensor metadata and are intentionally not treated as a crop by this API.
 
 Current limitation: callers must provide DNG/decoder crop rectangles already translated into full decoded-sensor coordinates. Metadata interpretation, masked-area policy, default-crop extraction, and wiring into `develop_dng_frame` / `develop_native_raw_frame` are not yet implemented. Tests use an asymmetric synthetic image; no real-camera geometry golden fixture has passed yet.
+
+## Post-demosaic geometry v2 — integration checkpoint (2027-01-02)
+
+The standalone `raw_geometry` module is now called by both `develop_dng_frame` and `develop_native_raw_frame`, after CFA demosaic, camera-to-working RGB conversion and scene-linear exposure. The resulting `DevelopedRawImage` includes a `GeometryTransform` with a sensor-coordinate crop and output-to-sensor pixel mapping.
+
+Metadata is kept distinct:
+- ActiveArea constrains visible crop bounds.
+- DNG DefaultCropOrigin/DefaultCropSize (tags 50719/50720) are resolved relative to ActiveArea and translated to decoded sensor coordinates. Partial pairs, duplicates, negative/fractional values, zero dimensions and out-of-bounds crops are rejected.
+- Rawler RecommendedCrop remains the fallback after DNG DefaultCrop.
+- MaskedAreas are validated as sensor-coordinate rectangles but do not alter visible crop; optical-black regions must not be conflated with crop.
+
+The decoder metadata contract now has a separate `dng_default_crop` field. Rawler TIFF extraction includes tags 50719 and 50720. Synthetic geometry tests cover crop precedence, orientation permutations, inverse coordinate mapping, malformed bounds, MaskedAreas separation and HDR/negative values. DNG crop parser tests cover relative ActiveArea coordinates and malformed crop metadata.
+
+Remaining validation: current head has not yet passed exact-head Windows CI; no real-camera full-resolution geometry golden fixtures have passed; downstream mask/ROI/cache/export consumers must adopt the coordinate transform. The scene-linear stage still has no display transform, raster writer or output ICC embedding.
