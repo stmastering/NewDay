@@ -53,7 +53,7 @@ $body = foreach ($record in $records) {
         "SHA256=$($record.SHA256)",
         "LIBRAW_VERSION=$($record.LibRawVersion)",
         "EXIT_CODE=$($record.ExitCode)",
-        "----- LIBRAW IDENTIFY -V -----",
+        "----- LIBRAW IDENTIFY -v -----",
         $record.Output,
         ""
     ) -join "`n"
