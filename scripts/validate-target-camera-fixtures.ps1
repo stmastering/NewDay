@@ -2,7 +2,6 @@ $ErrorActionPreference = "Stop"
 
 function Invoke-FixtureDownload {
     param(
-    [switch]$DownloadOnly
         [Parameter(Mandatory = $true)][string]$Uri,
         [Parameter(Mandatory = $true)][string]$Destination
     )
@@ -68,10 +67,6 @@ $manifest = foreach ($sample in $samples) {
     }
 }
 
-if ($DownloadOnly) {
-    Write-Host "Pinned target-camera fixtures downloaded and SHA-256 verified."
-    exit 0
-}
 
 $manifestPath = Join-Path $fixtureDir "SHA256SUMS.csv"
 $manifest | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $manifestPath
