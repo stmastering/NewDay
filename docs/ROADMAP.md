@@ -1,3 +1,17 @@
+## Real-camera geometry metadata audit — five fixtures (2027-01-02)
+
+Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
+
+| Camera | ActiveArea (x, y, width, height) | RecommendedCrop (x, y, width, height) | Masked areas | Orientation |
+|---|---|---|---|---|
+| Canon EOS R | (144, 46, 6742, 4498) | (156, 58, 6720, 4480) | none | Normal |
+| Canon EOS 5D Mark IV | (136, 42, 6744, 4502) | (148, 54, 6720, 4480) | top and left border rectangles | Normal |
+| Canon EOS D60 | (64, 12, 3088, 2056) | none | left border rectangle | Normal |
+| Nikon Z6III | (0, 0, 6064, 4040) | (8, 4, 6048, 4032) | none | Normal |
+| Sony a7 III | (0, 0, 6048, 4024) | (12, 12, 6000, 4000) | none | Normal |
+
+This confirms the current Rawler metadata coordinate interpretation for these five samples and that masked borders do not intersect the selected visible region. All five report Normal orientation, so the eight-orientation permutations remain covered by asymmetric synthetic unit tests rather than real-camera orientation variants. This is metadata geometry validation, not a full-resolution RGB render or colorimetric golden.
+
 ## Metadata-only RAW geometry resolver — 2027-01-02
 
 - Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
@@ -31,7 +45,7 @@
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New exact-head Rust/GPU and Windows fixture CI are running. Next gate: independently validate rational crop rounding, extend real-camera asymmetric geometry fixtures and retain neutral/chart tests as the color-accuracy gate.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New Windows five-camera geometry metadata audit `53307631360` passed; exact-head Rust/GPU CI for the latest formatting-only commit is running. Next gate: independently validate rational crop rounding, extend real-camera asymmetric geometry fixtures and retain neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 
