@@ -7,6 +7,7 @@ on:
       - work/rawcolor-three-plane-adapter-v1
       - work/native-raw-metadata-audit-v1
       - work/native-camera-profile-v1
+      - work/native-raw-color-validation-v1
     paths:
       - '.github/workflows/target-camera-fixtures.yml'
       - 'crates/newday-core/**'
