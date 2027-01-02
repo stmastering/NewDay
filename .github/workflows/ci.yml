@@ -24,13 +24,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine validation scope
+      - name: Enable Rust validation
         id: scope
         shell: pwsh
         run: |
-          # Run Rust validation for every push and pull request. The docs-only
-          # heuristic previously depended on event.before/base SHAs and could
-          # incorrectly skip Rust checks for API-created commits.
           "run_rust=true" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@stable
         if: steps.scope.outputs.run_rust == 'true'
