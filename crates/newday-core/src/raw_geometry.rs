@@ -117,8 +117,7 @@ fn validate_dng_crop_tags(metadata: &RawMetadata) -> Result<bool, RawGeometryErr
             RawDngTagValue::Rational(values) => {
                 values.len() == 2
                     && values.iter().all(|value| {
-                        (value.denominator == 0 && value.numerator == 0)
-                            || (value.denominator != 0 && value.numerator % value.denominator == 0)
+                        value.denominator != 0 && value.numerator % value.denominator == 0
                     })
             }
             _ => false,
@@ -459,7 +458,7 @@ mod tests {
         meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
             crate::raw::RawRational {
                 numerator: 0,
-                denominator: 0,
+                denominator: 1,
             },
             crate::raw::RawRational {
                 numerator: 0,
@@ -467,6 +466,21 @@ mod tests {
             },
         ]);
         assert!(resolve_raw_geometry(&meta).is_ok());
+
+        meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
+            crate::raw::RawRational {
+                numerator: 0,
+                denominator: 0,
+            },
+            crate::raw::RawRational {
+                numerator: 0,
+                denominator: 1,
+            },
+        ]);
+        assert_eq!(
+            resolve_raw_geometry(&meta),
+            Err(RawGeometryError::UnsupportedDngCropRepresentation)
+        );
 
         meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
             crate::raw::RawRational {
