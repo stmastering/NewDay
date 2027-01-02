@@ -452,7 +452,9 @@ mod tests {
         ];
         assert_eq!(
             develop_native_raw_frame(&frame, RawDevelopSettings::default()),
-            Err(RawDevelopError::WhiteBalanceResolutionFailed)
+            Err(RawDevelopError::NativeCameraProfile(
+                crate::native_camera_profile::NativeCameraProfileError::UnsupportedMatrixProvenance
+            ))
         );
     }
 
