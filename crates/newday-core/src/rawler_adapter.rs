@@ -356,6 +356,7 @@ impl RawDecoder for RawlerDecoder {
             dng_tags,
             active_area: image.active_area.map(Self::rect).transpose()?,
             recommended_crop: image.crop_area.map(Self::rect).transpose()?,
+            dng_default_crop: None,
             masked_areas: image
                 .blackareas
                 .into_iter()
