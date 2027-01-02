@@ -1,3 +1,12 @@
+## 2027-01-02 — Partial RAW mask geometry: exact-head CI and disjoint-mask fix
+
+- Partial `MaskedAreas` intersections are clipped to the selected visible sensor region and transformed to output-image coordinates for all eight EXIF orientations.
+- `RawGeometryTransform` exposes masked output rectangles, bidirectional sensor/output mapping and per-pixel validity queries. Masked RGB samples are not rewritten or inpainted.
+- The five-camera Canon/Nikon/Sony fixture workflow exposed eager evaluation in `bool::then_some`: a disjoint rectangle could underflow while calculating an unused width/height. Replaced it with an early no-intersection return and added a touching/disjoint-edge regression.
+- Exact-head Rust/GPU workflow `53328095618` passed formatting, regression, DNG-only develop check, workspace tests, Clippy and GPU feature checks/tests.
+- Exact-head five-camera fixture workflow `53328090428` passed and uploaded the fixture manifest.
+- Remaining: validity is not yet propagated into generic image/graph tiles; downstream statistics, neighborhood filters, preview and export must not consume masked samples. Real-camera pixel goldens and independent neutral/chart color validation also remain open. PR #92 remains open.
+
 ## 2027-01-02 — Preserve partial RAW masked areas through geometry
 
 - Replaced blanket rejection of any `MaskedAreas` overlap with clipped sensor-space intersections transformed into output-image coordinates.
