@@ -317,6 +317,7 @@ mod tests {
             active_area: Some(GeometryRect { x: 1, y: 0, width: 2, height: 2 }),
             dng_default_crop: Some(GeometryRect { x: 1, y: 0, width: 1, height: 2 }),
             decoder_recommended_crop: Some(GeometryRect { x: 2, y: 0, width: 1, height: 2 }),
+            masked_areas: Vec::new(),
             orientation: Orientation::Normal,
         };
         let (image, transform) = apply_geometry(&test_image(), settings).unwrap();
