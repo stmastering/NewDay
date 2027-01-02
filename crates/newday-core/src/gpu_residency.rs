@@ -1267,6 +1267,29 @@ mod allocation_tests {
     }
 
     #[test]
+    fn sibling_layout_reservation_accounts_for_distinct_validity_plane_size() {
+        let backend = MockBackend::new();
+        let rgba_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::Rgba32Float).unwrap();
+        let descriptor = backend.allocate(rgba_layout).unwrap();
+        let budget = Arc::new(GpuAllocationBudget::new(8 * 4 * (16 + 4)));
+        let allocation = GpuResidentAllocation::new_with_charge(
+            backend.clone(),
+            descriptor,
+            GpuDeviceGeneration(1),
+            Arc::new(GpuDeviceActivity::new()),
+            Arc::clone(&budget),
+            None,
+        );
+
+        let validity_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::R32Float).unwrap();
+        let reservation = allocation
+            .reserve_sibling_layout(validity_layout, GpuAllocationKind::Buffer)
+            .unwrap();
+        assert_eq!(reservation.reserved_bytes(), 8 * 4 * 4);
+        assert_eq!(budget.used_bytes().unwrap(), 8 * 4 * (16 + 4));
+    }
+
+    #[test]
     fn read_lease_keeps_native_buffer_alive_until_last_owner_drops() {
         let backend = MockBackend::new();
         let layout = GpuBufferLayout::tight(1, 1, GpuPixelFormat::Rgba32Float).unwrap();
