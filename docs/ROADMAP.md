@@ -727,3 +727,17 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - [ ] Validate with real Canon/Nikon/Sony full-resolution fixtures and orientation/crop golden outputs.
 
 This is a post-demosaic linear-image stage only. It does not change RAW sensor normalization, CFA phase, WB or demosaic. See `docs/RAW_PIPELINE.md`.
+
+## Post-demosaic geometry v2 — integration checkpoint (2027-01-02)
+
+- [x] Add standalone CPU geometry stage for checked crop and all eight EXIF orientations.
+- [x] Wire geometry after demosaic, camera-to-working conversion and scene-linear exposure in both DNG and opt-in native RAW develop paths.
+- [x] Return `GeometryTransform` in `DevelopedRawImage` so output pixels map back to decoded sensor coordinates.
+- [x] Pass ActiveArea, decoder RecommendedCrop, orientation and MaskedAreas as distinct metadata.
+- [x] Resolve DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) relative to ActiveArea, reject partial/malformed/fractional/out-of-bounds metadata, and include the tags in Rawler TIFF extraction.
+- [x] Validate MaskedAreas rectangles independently; they remain sensor metadata and do not shrink visible crop.
+- [ ] Add end-to-end develop regression fixtures for DNG crop extraction and each orientation.
+- [ ] Validate full-resolution Canon/Nikon/Sony geometry and crop/orientation outputs against real camera fixtures.
+- [ ] Define how downstream masks, ROI, cache keys and export metadata consume `GeometryTransform`.
+
+The new stage is integrated but not yet CI-validated on the current head; it does not make the RAW editor display/export-complete. Real-camera geometry golden fixtures remain outstanding.
