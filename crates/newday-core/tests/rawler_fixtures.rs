@@ -1,8 +1,8 @@
 #![cfg(feature = "rawler-decoder")]
 
 use newday_core::raw::RawDecoder;
-use newday_core::rawler_adapter::RawlerDecoder;
 use newday_core::raw_geometry::resolve_raw_geometry;
+use newday_core::rawler_adapter::RawlerDecoder;
 use std::fs;
 use std::path::PathBuf;
 
@@ -55,7 +55,10 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
 
         let metadata = &frame.metadata;
         let geometry = resolve_raw_geometry(metadata).unwrap_or_else(|error| {
-            panic!("{}: full-resolution geometry metadata is invalid: {error}", path.display())
+            panic!(
+                "{}: full-resolution geometry metadata is invalid: {error}",
+                path.display()
+            )
         });
         assert!(geometry.output_width > 0 && geometry.output_height > 0);
         let first_sensor_pixel = geometry
