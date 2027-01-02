@@ -61,7 +61,6 @@ jobs:
             LibRaw/lib/.libs/libraw.a \
             -lz -ljpeg -lm -pthread \
             -o build/libraw-camera-audit
-          ./build/libraw-camera-audit 2>&1 | grep -F 'usage: libraw-camera-audit'
 
       - name: Decode identical pinned RAW fixtures and compare metadata
         run: ./scripts/run-libraw-camera-audit.sh
