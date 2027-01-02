@@ -250,16 +250,14 @@ pub fn apply_geometry(
                 Orientation::Rotate270 => (y, crop.width - 1 - x),
                 Orientation::Unknown => return Err(GeometryError::UnknownOrientation),
             };
-            let source_index =
-                (crop.y + y) as usize * width as usize + (crop.x + x) as usize;
-            let destination_index =
-                output_y as usize * output_width as usize + output_x as usize;
+            let source_index = (crop.y + y) as usize * width as usize + (crop.x + x) as usize;
+            let destination_index = output_y as usize * output_width as usize + output_x as usize;
             pixels[destination_index] = image.pixels()[source_index];
         }
     }
 
-    let output =
-        LinearRgbImage::new(output_width, output_height, pixels).map_err(GeometryError::InvalidImage)?;
+    let output = LinearRgbImage::new(output_width, output_height, pixels)
+        .map_err(GeometryError::InvalidImage)?;
     let transform = GeometryTransform {
         sensor_crop: crop,
         crop_source,
@@ -300,7 +298,8 @@ mod tests {
 
     #[test]
     fn full_frame_is_identity_and_maps_to_sensor() {
-        let (image, transform) = apply_geometry(&test_image(), settings(Orientation::Normal)).unwrap();
+        let (image, transform) =
+            apply_geometry(&test_image(), settings(Orientation::Normal)).unwrap();
         assert_eq!((image.width(), image.height()), (3, 2));
         assert_eq!(image.pixels()[0][0], 1.0);
         assert_eq!(image.pixels()[5][0], 6.0);
@@ -314,9 +313,24 @@ mod tests {
     #[test]
     fn active_area_crop_uses_sensor_coordinates_and_explicit_precedence() {
         let settings = GeometrySettings {
-            active_area: Some(GeometryRect { x: 1, y: 0, width: 2, height: 2 }),
-            dng_default_crop: Some(GeometryRect { x: 1, y: 0, width: 1, height: 2 }),
-            decoder_recommended_crop: Some(GeometryRect { x: 2, y: 0, width: 1, height: 2 }),
+            active_area: Some(GeometryRect {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2,
+            }),
+            dng_default_crop: Some(GeometryRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 2,
+            }),
+            decoder_recommended_crop: Some(GeometryRect {
+                x: 2,
+                y: 0,
+                width: 1,
+                height: 2,
+            }),
             masked_areas: Vec::new(),
             orientation: Orientation::Normal,
         };
@@ -334,7 +348,12 @@ mod tests {
     #[test]
     fn decoder_crop_is_used_when_no_dng_crop_exists() {
         let settings = GeometrySettings {
-            decoder_recommended_crop: Some(GeometryRect { x: 1, y: 0, width: 2, height: 2 }),
+            decoder_recommended_crop: Some(GeometryRect {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2,
+            }),
             ..GeometrySettings::default()
         };
         let (image, transform) = apply_geometry(&test_image(), settings).unwrap();
@@ -346,8 +365,18 @@ mod tests {
     #[test]
     fn rejects_active_area_that_does_not_contain_selected_crop() {
         let settings = GeometrySettings {
-            active_area: Some(GeometryRect { x: 1, y: 0, width: 1, height: 2 }),
-            dng_default_crop: Some(GeometryRect { x: 0, y: 0, width: 2, height: 2 }),
+            active_area: Some(GeometryRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 2,
+            }),
+            dng_default_crop: Some(GeometryRect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+            }),
             ..GeometrySettings::default()
         };
         assert_eq!(
@@ -359,19 +388,35 @@ mod tests {
     #[test]
     fn rejects_empty_overflowing_and_out_of_bounds_rectangles() {
         assert_eq!(
-            GeometryRect { x: 0, y: 0, width: 0, height: 1 }
-                .validate_within(3, 2)
-                .unwrap_err(),
+            GeometryRect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 1
+            }
+            .validate_within(3, 2)
+            .unwrap_err(),
             GeometryError::EmptyRectangle
         );
         assert_eq!(
-            GeometryRect { x: u32::MAX, y: 0, width: 2, height: 1 }
-                .validate_within(u32::MAX, 2)
-                .unwrap_err(),
+            GeometryRect {
+                x: u32::MAX,
+                y: 0,
+                width: 2,
+                height: 1
+            }
+            .validate_within(u32::MAX, 2)
+            .unwrap_err(),
             GeometryError::RectangleOverflow
         );
         assert!(matches!(
-            GeometryRect { x: 2, y: 1, width: 2, height: 1 }.validate_within(3, 2),
+            GeometryRect {
+                x: 2,
+                y: 1,
+                width: 2,
+                height: 1
+            }
+            .validate_within(3, 2),
             Err(GeometryError::RectangleOutOfBounds { .. })
         ));
     }
@@ -388,25 +433,61 @@ mod tests {
     fn every_orientation_is_a_lossless_permutation_with_inverse_mapping() {
         let source = test_image();
         let cases = [
-            (Orientation::Normal, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], (3, 2)),
-            (Orientation::MirrorHorizontal, vec![3.0, 2.0, 1.0, 6.0, 5.0, 4.0], (3, 2)),
-            (Orientation::Rotate180, vec![6.0, 5.0, 4.0, 3.0, 2.0, 1.0], (3, 2)),
-            (Orientation::MirrorVertical, vec![4.0, 5.0, 6.0, 1.0, 2.0, 3.0], (3, 2)),
-            (Orientation::Transpose, vec![1.0, 4.0, 2.0, 5.0, 3.0, 6.0], (2, 3)),
-            (Orientation::Rotate90, vec![4.0, 1.0, 5.0, 2.0, 6.0, 3.0], (2, 3)),
-            (Orientation::Transverse, vec![6.0, 3.0, 5.0, 2.0, 4.0, 1.0], (2, 3)),
-            (Orientation::Rotate270, vec![3.0, 6.0, 2.0, 5.0, 1.0, 4.0], (2, 3)),
+            (
+                Orientation::Normal,
+                vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                (3, 2),
+            ),
+            (
+                Orientation::MirrorHorizontal,
+                vec![3.0, 2.0, 1.0, 6.0, 5.0, 4.0],
+                (3, 2),
+            ),
+            (
+                Orientation::Rotate180,
+                vec![6.0, 5.0, 4.0, 3.0, 2.0, 1.0],
+                (3, 2),
+            ),
+            (
+                Orientation::MirrorVertical,
+                vec![4.0, 5.0, 6.0, 1.0, 2.0, 3.0],
+                (3, 2),
+            ),
+            (
+                Orientation::Transpose,
+                vec![1.0, 4.0, 2.0, 5.0, 3.0, 6.0],
+                (2, 3),
+            ),
+            (
+                Orientation::Rotate90,
+                vec![4.0, 1.0, 5.0, 2.0, 6.0, 3.0],
+                (2, 3),
+            ),
+            (
+                Orientation::Transverse,
+                vec![6.0, 3.0, 5.0, 2.0, 4.0, 1.0],
+                (2, 3),
+            ),
+            (
+                Orientation::Rotate270,
+                vec![3.0, 6.0, 2.0, 5.0, 1.0, 4.0],
+                (2, 3),
+            ),
         ];
         for (orientation, expected, dimensions) in cases {
             let (image, transform) = apply_geometry(&source, settings(orientation)).unwrap();
-            assert_eq!((image.width(), image.height()), dimensions, "{orientation:?}");
+            assert_eq!(
+                (image.width(), image.height()),
+                dimensions,
+                "{orientation:?}"
+            );
             let actual: Vec<f32> = image.pixels().iter().map(|p| p[0]).collect();
             assert_eq!(actual, expected, "{orientation:?}");
             for y in 0..image.height() {
                 for x in 0..image.width() {
                     let source_point = transform.output_to_sensor(x, y).unwrap();
-                    let source_index = source_point.y as usize * source.width() as usize
-                        + source_point.x as usize;
+                    let source_index =
+                        source_point.y as usize * source.width() as usize + source_point.x as usize;
                     assert_eq!(
                         image.pixels()[y as usize * image.width() as usize + x as usize][0],
                         source.pixels()[source_index][0],
@@ -421,7 +502,8 @@ mod tests {
     fn masked_area_metadata_is_not_treated_as_a_crop() {
         // This API intentionally has no masked-area crop input. Optical-black masks
         // stay in the sensor contract and cannot silently shrink visible bounds.
-        let (image, transform) = apply_geometry(&test_image(), GeometrySettings::default()).unwrap();
+        let (image, transform) =
+            apply_geometry(&test_image(), GeometrySettings::default()).unwrap();
         assert_eq!((image.width(), image.height()), (3, 2));
         assert_eq!(transform.crop_source, CropSource::FullFrame);
     }
