@@ -387,6 +387,22 @@ mod tests {
         assert_eq!(transform.is_output_pixel_valid(0, 0), Some(true));
         assert_eq!(transform.is_output_pixel_valid(1, 1), Some(true));
         assert_eq!(transform.is_output_pixel_valid(2, 0), None);
+
+        let edge_transform = RawGeometryTransform {
+            output_width: u32::MAX,
+            output_height: u32::MAX,
+            masked_regions: vec![RawRect {
+                x: u32::MAX - 1,
+                y: u32::MAX - 1,
+                width: 2,
+                height: 2,
+            }],
+            ..transform
+        };
+        assert_eq!(
+            edge_transform.is_output_pixel_valid(u32::MAX - 1, u32::MAX - 1),
+            Some(false)
+        );
     }
 
     #[test]
