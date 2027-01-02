@@ -13,6 +13,7 @@ pub mod gpu_cache;
 pub mod gpu_runtime;
 #[cfg(feature = "native-raw-develop")]
 pub mod native_camera_profile;
+pub mod raw_geometry;
 
 pub mod color {
     /// Linear-light RGB in the sRGB primaries. Values are not clamped: scene data

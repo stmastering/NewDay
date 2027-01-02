@@ -1,4 +1,105 @@
-## Current authoritative status — 2027-01-02\n\n- PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.\n- PR-head checks passed: Rust/GPU `53302773563`, LibRaw metadata `53302773258`, Windows five-camera fixtures `53302762989` (head `7f7b07a3255a8f43f2160469b72ba586fc37e298`). Post-merge Rust CI `53304875635` must be checked before declaring post-merge validation complete.\n- The five camera samples (EOS R CR3, 5D IV CR2, D60 CRW, Z6III NEF, a7 III ARW) only have bounded 128×128 native scene-linear smoke coverage. This is not chart-level color accuracy or universal model support.\n- Next implementation: checked ActiveArea/crop/masked-area/orientation geometry and output-to-sensor coordinate mapping, with asymmetric golden tests.\n\n## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+## Authoritative continuation state — 2027-01-02 (RAW tile source adapter)
+
+- Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`; PR #92 remains open and unmerged.
+- RAW-to-CPU source adapter code head: `c3c48885b31e987a20d17627f2916e46a5ea3078`. `main` has not been changed by this work.
+- Partial `MaskedAreas` geometry is clipped in sensor coordinates and transformed to output coordinates for all eight EXIF orientations. `RawGeometryTransform` exposes masked regions, bidirectional mapping and per-pixel validity queries.
+- `DevelopedRawImage::output_validity_plane()` exports a row-major validity plane matching the developed image dimensions.
+- `DevelopedRawTileSource` implements `TileSource` for developed RAW images. It validates full-resolution ROI bounds, checks cancellation between rows, emits scene-linear RGB and copies the corresponding validity bytes into each tile. A regression covers a partial masked area crossing a requested ROI.
+- CPU `TileRgba32f` stores validity separately from alpha; ROI crops and CPU cache serialization preserve it. CPU graph outputs inherit invalidity from inputs. Neighborhood filters must use validity-aware sampling; the 3×3 mean test excludes a deliberately extreme masked sample.
+- GPU remains fail-closed for masked inputs because the current GPU buffer/cache ABI carries RGBA only. Do not claim GPU mask support.
+- Latest exact-head workflow for `c3c48885`: formatting and isolated cancellation regression passed; DNG-only check and Canon/Nikon/Sony fixture validation were still running at the last check. Full workspace tests, Clippy and GPU checks were not yet confirmed.
+- Remaining: verify exact-head CI; wire the adapter into production graph construction; ensure source/cache fingerprints change with RAW pixels, geometry and mask; audit statistics, preview and export; add end-to-end contamination tests; design GPU validity transport.
+- Five camera fixtures validate metadata geometry and endpoint mappings, not full-resolution pixel goldens. All five report Normal orientation; other orientations are synthetic-test covered.
+- Independent neutral/chart colorimetric validation remains open. Fractional/sub-pixel DNG crop remains rejected until pixel-edge/resampling semantics and independent references are established.
+- Keep PR #92 open; do not merge until downstream consumers, GPU mask semantics, stronger real-camera geometry goldens and separate color validation are addressed.
+
+---
+
+
+
+## Authoritative continuation state — 2027-01-02 (partial-mask geometry update)
+
+- Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`.
+- PR #92 remains open and unmerged. Latest head: `f1f451eda45d1fd4c4242400bb23dc1d5c5b4b67`; `main` remains `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- Partial `MaskedAreas` handling is now represented explicitly: sensor-space intersections are clipped to the selected visible region, transformed to output-space `RawGeometryTransform.masked_regions`, and queryable via `is_output_pixel_valid`. Bidirectional sensor/output mapping is available.
+- Tests cover partial overlap and exact masked-pixel membership across all eight EXIF orientations. Masked RGB values are preserved; they are not inpainted or overwritten.
+- Important remaining integration gate: downstream statistics, neighborhood filters, preview and export must honor the validity mask. The geometry API exposes validity metadata; end-to-end consumer enforcement is not yet complete.
+- Code commit: `db1e51498da170660aea38000e48ff0c74399599`. Rust/GPU CI for latest docs-inclusive head `f1f451e` is running as push run `53327550410`; the PR run for an earlier docs head was superseded/cancelled. Five-camera fixture workflow for code head `db1e514` is running as `53327513366`.
+- Previous exact-head CI remains green for the previous implementation head `2f6c9fa15095da59edc6014ba65ea24362615b6f` (Rust/GPU `53326002490`, push `53326000598`); it does not validate the new mask implementation.
+- Independent native RAW neutral/chart colorimetric validation and real-camera pixel-level geometry goldens remain open. Keep PR #92 open until correctness gates are addressed.
+
+---
+
+## Authoritative continuation state — 2027-01-02
+
+- Repository: `stmastering/NewDay`.
+- Current branch: `work/native-raw-geometry-v1`.
+- PR #92: open and unmerged. Latest head: `2f6c9fa15095da59edc6014ba65ea24362615b6f`.
+- `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- Exact current-head Rust/GPU CI passed: run `53326002490` (formatting, cancellation regression, DNG-only check, workspace tests, Clippy, GPU check and GPU tests). Exact-head push run `53326000598` also passed.
+- Five-camera Canon/Nikon/Sony fixture workflow passed on source/test head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`; subsequent commits through current head are documentation-only.
+- Geometry is post-demosaic and applies ActiveArea, validated crop and all eight EXIF orientations. Output-to-sensor mapping is retained. Synthetic asymmetric tests verify every pixel across all orientations with non-zero crop origins. Five real-camera fixtures validate metadata geometry and endpoint mappings, not full-resolution pixel output.
+- Rawler 0.8.0 DNG crop rational behavior is guarded: integral pairs accepted; fractional, malformed, incomplete, zero-denominator and unresolved crop metadata fail closed. Fractional/sub-pixel crop is not implemented.
+- Masked-area overlap remains fail-closed; partial-mask output is not implemented.
+- Independent native RAW colorimetric validation remains open. Do not claim accurate/universal Canon/Nikon/Sony color until matrix semantics and neutral/chart per-stage goldens are established.
+- Next technical work: design and test a safe explicit partial-mask representation and expand real-camera pixel-level geometry goldens without clearing metadata or fabricating expected pixels. Keep PR #92 open until remaining correctness gates are addressed.
+
+---
+
+## Geometry follow-up verification — 2027-01-02
+
+- Latest PR #92 head: `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
+- Rust/GPU CI run `53322695487` passed on this exact head: formatting, cancellation regression, DNG-only develop smoke, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Canon/Nikon/Sony fixture workflow `53322688946` passed on this exact head; all five pinned fixtures validated and the manifest uploaded.
+- The additional asymmetric pixel regression checks every output pixel and output-to-sensor mapping with non-zero ActiveArea/crop origins for all eight EXIF orientations.
+- PR #92 remains open and unmerged. `main` is unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- These are geometry and build checks, not full-resolution pixel goldens or independent colorimetric validation.
+
+## Latest geometry regression — 2027-01-02
+
+- Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
+- The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
+- This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
+- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+
+## Real-camera geometry metadata audit — five fixtures (2027-01-02)
+
+Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
+
+| Camera | ActiveArea (x, y, width, height) | RecommendedCrop (x, y, width, height) | Masked areas | Orientation |
+|---|---|---|---|---|
+| Canon EOS R | (144, 46, 6742, 4498) | (156, 58, 6720, 4480) | none | Normal |
+| Canon EOS 5D Mark IV | (136, 42, 6744, 4502) | (148, 54, 6720, 4480) | top and left border rectangles | Normal |
+| Canon EOS D60 | (64, 12, 3088, 2056) | none | left border rectangle | Normal |
+| Nikon Z6III | (0, 0, 6064, 4040) | (8, 4, 6048, 4032) | none | Normal |
+| Sony a7 III | (0, 0, 6048, 4024) | (12, 12, 6000, 4000) | none | Normal |
+
+This confirms the current Rawler metadata coordinate interpretation for these five samples and that masked borders do not intersect the selected visible region. All five report Normal orientation, so the eight-orientation permutations remain covered by asymmetric synthetic unit tests rather than real-camera orientation variants. This is metadata geometry validation, not a full-resolution RGB render or colorimetric golden.
+
+## Metadata-only RAW geometry resolver — 2027-01-02
+
+- Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
+- The full-resolution Canon/Nikon/Sony and Nikon D850 fixture tests now exercise this resolver on actual decoded camera metadata, then validate first/last output-pixel sensor mapping. This closes the previous gap where only a bounded tile with geometry metadata cleared was smoke-developed.
+- `RawGeometryCropSource::DngDefaultCrop` distinguishes a Rawler crop backed by both DNG tags 50719/50720 from a generic decoder crop.
+- This remains metadata/geometry validation, not a colorimetric or full-resolution pixel-rendering golden. The actual RAW develop smoke path remains bounded to 128×128.
+
+## DNG default crop metadata — typed preservation (2027-01-02)
+
+- The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
+- Geometry still consumes Rawler's decoded `crop_area` as `recommended_crop`; Rawler's DNG decoder interprets DefaultCropOrigin relative to the ActiveArea and resolves the crop into the decoded sensor coordinate system.
+- This avoids a second, potentially divergent rational-to-pixel rounding implementation in NewDay. The adapter test now verifies both crop tags survive TIFF parsing and remain sorted with the other DNG tags.
+- Outstanding validation: compare Rawler's crop result against independently calculated rational-coordinate fixtures, including fractional and zero-denominator rational edge cases, and verify crop metadata on actual DNG camera files.
+
+## Current authoritative status — 2027-01-02
+
+- PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.
+- Current geometry branch: `work/native-raw-geometry-v1`; PR #92 remains open at `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`. Exact-head Rust/GPU CI `53322695487` and five-camera fixture workflow `53322688946` passed. The added pixel regression verifies non-zero crop origins across all eight EXIF orientations. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
+- Exact-head Rust/GPU CI `53305363495` passed: formatting, cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check and GPU tests.
+- Exact-head Windows five-camera fixture CI `53305363513` passed and uploaded `target-camera-fixture-manifest`.
+- Geometry applies ActiveArea, checked Rawler RecommendedCrop and all eight EXIF orientations after demosaic. `DevelopedRawImage.geometry` maps output coordinates back to sensor coordinates. Mask overlap and ambiguous geometry fail closed.
+- Remaining: explicit partial-mask output, wider real-camera geometry goldens and independent neutral/chart color validation. Fractional/sub-pixel crop support remains deferred until its pixel-edge/resampling semantics are specified.
+
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
 - The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
 - Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
@@ -8,8 +109,8 @@
 Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
+Latest code merge: PR #91, `2ee10c05b99bee95e254072b13c1c7a5225b80af` (guarded native RAW A/D65 profile/develop v1).
+Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; crop-tag preservation is implemented and exact-head CI is running.
 
 ## Current verified state — 2026-12-31
 
@@ -24,18 +125,18 @@ Current work: native A/D65 camera profile/develop v1 is implemented and validate
 
 ## Immediate next engineering increment
 
-1. Inspect the exact Rawler 0.8.0 fields and semantics populated for the pinned Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF, Sony a7 III ARW and separate Nikon D850 fixtures.
-2. Establish what `xyz_to_camera`, `color_matrix`, white-balance coefficients, illuminant identifiers, black/white maps, active area, recommended crop and orientation actually mean in Rawler for each format. Verify with a small diagnostic test or pinned fixture metadata report; do not infer missing matrix provenance.
-3. Implement a native-RAW camera adapter only for a clearly specified, validated matrix contract. Keep DNG-specific tags and DCP behavior separate. Reject missing/ambiguous matrix or illuminant metadata instead of synthesizing camera profiles.
-4. Add per-camera golden-stage tests for normalized mosaic, pre-demosaic WB, demosaic and camera-to-working conversion. Record source fixture license/hash and expected provenance. Decode smoke tests remain separate.
-5. Next add active-area/masked-pixel/crop/orientation stages with explicit geometry contracts; then tagged TIFF/PNG/JPEG output and ICC embedding.
-6. Reconcile all affected docs and run exact-head Windows Rust/GPU CI before merge. Do not change `main` directly.
+1. Build independent fractional-rational crop fixtures and verify Rawler's rounding, origin-relative-to-ActiveArea handling, bounds behavior and precedence against decoder-provided crops.
+2. Validate ActiveArea/RecommendedCrop coordinate semantics across more Canon, Nikon and Sony bodies and RAW modes, not only the current five pinned fixtures.
+3. Add a consumer-facing mask representation or a safe policy for partial masked-area overlaps; preserve sensor-coordinate provenance.
+4. Add asymmetric real-camera geometry fixtures for all eight orientations and non-zero crop origins, plus ROI-to-sensor mapping tests.
+5. Continue independent neutral/chart RAW reference acquisition and per-stage full-resolution color tests. Do not infer colorimetric accuracy from finite smoke output.
+6. After geometry coverage expands, implement tagged TIFF/PNG/JPEG output and ICC embedding.
 
-## Native RAW profile/develop v1 — current validated branch state (2027-01-02)
+## Native RAW profile/develop v1 — merged by PR #91 (historical branch validation)
 
 - Feature branch: `work/native-camera-profile-v1`.
 - Code head: `516e90b0109a6c4ed92d6d68958aa00488416704`.
-- Main remains at `59abfbf84de86c5c84bff89e20110824df9b25cb`; this branch's native feature is not in main.
+- Merged into `main` by PR #91 as `2ee10c05b99bee95e254072b13c1c7a5225b80af`; the branch SHA below is the pre-merge implementation head.
 - Rust/GPU exact-head workflow `53246027758` passed: format, isolated cancellation regression, full workspace tests, Clippy, GPU check and GPU tests.
 - Windows five-camera fixture workflow `53245787603` passed; artifact `Windows fixture artifact from run `53245787603`` shows native scene-linear smoke output for Canon EOS R CR3, EOS 5D Mark IV CR2, EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
 - Feature `native-raw-develop` is opt-in and separate from the DNG `raw-develop` path. It reads Rawler's explicitly keyed camera-database A/D65 matrix pair, checks per-matrix provenance and RGB Bayer geometry, then builds a dual-illuminant profile using existing DNG matrix normalization and `rawcolor` color transforms.
@@ -46,11 +147,12 @@ Current work: native A/D65 camera profile/develop v1 is implemented and validate
 
 ## Immediate next engineering increment
 
-1. Open the feature PR after this documentation sync and inspect the complete diff; retain the opt-in feature boundary and do not merge until exact-head CI is green.
-2. Add neutral/chart reference imagery and per-camera golden-stage comparisons for normalized mosaic, WB, demosaic and camera-to-working RGB before calling native color rendering accurate.
-3. Validate additional camera bodies and RAW modes/compression variants, especially Nikon Z6III variants and Canon CR3 modes; do not generalize from one file per model.
-4. Continue active-area, masked-pixel, crop and orientation stages with explicit sensor-coordinate contracts, then add tagged raster output and ICC embedding.
-5. Keep `main` unchanged until the PR is reviewed and all applicable checks pass.
+1. Build independent fractional-rational crop fixtures and verify Rawler's rounding, origin-relative-to-ActiveArea handling, bounds behavior and precedence against decoder-provided crops.
+2. Validate ActiveArea/RecommendedCrop coordinate semantics across more Canon, Nikon and Sony bodies and RAW modes, not only the current five pinned fixtures.
+3. Add a consumer-facing mask representation or a safe policy for partial masked-area overlaps; preserve sensor-coordinate provenance.
+4. Add asymmetric real-camera geometry fixtures for all eight orientations and non-zero crop origins, plus ROI-to-sensor mapping tests.
+5. Continue independent neutral/chart RAW reference acquisition and per-stage full-resolution color tests. Do not infer colorimetric accuracy from finite smoke output.
+6. After geometry coverage expands, implement tagged TIFF/PNG/JPEG output and ICC embedding.
 ## Merge and release discipline
 
 - Never edit `main` directly. Work in a task-specific branch and PR.
@@ -1049,3 +1151,21 @@ The five-camera profile adapter remains opt-in and experimental. The next code i
 ## Next engineering step — native RAW geometry (2027-01-02)
 
 The profile branch remains an experimental scene-linear RAW pipeline. The next runtime increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG DefaultCrop/decoder RecommendedCrop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and kernel halos depend on sensor coordinates. Tests and exact ordering are documented at the end of `docs/RAW_PIPELINE.md`. Raster encode/write and output ICC embedding remain absent.
+
+## Latest progress — DNG crop precision guard (2027-01-02)
+
+- Full Rust core CI and the Windows target-camera fixture workflow both passed on the preceding branch head; see runs `53308538049` and `53308538070`.
+- Audited pinned Rawler 0.8.0 source at `ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668b7`. Its DNG crop path uses `Rational -> usize` via `f32` then integer cast; fractional values truncate (3/2 → 1). Zero denominator values can yield misleading integer casts.
+- NewDay now rejects fractional, malformed, incomplete, zero-denominator and unresolved/out-of-bounds DNG crop metadata before applying integer-pixel geometry. Integral SHORT/LONG/RATIONAL pairs remain accepted. RawSpeed independently rejects fractional and zero-denominator crop rationals, supporting this fail-closed policy. Tests pin both dependency behavior and NewDay's fail-closed guard.
+- This does not implement fractional/sub-pixel crop. That requires an explicit pixel-edge and resampling contract, plus independent fixtures. Keep PR #92 open until CI for the new guard passes.
+- Current branch: `work/native-raw-geometry-v1`. Do not merge based on the earlier green runs; they predate this change. Re-run Rust/GPU CI and target-camera fixtures on the new head.
+
+
+## Latest code increment — overflow-safe RAW mask query (2027-01-02)
+
+- Branch: `work/native-raw-geometry-v1`.
+- Added `fix(raw): make public mask validity queries overflow-safe` (`9c400e1c6ea114da524f615cf22a94ed934c10c1`).
+- `RawGeometryTransform::is_output_pixel_valid` now widens rectangle edge arithmetic to `u64`; the public transform can be constructed outside the metadata resolver, so malformed `u32::MAX` edges must not overflow.
+- Added regression coverage for malformed mask rectangles and output bounds.
+- Documentation synchronized in `RAW_PIPELINE.md`, `CORE_READINESS_AUDIT.md`, `ROADMAP.md`, `CHANGELOG.md` and this handoff.
+- Next: verify exact-head Rust/GPU CI, then continue production graph-builder integration and downstream validity-consumer audit. PR #92 remains open; do not merge while the remaining correctness gates are open.

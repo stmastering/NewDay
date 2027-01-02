@@ -12,8 +12,10 @@ use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
 const DNG_VERSION_TAG: u16 = 50_706;
-const DNG_PROFILE_TAGS: [u16; 12] = [
+const DNG_PROFILE_TAGS: [u16; 14] = [
     50_710, // CFAPlaneColor
+    50_719, // DefaultCropOrigin
+    50_720, // DefaultCropSize
     50_721, // ColorMatrix1
     50_722, // ColorMatrix2
     50_723, // CameraCalibration1
@@ -422,6 +424,17 @@ mod tests {
     }
 
     #[test]
+    fn pinned_rawler_rational_to_usize_truncates_fractional_crop_values() {
+        use rawler::formats::tiff::value::Rational;
+
+        // Rawler 0.8.0's TryFrom<Rational> implementation converts through f32
+        // and casts to usize, so 3/2 becomes 1 instead of preserving the fraction.
+        assert_eq!(usize::try_from(Rational::new(3, 2)).unwrap(), 1);
+        assert_eq!(usize::try_from(Rational::new(0, 0)).unwrap(), 0);
+        assert_eq!(usize::try_from(Rational::new(1, 0)).unwrap(), usize::MAX);
+    }
+
+    #[test]
     fn dng_tag_conversion_preserves_typed_payloads() {
         let rational = TiffValue::Rational(vec![
             rawler::formats::tiff::value::Rational::new(1, 0),
@@ -475,7 +488,7 @@ mod tests {
         use crate::dng_profile::DngProfileMetadata;
 
         let mut bytes = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
-        bytes.extend_from_slice(&4_u16.to_le_bytes());
+        bytes.extend_from_slice(&6_u16.to_le_bytes());
         fn append_entry(
             bytes: &mut Vec<u8>,
             tag: u16,
@@ -490,7 +503,9 @@ mod tests {
         }
         append_entry(&mut bytes, DNG_VERSION_TAG, 1, 4, [1, 4, 0, 0]);
         append_entry(&mut bytes, 50_710, 1, 3, [0, 1, 2, 0]);
-        append_entry(&mut bytes, 50_721, 5, 9, 62_u32.to_le_bytes());
+        append_entry(&mut bytes, 50_719, 3, 2, [1, 0, 1, 0]);
+        append_entry(&mut bytes, 50_720, 3, 2, [4, 0, 3, 0]);
+        append_entry(&mut bytes, 50_721, 5, 9, 86_u32.to_le_bytes());
         append_entry(&mut bytes, 50_778, 3, 1, [17, 0, 0, 0]);
         bytes.extend_from_slice(&0_u32.to_le_bytes());
         for _ in 0..9 {
@@ -507,6 +522,14 @@ mod tests {
         assert_eq!(color_planes, 3);
         assert_eq!(profile.calibration_illuminant_1, Some(17));
         assert_eq!(profile.color_matrix_1.unwrap(), vec![1.0; 9]);
+        assert_eq!(
+            tags.iter().find(|entry| entry.tag == 50_719).unwrap().value,
+            RawDngTagValue::Short(vec![1, 1])
+        );
+        assert_eq!(
+            tags.iter().find(|entry| entry.tag == 50_720).unwrap().value,
+            RawDngTagValue::Short(vec![4, 3])
+        );
         assert!(tags.windows(2).all(|pair| pair[0].tag < pair[1].tag));
     }
 

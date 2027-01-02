@@ -1,10 +1,10 @@
-//! First integrated CPU RAW develop path for three-plane DNG Bayer sources.
+//! CPU RAW develop paths for embedded-DNG and validated native camera profiles.
 //!
-//! The pipeline deliberately stops at scene-linear working-space RGB. It does not
-//! apply a display transform, tone curve, clipping, orientation or export encoding.
-//! Unsupported DNG profile constructs are rejected by the existing guarded adapter.
+//! Both paths stop at unclipped scene-linear working-space RGB and then apply the
+//! separate checked post-demosaic geometry stage. Display transforms, tone curves,
+//! clipping and export encoding remain downstream responsibilities.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use rawcolor::{cat::Cat, cct::TempTint, math::Vec3, rgb::RgbSpace, wb::WhiteBalance};
 
@@ -14,6 +14,7 @@ use crate::{
     dng_profile::{self, DngProfileError, DngProfileMetadata},
     engine::{EngineError, LinearRgbImage},
     raw::{RawDecoder, RawError, RawFrame},
+    raw_geometry::{self, RawGeometryError, RawGeometryTransform},
     rawler_adapter::RawlerDecoder,
 };
 
@@ -74,6 +75,7 @@ pub enum RawDevelopError {
     WhiteBalanceResolutionFailed,
     InvalidExposure,
     InvalidOutput(EngineError),
+    Geometry(RawGeometryError),
 }
 
 impl std::fmt::Display for RawDevelopError {
@@ -110,6 +112,12 @@ impl From<DngColorAdapterError> for RawDevelopError {
         Self::DngColor(value)
     }
 }
+impl From<RawGeometryError> for RawDevelopError {
+    fn from(value: RawGeometryError) -> Self {
+        Self::Geometry(value)
+    }
+}
+
 impl From<EngineError> for RawDevelopError {
     fn from(value: EngineError) -> Self {
         Self::InvalidOutput(value)
@@ -120,6 +128,8 @@ impl From<EngineError> for RawDevelopError {
 pub struct DevelopedRawImage {
     /// Scene-linear pixels in the requested working RGB primaries. Values are not clipped.
     pub image: LinearRgbImage,
+    /// Checked mapping from the displayed image back to decoded sensor coordinates.
+    pub geometry: RawGeometryTransform,
     pub make: String,
     pub model: String,
     pub working_space: RawWorkingSpace,
@@ -128,6 +138,118 @@ pub struct DevelopedRawImage {
     /// Column-major camera-to-working matrix, matching rawcolor's GPU upload contract.
     pub camera_to_working: [[f32; 3]; 3],
     pub white_balance_temp_tint: (f64, f64),
+}
+
+impl DevelopedRawImage {
+    /// Build a row-major validity plane for the developed output image.
+    /// Returns None if image dimensions and resolved geometry disagree.
+    pub fn output_validity_plane(&self) -> Option<Vec<u8>> {
+        if self.image.width() != self.geometry.output_width
+            || self.image.height() != self.geometry.output_height
+        {
+            return None;
+        }
+        let count = (self.geometry.output_width as usize)
+            .checked_mul(self.geometry.output_height as usize)?;
+        let mut validity = Vec::with_capacity(count);
+        for y in 0..self.geometry.output_height {
+            for x in 0..self.geometry.output_width {
+                validity.push(u8::from(
+                    self.geometry.is_output_pixel_valid(x, y) == Some(true),
+                ));
+            }
+        }
+        Some(validity)
+    }
+}
+
+/// Full-resolution source adapter for developed RAW images.
+///
+/// The validity plane is computed once when the source is created and sliced with
+/// each requested ROI. Pixels under sensor MaskedAreas remain present in the
+/// developed RGB buffer, but are explicitly marked invalid in every emitted tile.
+pub struct DevelopedRawTileSource {
+    image: Arc<DevelopedRawImage>,
+    validity: Arc<[u8]>,
+}
+
+impl DevelopedRawTileSource {
+    pub fn new(
+        image: Arc<DevelopedRawImage>,
+    ) -> Result<Self, crate::graph_executor::TileExecutionError> {
+        let validity = image.output_validity_plane().ok_or_else(|| {
+            crate::graph_executor::TileExecutionError::Source(
+                "developed RAW image dimensions do not match resolved geometry".into(),
+            )
+        })?;
+        Ok(Self {
+            image,
+            validity: Arc::from(validity),
+        })
+    }
+
+    pub fn image_dimensions(&self) -> (u32, u32) {
+        (
+            self.image.geometry.output_width,
+            self.image.geometry.output_height,
+        )
+    }
+}
+
+impl crate::graph_executor::TileSource for DevelopedRawTileSource {
+    fn load(
+        &self,
+        _node: &crate::graph::Node,
+        roi: crate::graph::Roi,
+        cancellation: &crate::scheduler::CancellationToken,
+    ) -> Result<crate::graph_executor::TileRgba32f, crate::graph_executor::TileExecutionError> {
+        use crate::graph_executor::{TileExecutionError, TileRgba32f};
+
+        if roi.scale_milli != 1000 {
+            return Err(TileExecutionError::Source(
+                "developed RAW source currently accepts full-resolution ROIs only".into(),
+            ));
+        }
+        let right = roi
+            .x
+            .checked_add(roi.width)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let bottom = roi
+            .y
+            .checked_add(roi.height)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let (width, height) = self.image_dimensions();
+        if roi.width == 0 || roi.height == 0 || right > width || bottom > height {
+            return Err(TileExecutionError::Source(
+                "requested RAW tile ROI is outside the developed image".into(),
+            ));
+        }
+        let count = (roi.width as usize)
+            .checked_mul(roi.height as usize)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let mut pixels = Vec::with_capacity(count);
+        let mut validity = Vec::with_capacity(count);
+        for y in roi.y..bottom {
+            if cancellation.is_cancelled() {
+                return Err(TileExecutionError::Cancelled);
+            }
+            for x in roi.x..right {
+                let index = (y as usize)
+                    .checked_mul(width as usize)
+                    .and_then(|row| row.checked_add(x as usize))
+                    .ok_or(TileExecutionError::SizeOverflow)?;
+                let rgb = *self.image.image.pixels().get(index).ok_or_else(|| {
+                    TileExecutionError::Source("developed RAW pixel buffer is incomplete".into())
+                })?;
+                let valid = *self.validity.get(index).ok_or_else(|| {
+                    TileExecutionError::Source("developed RAW validity plane is incomplete".into())
+                })?;
+                pixels.push([rgb[0], rgb[1], rgb[2], 1.0]);
+                validity.push(valid);
+            }
+        }
+        TileRgba32f::new_with_validity(roi, pixels, validity)
+    }
 }
 
 /// Decode and develop a DNG file using Rawler and the guarded three-plane DNG adapter.
@@ -139,14 +261,9 @@ pub fn develop_dng_path(
     develop_dng_frame(&frame, settings)
 }
 
-/// Develop a decoded DNG frame through normalization, Bayer demosaic, camera white
-/// balance, DNG camera characterization, working-space conversion and scene exposure.
-///
-/// White balance is applied to normalized camera-native CFA samples before demosaic.
-/// This ordering is required by MHC and nonlinear RCD as well as by the camera matrix.
-/// Decode and develop a native Canon/Nikon/Sony RAW frame using Rawler's
-/// validated camera-database A/D65 matrices. This path is separate from the
-/// embedded-DNG profile path and currently supports three-channel RGB Bayer only.
+/// Develop a native Canon/Nikon/Sony RAW frame using Rawler's validated
+/// camera-database A/D65 matrices. This path is separate from embedded-DNG
+/// profile handling and currently supports one-plane three-channel RGB Bayer.
 #[cfg(feature = "native-raw-develop")]
 pub fn develop_native_raw_frame(
     frame: &RawFrame,
@@ -201,9 +318,11 @@ pub fn develop_native_raw_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = raw_geometry::apply_raw_geometry(image, &frame.metadata)?;
 
     Ok(DevelopedRawImage {
         image,
+        geometry,
         make: frame.metadata.make.clone(),
         model: frame.metadata.model.clone(),
         working_space: settings.working_space,
@@ -224,6 +343,10 @@ pub fn develop_native_raw_path(
     develop_native_raw_frame(&frame, settings)
 }
 
+/// Develop an embedded-DNG frame through normalization, Bayer demosaic,
+/// camera white balance, DNG camera characterization, working-space conversion
+/// and scene exposure. White balance is applied to normalized camera-native CFA
+/// samples before demosaic; checked geometry is applied after demosaic.
 pub fn develop_dng_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,
@@ -296,9 +419,11 @@ pub fn develop_dng_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = raw_geometry::apply_raw_geometry(image, &frame.metadata)?;
 
     Ok(DevelopedRawImage {
         image,
+        geometry,
         make: frame.metadata.make.clone(),
         model: frame.metadata.model.clone(),
         working_space: settings.working_space,
@@ -397,6 +522,197 @@ mod tests {
             },
             samples: (0..64).map(|i| 512 + (i % 16) as u16 * 128).collect(),
         }
+    }
+
+    #[test]
+    fn developed_raw_tile_source_preserves_mask_validity_for_requested_roi() {
+        use crate::{
+            graph::{Node, NodeId, Roi},
+            scheduler::CancellationToken,
+        };
+        use std::sync::Arc;
+
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = Arc::new(DevelopedRawImage {
+            image: LinearRgbImage::new(3, 2, vec![[0.1, 0.2, 0.3]; 6]).unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        });
+        let source = DevelopedRawTileSource::new(developed).unwrap();
+        let roi = Roi {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 2,
+            scale_milli: 1000,
+        };
+        let node = Node {
+            id: NodeId(1),
+            inputs: vec![],
+            operation: "source".into(),
+            parameter_fingerprint: [0; 32],
+            algorithm_version: 1,
+            enabled: true,
+            input_halo: crate::graph::RoiHalo::default(),
+        };
+        let tile = crate::graph_executor::TileSource::load(
+            &source,
+            &node,
+            roi,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+        assert_eq!(tile.validity(), &[0, 1, 1, 1]);
+        assert_eq!(tile.pixels()[0], [0.1, 0.2, 0.3, 1.0]);
+    }
+
+    #[test]
+    fn developed_raw_tile_source_executes_through_graph_and_preserves_cached_validity() {
+        use crate::{
+            engine::cache::TileCache,
+            graph::{Node, NodeId, ProcessingGraph, Quality, Roi, RoiHalo},
+            graph_executor::{GraphTileExecutor, GraphTileRequest},
+            scheduler::{CpuScheduler, TaskPriority},
+        };
+        use std::{collections::BTreeMap, sync::Mutex};
+
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = Arc::new(DevelopedRawImage {
+            image: LinearRgbImage::new(3, 2, vec![[0.1, 0.2, 0.3]; 6]).unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        });
+        let source = Arc::new(DevelopedRawTileSource::new(developed).unwrap());
+        let mut graph = ProcessingGraph::default();
+        graph
+            .insert(Node {
+                id: NodeId(1),
+                inputs: vec![],
+                operation: "source".into(),
+                parameter_fingerprint: [1; 32],
+                algorithm_version: 1,
+                enabled: true,
+                input_halo: RoiHalo::default(),
+            })
+            .unwrap();
+        let graph = Arc::new(graph);
+        let executor = GraphTileExecutor::new(
+            Arc::new(CpuScheduler::new(1).unwrap()),
+            Arc::new(Mutex::new(TileCache::new(1_000_000))),
+            source,
+            BTreeMap::new(),
+        );
+        let request = GraphTileRequest {
+            output: NodeId(1),
+            image_width: 3,
+            image_height: 2,
+            roi: Roi {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2,
+                scale_milli: 1000,
+            },
+            tile_width: 2,
+            tile_height: 2,
+            quality: Quality::Preview,
+            priority: TaskPriority::Interactive,
+            source_fingerprint: [31; 32],
+            color_context_fingerprint: [32; 32],
+            upstream_fingerprints: BTreeMap::from([(NodeId(1), [33; 32])]),
+        };
+
+        let first = executor
+            .execute(Arc::clone(&graph), request.clone())
+            .unwrap();
+        assert_eq!(first.tiles.len(), 1);
+        assert_eq!(first.tiles[0].validity(), &[0, 1, 1, 1]);
+        assert_eq!(first.tiles[0].pixels()[0], [0.1, 0.2, 0.3, 1.0]);
+
+        let second = executor.execute(graph, request).unwrap();
+        assert_eq!(second.tiles, first.tiles);
+        assert_eq!(second.cache_hits, 1);
+        assert_eq!(second.computed_tiles, 0);
+    }
+
+    #[test]
+    fn developed_raw_image_exposes_output_validity_plane() {
+        let geometry = RawGeometryTransform {
+            sensor_region: crate::raw::RawRect {
+                x: 0,
+                y: 0,
+                width: 3,
+                height: 2,
+            },
+            crop_source: crate::raw_geometry::RawGeometryCropSource::ActiveArea,
+            orientation: Orientation::Normal,
+            output_width: 3,
+            output_height: 2,
+            masked_regions: vec![crate::raw::RawRect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        };
+        let developed = DevelopedRawImage {
+            image: LinearRgbImage::new(3, 2, vec![[0.0; 3]; 6]).unwrap(),
+            geometry,
+            make: "Test".into(),
+            model: "Test camera".into(),
+            working_space: RawWorkingSpace::LinearSrgb,
+            white_balance_coefficients: [1.0; 3],
+            camera_to_working: [[1.0; 3]; 3],
+            white_balance_temp_tint: (6500.0, 0.0),
+        };
+        assert_eq!(
+            developed.output_validity_plane().unwrap(),
+            vec![1, 0, 1, 1, 1, 1]
+        );
     }
 
     #[cfg(feature = "native-raw-develop")]

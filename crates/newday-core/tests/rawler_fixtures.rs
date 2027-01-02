@@ -1,6 +1,7 @@
 #![cfg(feature = "rawler-decoder")]
 
 use newday_core::raw::RawDecoder;
+use newday_core::raw_geometry::resolve_raw_geometry;
 use newday_core::rawler_adapter::RawlerDecoder;
 use std::fs;
 use std::path::PathBuf;
@@ -53,6 +54,22 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
             .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
 
         let metadata = &frame.metadata;
+        let geometry = resolve_raw_geometry(metadata).unwrap_or_else(|error| {
+            panic!(
+                "{}: full-resolution geometry metadata is invalid: {error}",
+                path.display()
+            )
+        });
+        assert!(geometry.output_width > 0 && geometry.output_height > 0);
+        let first_sensor_pixel = geometry
+            .output_to_sensor(0, 0)
+            .expect("resolved geometry must map its first output pixel");
+        let last_sensor_pixel = geometry
+            .output_to_sensor(geometry.output_width - 1, geometry.output_height - 1)
+            .expect("resolved geometry must map its last output pixel");
+        assert!(first_sensor_pixel.0 < metadata.width && first_sensor_pixel.1 < metadata.height);
+        assert!(last_sensor_pixel.0 < metadata.width && last_sensor_pixel.1 < metadata.height);
+
         assert!(
             metadata.make.to_ascii_lowercase().contains("nikon"),
             "{}: unexpected camera make {:?}",
@@ -124,10 +141,15 @@ fn decodes_public_nikon_d850_nef_fixture_corpus() {
         );
 
         println!(
-            "{}: {}x{} Rawler-bps={} samples={} min={} max={} matrices={} dng_tags={} black={:?} white={:?}",
+            "{}: {}x{} geometry={}x{} {:?} sensor_region={:?} orientation={:?} Rawler-bps={} samples={} min={} max={} matrices={} dng_tags={} black={:?} white={:?}",
             path.file_name().unwrap_or_default().to_string_lossy(),
             metadata.width,
             metadata.height,
+            geometry.output_width,
+            geometry.output_height,
+            geometry.crop_source,
+            geometry.sensor_region,
+            geometry.orientation,
             metadata.bits_per_sample,
             frame.samples.len(),
             frame.samples.iter().copied().min().unwrap_or_default(),
@@ -197,6 +219,21 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
 
         let metadata = &frame.metadata;
+        let geometry = resolve_raw_geometry(metadata).unwrap_or_else(|error| {
+            panic!(
+                "{}: full-resolution geometry metadata is invalid: {error}",
+                path.display()
+            )
+        });
+        assert!(geometry.output_width > 0 && geometry.output_height > 0);
+        let first_sensor_pixel = geometry
+            .output_to_sensor(0, 0)
+            .expect("resolved geometry must map its first output pixel");
+        let last_sensor_pixel = geometry
+            .output_to_sensor(geometry.output_width - 1, geometry.output_height - 1)
+            .expect("resolved geometry must map its last output pixel");
+        assert!(first_sensor_pixel.0 < metadata.width && first_sensor_pixel.1 < metadata.height);
+        assert!(last_sensor_pixel.0 < metadata.width && last_sensor_pixel.1 < metadata.height);
         assert!(
             metadata.make.to_ascii_lowercase().contains(expected.make),
             "{}: expected make containing {:?}, got {:?}",
