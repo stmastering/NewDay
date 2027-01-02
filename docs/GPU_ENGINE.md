@@ -464,3 +464,8 @@ The new [core readiness audit](CORE_READINESS_AUDIT.md) reclassifies the next pr
 ## Current status correction — 2026-12-31
 
 The CPU-side `GpuGraphPlan` now has regression coverage for a shared GPU intermediate consumed by two GPU branches and joined by a CPU node. The test verifies planned upload/readback boundaries and last-consumer lifetime. This is planning/lifetime validation only: it does not add a runtime multi-branch executor, GPU cache integration, or arbitrary multi-input dispatch. `GraphTileExecutor` remains CPU-backed; `GpuLinearChainExecutor` remains strict unary/zero-halo. Keep fan-out disabled until executable CPU/GPU parity, cancellation, cache-pin and last-consumer retirement tests pass.
+
+
+## RAW validity-plane status — 2027-01-02
+
+PR #92 was squash-merged as `133f81d8c86f492504e6882db1084a87c1ae8938` after exact-head Rust/GPU CI and the five-camera fixture workflow passed. CPU `TileRgba32f` now carries a validity plane separately from alpha and preserves it through ROI crops, CPU cache serialization and graph propagation. `DevelopedRawTileSource` transfers RAW geometry validity into CPU graph tiles. GPU upload and the strict linear-chain path deliberately reject invalid/masked tiles because the current resident GPU ABI and cache carry RGBA only. The next implementation branch is `work/gpu-validity-plane-v1`; do not remove the fail-closed checks until GPU validity storage, cache identity, readback and dispatch semantics are implemented together. The repository still has no desktop application crate, so production UI graph wiring is not yet possible.
