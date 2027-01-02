@@ -425,3 +425,8 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Defined the next pipeline stage for ActiveArea, crop, masked optical-black areas and EXIF orientation. These decoder metadata fields are preserved but not yet applied by the develop path.
 - Specified post-demosaic sensor-coordinate ordering, strict geometry validation, source provenance and inverse coordinate mapping; no rendering implementation or image-quality claim is added.
+
+## 2027-01-02 — Native RAW geometry plan
+
+- Defined the next pipeline stage for ActiveArea, crop, masked optical-black areas and EXIF orientation. These decoder metadata fields are preserved but not yet applied by the develop path.
+- Specified post-demosaic sensor-coordinate ordering, strict geometry validation, source provenance and inverse coordinate mapping; no rendering implementation or image-quality claim is added.
