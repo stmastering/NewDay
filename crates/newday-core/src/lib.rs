@@ -200,6 +200,7 @@ pub mod raw {
     #[derive(Debug, Clone, PartialEq)]
     pub struct RawColorMatrix {
         pub illuminant: u16,
+        pub provenance: RawMatrixProvenance,
         pub values: Vec<f32>,
     }
 
@@ -647,10 +648,12 @@ pub mod raw {
             f.metadata.color_matrices = vec![
                 RawColorMatrix {
                     illuminant: 1,
+                    provenance: RawMatrixProvenance::EmbeddedDng,
                     values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
                 },
                 RawColorMatrix {
                     illuminant: 21,
+                    provenance: RawMatrixProvenance::EmbeddedDng,
                     values: vec![0.9, 0.0, 0.1, 0.0, 1.0, 0.0, 0.1, 0.0, 0.9],
                 },
             ];
@@ -658,6 +661,7 @@ pub mod raw {
 
             f.metadata.color_matrices.push(RawColorMatrix {
                 illuminant: 1,
+                provenance: RawMatrixProvenance::EmbeddedDng,
                 values: vec![1.0],
             });
             assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
@@ -668,6 +672,7 @@ pub mod raw {
             let mut f = frame();
             f.metadata.color_matrices = vec![RawColorMatrix {
                 illuminant: 1,
+                provenance: RawMatrixProvenance::EmbeddedDng,
                 values: vec![1.0, f32::NAN],
             }];
             assert_eq!(f.validate(), Err(RawError::InvalidColorMatrix));
