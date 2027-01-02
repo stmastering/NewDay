@@ -77,3 +77,7 @@ Until A-D are satisfied, describe native RAW output as an opt-in experimental sc
 ## Geometry implementation gate
 
 Native geometry requirements and the sensor-coordinate ordering contract are specified in `docs/RAW_PIPELINE.md`. The immediate next stage is post-demosaic checked geometry (ActiveArea, crop, masked-area policy and all eight EXIF orientations) with an output-to-sensor coordinate mapping. The decoder already captures these metadata fields, but develop entry points do not yet apply them. No display-ready framing or orientation correctness is claimed until asymmetric pixel-order and coordinate-mapping golden tests pass.
+
+## Geometry implementation gate
+
+Native geometry requirements and sensor-coordinate ordering are specified in `docs/RAW_PIPELINE.md`. The next stage is post-demosaic checked geometry (ActiveArea, crop, masked-area policy and all eight EXIF orientations) with output-to-sensor mapping. Decoder metadata is retained today, but current develop entry points do not yet apply it. No display-ready framing or orientation correctness is claimed until asymmetric pixel-order and coordinate-mapping golden tests pass.
