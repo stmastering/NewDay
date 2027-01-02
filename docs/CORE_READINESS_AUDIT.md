@@ -252,3 +252,9 @@ This order deliberately moves image correctness and usable editing ahead of furt
 - Implement the operation as a separate checked stage after sensor-domain level normalization and Bayer demosaic, preserving CFA phase and sensor-neighbor halos. Keep all geometry source fields and coordinate spaces distinct.
 - Required coverage: rectangle bounds/overflow, non-zero ActiveArea origin, DNG crop versus decoder recommended crop precedence, masked-area exclusion, all eight orientation permutations, and output-to-sensor coordinate mapping.
 - The complete ordering and tests are specified in `docs/RAW_PIPELINE.md`; the separate colorimetric validation gate remains in `docs/NATIVE_RAW_COLOR_VALIDATION.md`.
+
+## Post-demosaic geometry v1 — readiness (2027-01-02)
+
+A new standalone `raw_geometry` module now supports checked crop selection and all eight EXIF orientation permutations on scene-linear RGB. It returns an output-to-sensor coordinate transform to keep later ROI/mask/cache/export coordinates traceable. Synthetic asymmetric tests cover pixel order, dimensions, crop precedence, invalid bounds, unknown orientation and preservation of negative/HDR scene values.
+
+Not yet complete: it is not wired into DNG/native develop functions; DNG DefaultCrop metadata parsing/coordinate conversion and MaskedAreas handling remain pending; real-camera geometry golden tests are absent. Do not treat the RAW pipeline as display-ready based on this module alone.
