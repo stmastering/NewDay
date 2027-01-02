@@ -549,6 +549,7 @@ mod tests {
                 dng_tags: vec![],
                 active_area: None,
                 recommended_crop: None,
+                dng_default_crop: None,
                 masked_areas: vec![],
                 orientation: Orientation::Normal,
             },
