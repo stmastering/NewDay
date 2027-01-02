@@ -694,7 +694,7 @@ The new test validates planning only; it is not evidence that multi-branch GPU e
 - [x] Add synthetic DNG develop, non-DNG rejection, exposure-headroom, MHC sensor-space WB and optional RCD-path tests.
 - [ ] Add end-to-end golden-stage validation on real Canon/Nikon/Sony native RAW files; decode smoke fixtures alone are insufficient.
 - [ ] Build validated proprietary-RAW camera characterization from Rawler matrix/profile metadata without assuming DNG tags exist.
-- [ ] Apply active area, recommended crop, masked-area policy and EXIF orientation at explicit stages.
+- [x] Apply ActiveArea, DNG/decoder crop and all eight EXIF orientation states in the post-demosaic develop stage.
 - [ ] Add highlight reconstruction/sensor corrections where supported, then tagged raster output and output ICC embedding.
 
 The current vertical slice is DNG-only and stops at unclipped scene-linear working RGB. It does not complete the native Canon/Nikon/Sony RAW pipeline or the usable editor milestone.
@@ -707,23 +707,23 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
 
-## Native RAW geometry implementation gate (2027-01-02)
+## Native RAW geometry implementation gate — superseded by v2 (2027-01-02)
 
-- Metadata capture is already present for ActiveArea, RecommendedCrop, MaskedAreas and orientation, but current DNG/native develop functions do not apply these fields. This is a real gap between decode metadata and a display-ready image.
+- Historical audit finding: geometry metadata was captured but not applied. This gap is now closed by the post-demosaic geometry v2 integration documented below; real-camera golden validation remains open.
 - Next implement a separate checked geometry stage after sensor-domain black/white normalization and Bayer demosaic, before display/export. Keep CFA phase and demosaic halos in original sensor coordinates.
 - ActiveArea, DNG DefaultCrop, decoder crop and masked optical-black regions must remain distinct typed concepts with source provenance and explicit coordinate spaces.
 - Apply all eight EXIF orientation permutations losslessly and retain an output-to-sensor coordinate mapping for ROI/cache/export metadata.
 - See `docs/RAW_PIPELINE.md` for exact ordering, rectangle validation and geometry golden tests. Do not claim full-size correct render/export until these tests pass.
 
-## Post-demosaic geometry v1 — implementation checkpoint (2027-01-02)
+## Post-demosaic geometry v1 — historical prototype (superseded by v2)
 
 - [x] Add an independent CPU geometry transform module for linear RGB crop and all eight EXIF orientations.
 - [x] Add checked rectangle bounds/overflow and ActiveArea containment validation.
 - [x] Preserve source sensor coordinates through an output-to-sensor mapping.
 - [x] Add asymmetric synthetic orientation/crop tests and HDR/negative-value preservation checks.
-- [ ] Parse/resolve DNG DefaultCrop metadata and establish its coordinate origin relative to ActiveArea.
-- [ ] Wire geometry into both DNG and native RAW develop paths.
-- [ ] Define/apply MaskedAreas without treating optical-black masks as visible crop.
+- [x] Parse/resolve DNG DefaultCrop metadata relative to ActiveArea (completed in v2).
+- [x] Wire geometry into both DNG and native RAW develop paths (completed in v2).
+- [x] Keep MaskedAreas as separately validated sensor-coordinate metadata; they do not shrink visible crop.
 - [ ] Validate with real Canon/Nikon/Sony full-resolution fixtures and orientation/crop golden outputs.
 
 This is a post-demosaic linear-image stage only. It does not change RAW sensor normalization, CFA phase, WB or demosaic. See `docs/RAW_PIPELINE.md`.
@@ -736,7 +736,7 @@ This is a post-demosaic linear-image stage only. It does not change RAW sensor n
 - [x] Pass ActiveArea, decoder RecommendedCrop, orientation and MaskedAreas as distinct metadata.
 - [x] Resolve DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) relative to ActiveArea, reject partial/malformed/fractional/out-of-bounds metadata, and include the tags in Rawler TIFF extraction.
 - [x] Validate MaskedAreas rectangles independently; they remain sensor metadata and do not shrink visible crop.
-- [ ] Add end-to-end develop regression fixtures for DNG crop extraction and each orientation.
+- [x] Add an end-to-end DNG DefaultCrop develop regression and synthetic tests for all eight orientation mappings.
 - [ ] Validate full-resolution Canon/Nikon/Sony geometry and crop/orientation outputs against real camera fixtures.
 - [ ] Define how downstream masks, ROI, cache keys and export metadata consume `GeometryTransform`.
 
