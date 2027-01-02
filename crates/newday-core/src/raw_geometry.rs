@@ -293,7 +293,12 @@ mod tests {
     #[test]
     fn rejects_crop_outside_active_area_and_mask_overlap() {
         let mut meta = metadata(6, 5, Orientation::Normal);
-        meta.active_area = Some(RawRect { x: 1, y: 1, width: 4, height: 3 });
+        meta.active_area = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 4,
+            height: 3,
+        });
         meta.recommended_crop = Some(RawRect {
             x: 0,
             y: 1,
