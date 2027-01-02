@@ -14,6 +14,7 @@ use crate::{
     dng_profile::{self, DngProfileError, DngProfileMetadata},
     engine::{EngineError, LinearRgbImage},
     raw::{RawDecoder, RawError, RawFrame},
+    raw_geometry::{self, RawGeometryError, RawGeometryTransform},
     rawler_adapter::RawlerDecoder,
 };
 
@@ -74,6 +75,7 @@ pub enum RawDevelopError {
     WhiteBalanceResolutionFailed,
     InvalidExposure,
     InvalidOutput(EngineError),
+    Geometry(RawGeometryError),
 }
 
 impl std::fmt::Display for RawDevelopError {
@@ -110,6 +112,12 @@ impl From<DngColorAdapterError> for RawDevelopError {
         Self::DngColor(value)
     }
 }
+impl From<RawGeometryError> for RawDevelopError {
+    fn from(value: RawGeometryError) -> Self {
+        Self::Geometry(value)
+    }
+}
+
 impl From<EngineError> for RawDevelopError {
     fn from(value: EngineError) -> Self {
         Self::InvalidOutput(value)
@@ -120,6 +128,8 @@ impl From<EngineError> for RawDevelopError {
 pub struct DevelopedRawImage {
     /// Scene-linear pixels in the requested working RGB primaries. Values are not clipped.
     pub image: LinearRgbImage,
+    /// Checked mapping from the displayed image back to decoded sensor coordinates.
+    pub geometry: RawGeometryTransform,
     pub make: String,
     pub model: String,
     pub working_space: RawWorkingSpace,
@@ -201,9 +211,11 @@ pub fn develop_native_raw_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = raw_geometry::apply_raw_geometry(image, &frame.metadata)?;
 
     Ok(DevelopedRawImage {
         image,
+        geometry,
         make: frame.metadata.make.clone(),
         model: frame.metadata.model.clone(),
         working_space: settings.working_space,
@@ -296,9 +308,11 @@ pub fn develop_dng_frame(
         *pixel = converted;
     }
     image.apply_exposure(settings.exposure_stops)?;
+    let (image, geometry) = raw_geometry::apply_raw_geometry(image, &frame.metadata)?;
 
     Ok(DevelopedRawImage {
         image,
+        geometry,
         make: frame.metadata.make.clone(),
         model: frame.metadata.model.clone(),
         working_space: settings.working_space,
