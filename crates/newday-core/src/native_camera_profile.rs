@@ -19,6 +19,7 @@ const CAMERA_COLOR_MATRIX_2: u16 = 50_722;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NativeCameraProfileError {
     UnsupportedMatrixProvenance,
+    EmbeddedDngProfile,
     MissingStandardA,
     MissingD65,
     DuplicateIlluminant(u16),
@@ -104,6 +105,11 @@ fn normalize_matrix(
 pub fn build_native_camera_profile(
     metadata: &RawMetadata,
 ) -> Result<CameraProfile, NativeCameraProfileError> {
+    // Embedded DNG files must use the dedicated DNG develop path, which honours
+    // file-specific profile tags rather than substituting camera-database data.
+    if metadata.dng_tags.iter().any(|tag| tag.tag == 50_706) {
+        return Err(NativeCameraProfileError::EmbeddedDngProfile);
+    }
     if metadata
         .color_matrices
         .iter()
@@ -223,6 +229,19 @@ mod tests {
         let at_d65 = profile.xyz_to_camera_at_cct(6500.0);
         assert!(at_a.rows.iter().flatten().all(|value| value.is_finite()));
         assert!(at_d65.rows.iter().flatten().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn rejects_embedded_dng_version_and_requires_dng_pipeline() {
+        let mut m = metadata();
+        m.dng_tags.push(crate::raw::RawDngTag {
+            tag: 50_706,
+            value: crate::raw::RawDngTagValue::Byte(vec![1, 4, 0, 0]),
+        });
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::EmbeddedDngProfile)
+        );
     }
 
     #[test]
