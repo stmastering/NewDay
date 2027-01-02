@@ -23,6 +23,7 @@ pub enum NativeCameraProfileError {
     MissingD65,
     DuplicateIlluminant(u16),
     UnsupportedIlluminant(u16),
+    UnsupportedMatrixSet,
     InvalidCfa,
     InvalidCameraWhiteBalance,
     Matrix(DngColorAdapterError),
@@ -95,6 +96,13 @@ fn normalize_matrix(code: u16, values: &[f32]) -> Result<rawcolor::math::Mat3, N
 pub fn build_native_camera_profile(
     metadata: &RawMetadata,
 ) -> Result<CameraProfile, NativeCameraProfileError> {
+    if metadata.color_matrices.len() != 2
+        || metadata.color_matrices.iter().any(|matrix| {
+            matrix.illuminant != STANDARD_A && matrix.illuminant != D65
+        })
+    {
+        return Err(NativeCameraProfileError::UnsupportedMatrixSet);
+    }
     validate_sensor_contract(metadata)?;
     let matrix_a = normalize_matrix(CAMERA_COLOR_MATRIX_1, matrix_values(&metadata.color_matrices, STANDARD_A)?)?;
     let matrix_d65 = normalize_matrix(CAMERA_COLOR_MATRIX_2, matrix_values(&metadata.color_matrices, D65)?)?;
@@ -186,6 +194,20 @@ mod tests {
         let mut m = metadata();
         m.color_matrices.push(m.color_matrices[0].clone());
         assert_eq!(build_native_camera_profile(&m), Err(NativeCameraProfileError::DuplicateIlluminant(STANDARD_A)));
+    }
+
+    #[test]
+    fn rejects_additional_unknown_illuminant_matrices() {
+        let mut m = metadata();
+        m.color_matrices.push(RawColorMatrix {
+            illuminant: 23,
+            provenance: RawMatrixProvenance::DecoderCameraDatabase,
+            values: vec![1.0; 9],
+        });
+        assert_eq!(
+            build_native_camera_profile(&m),
+            Err(NativeCameraProfileError::UnsupportedMatrixSet)
+        );
     }
 
     #[test]
