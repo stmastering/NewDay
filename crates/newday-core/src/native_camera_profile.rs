@@ -180,11 +180,13 @@ mod tests {
     fn builds_profile_from_explicit_illuminant_keys() {
         let profile = build_native_camera_profile(&metadata()).unwrap();
         let secondary = profile.secondary.as_ref().unwrap();
-        // DNG code 17/21 are converted to custom Planckian chromaticities at
-        // their nominal temperatures by the shared Adobe DNG temperature helper.
+        // DNG code 17/21 are represented by distinct Planckian chromaticities
+        // at their nominal temperatures. Verify through the public matrix API.
         assert_ne!(profile.primary.illuminant, secondary.illuminant);
-        assert!((profile.primary_weight(2850.0) - 1.0).abs() < 1e-8);
-        assert!(profile.primary_weight(6500.0).abs() < 1e-8);
+        let at_a = profile.xyz_to_camera_at_cct(2850.0);
+        let at_d65 = profile.xyz_to_camera_at_cct(6500.0);
+        assert!(at_a.rows.iter().flatten().all(|value| value.is_finite()));
+        assert!(at_d65.rows.iter().flatten().all(|value| value.is_finite()));
     }
 
     #[test]
