@@ -472,3 +472,8 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Documented the next sensor-coordinate stage for ActiveArea, crop, masked optical-black areas and all eight EXIF orientation states.
 - Required checked rectangle validation, explicit crop precedence, post-demosaic transform ordering and output-to-sensor mapping. No geometry runtime implementation is claimed yet.
+
+### Fixed — DNG fractional crop safety (2027-01-02)
+
+- Reject fractional/malformed `DefaultCropOrigin` and `DefaultCropSize` values because the pinned Rawler 0.8.0 decoder truncates RATIONAL values through `f32` when producing integer geometry.
+- Added regression coverage for Rawler's conversion behavior and NewDay's fail-closed crop validation.
