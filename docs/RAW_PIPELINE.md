@@ -1,3 +1,10 @@
+## Latest geometry regression — 2027-01-02
+
+- Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
+- The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
+- This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
+- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
 Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
@@ -24,7 +31,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
 - Geometry still consumes Rawler's decoded `crop_area` as `recommended_crop`; Rawler's DNG decoder interprets DefaultCropOrigin relative to the ActiveArea and resolves the crop into the decoded sensor coordinate system.
 - This avoids a second, potentially divergent rational-to-pixel rounding implementation in NewDay. The adapter test now verifies both crop tags survive TIFF parsing and remain sorted with the other DNG tags.
-- Outstanding validation: compare Rawler's crop result against independently calculated rational-coordinate fixtures, including fractional and zero-denominator rational edge cases, and verify crop metadata on actual DNG camera files.
+- Follow-up audit: Rawler 0.8.0's rational conversion path was inspected and pinned by regression tests. Integral RATIONAL pairs are accepted; fractional values and zero denominators fail closed. Fractional/sub-pixel crop semantics remain unsupported until a pixel-edge/resampling contract and independent reference fixtures exist.
 
 ## Checked post-demosaic geometry — branch v1 (2027-01-02)
 
