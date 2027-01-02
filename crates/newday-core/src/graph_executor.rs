@@ -160,6 +160,13 @@ impl TileRgba32f {
         Ok(())
     }
 
+    /// Read a pixel only when its geometry/sample validity bit is set.
+    pub fn valid_pixel_at(&self, x: u32, y: u32) -> Option<[f32; 4]> {
+        self.is_pixel_valid(x, y)
+            .filter(|valid| *valid)
+            .and_then(|_| self.pixel_at(x, y))
+    }
+
     pub fn pixel_at(&self, x: u32, y: u32) -> Option<[f32; 4]> {
         if x < self.roi.x || y < self.roi.y {
             return None;
@@ -401,6 +408,10 @@ pub trait TileSource: Send + Sync {
     ) -> Result<TileRgba32f, TileExecutionError>;
 }
 
+/// A tile operation must use `valid_pixel_at` (or inspect `validity()`) when
+/// sampling inputs. Pointwise operations may preserve the corresponding output
+/// sample; neighborhood operations must exclude invalid neighbors from their
+/// calculations. The executor intersects output validity with every input plane.
 pub trait TileOperation: Send + Sync {
     fn process(
         &self,
