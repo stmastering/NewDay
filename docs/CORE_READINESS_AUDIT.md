@@ -10,7 +10,7 @@
 - Implemented `raw_geometry::apply_raw_geometry` on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; integrated after demosaic in DNG and native RAW develop.
 - Applies ActiveArea, a bounds-checked absolute-coordinate Rawler RecommendedCrop contained by ActiveArea, and all eight EXIF orientation permutations.
 - Adds `RawGeometryTransform` to `DevelopedRawImage`, preserving sensor region, crop source, orientation, output dimensions and output-to-sensor mapping.
-- Mask overlap is rejected fail-closed; DNG DefaultCrop tags and explicit partial mask output remain future work.
+- Mask overlap is rejected fail-closed. DNG DefaultCropOrigin/Size are preserved as typed tags and resolved by Rawler; independent rational-coordinate cross-validation and explicit partial-mask output remain future work.
 - Tests and Clippy passed; exact-head Rust/GPU CI `53305363495` and Windows fixture CI `53305363513` passed. No colorimetric accuracy claim follows from geometry tests.
 
 ## DNG isolation guard and post-sync exact-head CI (2027-01-02)
