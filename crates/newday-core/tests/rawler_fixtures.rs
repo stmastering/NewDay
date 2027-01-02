@@ -272,41 +272,43 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             )
         });
         #[cfg(feature = "native-raw-develop")]
-        // Run the native pipeline on a bounded top-left sensor window. The
-        // full-size file is still decoded and metadata-validated above; this
-        // smoke stage avoids turning the manual camera audit into a huge render.
-        let tile_width = 128u32;
-        let tile_height = 128u32;
-        let tile_samples = (tile_width * tile_height) as usize;
-        assert!(
-            frame.samples.len() >= tile_samples,
-            "{}: decoded sensor buffer is smaller than the native smoke tile",
-            path.display()
-        );
-        let mut tile_metadata = metadata.clone();
-        tile_metadata.width = tile_width;
-        tile_metadata.height = tile_height;
-        tile_metadata.active_area = None;
-        tile_metadata.recommended_crop = None;
-        tile_metadata.masked_areas.clear();
-        let tile_frame = newday_core::raw::RawFrame {
-            metadata: tile_metadata,
-            samples: frame.samples[..tile_samples].to_vec(),
-        };
-        let native_result = newday_core::raw_develop::develop_native_raw_frame(
-            &tile_frame,
-            newday_core::raw_develop::RawDevelopSettings::default(),
-        )
-        .unwrap_or_else(|error| panic!("{}: native profile develop failed: {error}", path.display()));
-
-        #[cfg(feature = "native-raw-develop")]
-        assert!(
-            native_result.image.pixels().iter().flatten().all(|value| value.is_finite())
-                && native_result.camera_to_working.iter().flatten().all(|value| value.is_finite())
-                && native_result.white_balance_coefficients.iter().all(|value| value.is_finite()),
-            "{}: native develop returned non-finite output",
-            path.display()
-        );
+        {
+            // Run the native pipeline on a bounded top-left sensor window. The
+            // full-size file is still decoded and metadata-validated above; this
+            // smoke stage avoids turning the manual camera audit into a huge render.
+            let tile_width = 128u32;
+            let tile_height = 128u32;
+            let tile_samples = (tile_width * tile_height) as usize;
+            assert!(
+                frame.samples.len() >= tile_samples,
+                "{}: decoded sensor buffer is smaller than the native smoke tile",
+                path.display()
+            );
+            let mut tile_metadata = metadata.clone();
+            tile_metadata.width = tile_width;
+            tile_metadata.height = tile_height;
+            tile_metadata.active_area = None;
+            tile_metadata.recommended_crop = None;
+            tile_metadata.masked_areas.clear();
+            let tile_frame = newday_core::raw::RawFrame {
+                metadata: tile_metadata,
+                samples: frame.samples[..tile_samples].to_vec(),
+            };
+            let native_result = newday_core::raw_develop::develop_native_raw_frame(
+                &tile_frame,
+                newday_core::raw_develop::RawDevelopSettings::default(),
+            )
+            .unwrap_or_else(|error| panic!("{}: native profile develop failed: {error}", path.display()));
+    
+            #[cfg(feature = "native-raw-develop")]
+            assert!(
+                native_result.image.pixels().iter().flatten().all(|value| value.is_finite())
+                    && native_result.camera_to_working.iter().flatten().all(|value| value.is_finite())
+                    && native_result.white_balance_coefficients.iter().all(|value| value.is_finite()),
+                "{}: native develop returned non-finite output",
+                path.display()
+            );
+        }
 
         let source_wb = raw_image.wb_coeffs;
         let source_wb_valid_rgb = source_wb[..3]
@@ -387,7 +389,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .collect::<Vec<_>>()
             .join("; ");
         let audit_record = format!(
-            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nRAWLER_REPORTED_REAL_BPS={}\nCAMERA_DECLARED_BPS={:?}\nCAMERA_MODE={:?}\nPLANE_COLOR={}\nCAMERA_MODEL_KEY={:?}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_SOURCE_RGBE={:?}\nWB_SOURCE_RGB_VALID={}\nWB_SOURCE_RGBE_VALID={}\nWB_SOURCE_EXTRA_UNUSED={}\nWB_NEW_DAY_FIELD={:?}\nWB_NEW_DAY_WB_RGB_APPLICABLE={}\nWB_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRIX_SOURCE_KEYS={:?}\nCOLOR_MATRICES=[{}]\nCOLOR_MATRIX_SHAPES=[{}]\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler camera real_bps is a camera-config field copied to RawImage.bps, not a sensor precision measurement; matrices and plane metadata may originate from the Rawler camera database. This report records observations only.\n\n",
+            "FILE={}\nMAKE={:?}\nMODEL={:?}\nDIMENSIONS={}x{}\nRAWLER_REPORTED_REAL_BPS={}\nCAMERA_DECLARED_BPS={:?}\nCAMERA_MODE={:?}\nPLANE_COLOR={}\nCAMERA_MODEL_KEY={:?}\nCOMPONENTS_PER_PIXEL={}\nSAMPLES={}\nSAMPLE_MIN={}\nSAMPLE_MAX={}\nCFA={:?}\nWB_SOURCE_RGBE={:?}\nWB_SOURCE_RGB_VALID={}\nWB_SOURCE_RGBE_VALID={}\nWB_SOURCE_EXTRA_UNUSED={}\nWB_NEW_DAY_FIELD={:?}\nWB_NEW_DAY_WB_RGB_APPLICABLE={}\nWB_STATUS={}\nNATIVE_PROFILE_STATUS={}\nXYZ_TO_CAMERA_RGBE={:?}\nXYZ_TO_CAMERA_NONZERO={}\nCOLOR_MATRIX_SOURCE_KEYS={:?}\nCOLOR_MATRICES=[{}]\nCOLOR_MATRIX_SHAPES=[{}]\nCOLOR_MATRIX_HEALTH=[{}]\nBLACK_LEVEL_MAP={}x{} components={} values={:?}\nWHITE_LEVEL_MAP={}x{} components={} values={:?}\nACTIVE_AREA={:?}\nRECOMMENDED_CROP={:?}\nMASKED_AREAS={:?}\nORIENTATION={:?}\nDNG_TAG_IDS={:?}\nNOTE=Rawler camera real_bps is a camera-config field copied to RawImage.bps, not a sensor precision measurement; matrices and plane metadata may originate from the Rawler camera database. This report records observations only.\n\n",
             expected.file, metadata.make, metadata.model, metadata.width, metadata.height,
             camera_real_bps, camera_declared_bps, camera_mode, plane_color, camera_model_key,
             metadata.components_per_pixel, frame.samples.len(), min, max, cfa, source_wb,
