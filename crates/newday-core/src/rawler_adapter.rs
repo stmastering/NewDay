@@ -285,6 +285,13 @@ impl RawDecoder for RawlerDecoder {
             .iter()
             .map(|(illuminant, values)| RawColorMatrix {
                 illuminant: u16::from(*illuminant),
+                provenance: if rawler::rawimage::RawPhotometricInterpretation::Cfa(
+                    rawler::rawimage::CFAConfig::new(&image.camera.cfa, &image.camera.plane_color)
+                ) == image.photometric {
+                    crate::raw::RawMatrixProvenance::DecoderCameraDatabase
+                } else {
+                    crate::raw::RawMatrixProvenance::DecoderCameraDatabase
+                },
                 values: values.clone(),
             })
             .collect::<Vec<_>>();
