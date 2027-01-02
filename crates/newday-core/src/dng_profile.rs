@@ -4,7 +4,7 @@
 //! applying an unverified camera-to-working-space transform. Matrix interpolation,
 //! hue/saturation maps, look tables and rendering remain separate future stages.
 
-use crate::raw::{RawDngTag, RawDngTagValue};
+use crate::raw::{RawDngTag, RawDngTagValue, RawRect};
 
 pub const CFA_PLANE_COLOR_TAG: u16 = 50_710;
 const DNG_VERSION_TAG: u16 = 50_706;
@@ -15,6 +15,8 @@ const CAMERA_CALIBRATION_2: u16 = 50_724;
 const ANALOG_BALANCE: u16 = 50_727;
 const AS_SHOT_NEUTRAL: u16 = 50_728;
 const BASELINE_EXPOSURE: u16 = 50_730;
+const DEFAULT_CROP_ORIGIN: u16 = 50_719;
+const DEFAULT_CROP_SIZE: u16 = 50_720;
 const CALIBRATION_ILLUMINANT_1: u16 = 50_778;
 const CALIBRATION_ILLUMINANT_2: u16 = 50_779;
 const FORWARD_MATRIX_1: u16 = 50_964;
@@ -48,6 +50,7 @@ pub enum DngProfileError {
     InvalidValue(u16),
     InvalidRationalDenominator(u16),
     InvalidColorPlaneCount(usize),
+    InvalidCropMetadata(u16),
 }
 
 impl std::fmt::Display for DngProfileError {
@@ -80,6 +83,10 @@ fn numeric_values(tag: u16, value: &RawDngTagValue) -> Result<Vec<f64>, DngProfi
                 }
             })
             .collect::<Result<Vec<_>, _>>()?,
+        RawDngTagValue::Short(values) => values.iter().map(|v| f64::from(*v)).collect(),
+        RawDngTagValue::Long(values) => values.iter().map(|v| f64::from(*v)).collect(),
+        RawDngTagValue::SignedShort(values) => values.iter().map(|v| f64::from(*v)).collect(),
+        RawDngTagValue::SignedLong(values) => values.iter().map(|v| f64::from(*v)).collect(),
         RawDngTagValue::Float(values) => values.iter().map(|v| f64::from(*v)).collect(),
         RawDngTagValue::Double(values) => values.clone(),
         _ => return Err(DngProfileError::UnexpectedType(tag)),
@@ -207,6 +214,82 @@ pub fn dng_color_plane_count(
         None if has_cfa => Ok(Some(3)),
         None => Ok(None),
     }
+}
+
+
+/// Resolve DNG DefaultCropOrigin/DefaultCropSize into decoded sensor coordinates.
+///
+/// DNG crop origin is relative to the top-left of ActiveArea. Fractional pixel
+/// coordinates are rejected rather than rounded, and a crop outside ActiveArea
+/// or the decoded frame is rejected. Missing both tags returns None; a partial
+/// pair is malformed metadata.
+pub fn default_crop_rect(
+    tags: &[RawDngTag],
+    active_area: Option<RawRect>,
+    width: u32,
+    height: u32,
+) -> Result<Option<RawRect>, DngProfileError> {
+    let mut origin_tag = None;
+    let mut size_tag = None;
+    for tag in tags {
+        match tag.tag {
+            DEFAULT_CROP_ORIGIN => {
+                if origin_tag.replace(&tag.value).is_some() {
+                    return Err(DngProfileError::DuplicateTag(DEFAULT_CROP_ORIGIN));
+                }
+            }
+            DEFAULT_CROP_SIZE => {
+                if size_tag.replace(&tag.value).is_some() {
+                    return Err(DngProfileError::DuplicateTag(DEFAULT_CROP_SIZE));
+                }
+            }
+            _ => {}
+        }
+    }
+    let (Some(origin), Some(size)) = (origin_tag, size_tag) else {
+        if origin_tag.is_some() || size_tag.is_some() {
+            return Err(DngProfileError::InvalidCropMetadata(
+                if origin_tag.is_some() { DEFAULT_CROP_SIZE } else { DEFAULT_CROP_ORIGIN },
+            ));
+        }
+        return Ok(None);
+    };
+
+    let origin = numeric_values(DEFAULT_CROP_ORIGIN, origin)?;
+    let size = numeric_values(DEFAULT_CROP_SIZE, size)?;
+    if origin.len() != 2 || size.len() != 2 {
+        return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN));
+    }
+    let to_integer = |tag: u16, value: f64| -> Result<u32, DngProfileError> {
+        if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value > f64::from(u32::MAX) {
+            return Err(DngProfileError::InvalidCropMetadata(tag));
+        }
+        Ok(value as u32)
+    };
+    let origin_x = to_integer(DEFAULT_CROP_ORIGIN, origin[0])?;
+    let origin_y = to_integer(DEFAULT_CROP_ORIGIN, origin[1])?;
+    let crop_width = to_integer(DEFAULT_CROP_SIZE, size[0])?;
+    let crop_height = to_integer(DEFAULT_CROP_SIZE, size[1])?;
+    if crop_width == 0 || crop_height == 0 {
+        return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE));
+    }
+
+    let active = active_area.unwrap_or(RawRect { x: 0, y: 0, width, height });
+    let x = active.x.checked_add(origin_x).ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
+    let y = active.y.checked_add(origin_y).ok_or(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))?;
+    let crop = RawRect { x, y, width: crop_width, height: crop_height };
+    let within_active =
+        u64::from(crop.x) >= u64::from(active.x)
+        && u64::from(crop.y) >= u64::from(active.y)
+        && u64::from(crop.x) + u64::from(crop.width) <= u64::from(active.x) + u64::from(active.width)
+        && u64::from(crop.y) + u64::from(crop.height) <= u64::from(active.y) + u64::from(active.height);
+    let within_frame =
+        u64::from(crop.x) + u64::from(crop.width) <= u64::from(width)
+        && u64::from(crop.y) + u64::from(crop.height) <= u64::from(height);
+    if !within_active || !within_frame {
+        return Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE));
+    }
+    Ok(Some(crop))
 }
 
 impl DngProfileMetadata {
