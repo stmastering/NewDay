@@ -799,3 +799,9 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 
 - Identified a precision limitation in pinned Rawler 0.8.0: TIFF RATIONAL crop values are converted through `f32` and truncated to `usize` (3/2 becomes 1). NewDay now rejects fractional, malformed, zero-denominator and unresolved/out-of-bounds DNG crop values instead of presenting the resulting integer rectangle as exact. RawSpeed independently enforces integer-valued rational crop coordinates.
 - Integral SHORT/LONG/RATIONAL crop pairs remain supported; 0/0 is accepted as zero for compatibility with Rawler's DNG handling. Full fractional crop support remains open until pixel-edge rounding and resampling semantics are specified and tested.
+
+
+### RAW geometry API hardening — 2027-01-02
+
+- Completed: overflow-safe `RawGeometryTransform::is_output_pixel_valid` rectangle checks and a malformed-public-transform regression.
+- Still open: production graph-builder wiring, auditing preview/statistics/export consumers, GPU validity transport, real-camera pixel goldens, and independent native RAW color validation.
