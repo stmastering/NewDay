@@ -21,6 +21,12 @@ Audited revision: `main` at `6df86723441b259c715d086bf4d49554cb925150`.
 - PR #85 exact-head CI run `53020355660` passed on `bddf95f4bcb86df8af5793e280814f5f457b306d`. The current post-merge commit status endpoint has no individual check records and reports pending; do not claim post-merge CI is green.
 - Immediate priority remains a native Canon/Nikon/Sony camera-color path with explicit Rawler matrix semantics and per-camera golden-stage tests. Fail closed for insufficient metadata; do not copy DNG tag assumptions into proprietary RAW.
 
+## LibRaw metadata cross-check — diagnostic harness, run pending
+
+A bounded Windows workflow has been added to compare LibRaw 0.22.3 with Rawler on the same five SHA-pinned native RAW fixtures. It builds upstream `raw-identify` from the official Visual Studio solution and runs verbose identify-only metadata inspection; no image pixel develop/render is performed. The source commit is `cf02d66eb5c19d4e46df7aee0582e47a4918509a`.
+
+This experiment does not add a runtime dependency and does not establish that LibRaw metadata is more correct. Its purpose is to detect and explain decoder-specific differences in camera/mode identity, CFA, dimensions, WB, black/white levels, geometry and matrix provenance. Preserve source labels and field domains; do not merge or normalize matrix observations across backends without source-level proof. First Windows run is pending.
+
 # NewDay core readiness audit
 
 Date: 2026-12-31
