@@ -2,6 +2,12 @@ name: LibRaw native RAW metadata comparison
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/libraw-metadata-crosscheck-v1
+    paths:
+      - '.github/workflows/libraw-metadata-audit.yml'
+      - 'scripts/compare-libraw-metadata.ps1'
 
 permissions:
   contents: read
@@ -13,28 +19,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install pinned LibRaw 0.22.3
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build pinned LibRaw 0.22.3 raw-identify
         shell: pwsh
         run: |
-          $release = "https://api.github.com/repos/LibRaw/LibRaw/releases/tags/0.22.3"
-          $metadata = Invoke-RestMethod -Uri $release -Headers @{ "User-Agent" = "NewDay-LibRaw-audit" }
-          if ($metadata.tag_name -ne "0.22.3" -or $metadata.draft -or $metadata.prerelease) {
-            throw "Unexpected LibRaw release metadata"
-          }
-          $archive = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3.zip"
-          Invoke-WebRequest -Uri $metadata.zipball_url -OutFile $archive -TimeoutSec 300
-          $extract = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3"
+          $commit = "cf02d66eb5c19d4e46df7aee0582e47a4918509a"
+          $archive = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3-$commit.zip"
+          Invoke-WebRequest -Uri "https://api.github.com/repos/LibRaw/LibRaw/zipball/$commit" -OutFile $archive -TimeoutSec 300 -Headers @{ "User-Agent" = "NewDay-LibRaw-audit" }
+          $extract = Join-Path $env:RUNNER_TEMP "LibRaw-0.22.3-$commit"
           Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
           $source = Get-ChildItem -LiteralPath $extract -Directory | Select-Object -First 1
           if (-not $source) { throw "LibRaw source archive did not extract" }
-          cmake -S $source.FullName -B (Join-Path $source.FullName "build") -DCMAKE_BUILD_TYPE=Release -DBUILD_EXAMPLES=ON -DBUILD_EXAMPLES_LIBRAW=ON -DBUILD_SHARED_LIBS=OFF -DENABLE_OPENMP=OFF
-          if ($LASTEXITCODE -ne 0) { throw "LibRaw CMake configure failed" }
-          cmake --build (Join-Path $source.FullName "build") --config Release --target dcraw_emu
-          if ($LASTEXITCODE -ne 0) { throw "LibRaw dcraw_emu build failed" }
-          $exe = Get-ChildItem -LiteralPath (Join-Path $source.FullName "build") -Filter "dcraw_emu.exe" -Recurse | Select-Object -First 1
-          if (-not $exe) { throw "dcraw_emu.exe was not produced" }
-          "LIBRAW_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
-          "LIBRAW_SOURCE=$($source.FullName)" >> $env:GITHUB_ENV
+          msbuild (Join-Path $source.FullName "LibRaw.sln") /m /t:libraw,raw-identify /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0
+          if ($LASTEXITCODE -ne 0) { throw "LibRaw 0.22.3 Visual Studio build failed" }
+          $exe = Join-Path $source.FullName "buildfiles\release-x86_64\raw-identify.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "LibRaw raw-identify.exe was not produced at $exe" }
+          "LIBRAW_EXE=$exe" >> $env:GITHUB_ENV
+          "LIBRAW_SOURCE_COMMIT=$commit" >> $env:GITHUB_ENV
 
       - name: Download and verify the five pinned CC0 fixtures
         shell: pwsh
