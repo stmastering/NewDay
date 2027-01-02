@@ -1,3 +1,10 @@
+## Latest geometry regression — 2027-01-02
+
+- Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
+- The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
+- This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
+- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
 Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
@@ -36,7 +43,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - Unknown orientation, invalid/out-of-bounds rectangles, dimension mismatch and ambiguous crop/active-area relationships are rejected.
 - Unit coverage exercises all eight pixel permutations, non-zero crop origins, sensor mapping, mask overlap and invalid inputs.
 - Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed on this code head. Formatting, isolated cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check/tests and five-camera smoke validation succeeded.
-- Remaining geometry work: independently cross-validate Rawler's rational DefaultCrop interpretation against reference fixtures and a wider camera corpus, define a consumer-facing mask representation for partial overlaps, and add real-camera asymmetric geometry fixtures. Neutral/chart color goldens remain a separate mandatory gate.
+- Remaining geometry work: define a consumer-facing mask representation for partial overlaps and add real-camera asymmetric geometry fixtures. Fractional/sub-pixel crop support remains deferred pending an explicit pixel-edge/resampling contract and independent reference fixtures. Neutral/chart color goldens remain a separate mandatory gate.
 
 ## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
@@ -45,7 +52,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New Windows five-camera geometry metadata audit `53307631360` passed; exact-head Rust/GPU CI for the latest formatting-only commit is running. Next gate: independently validate rational crop rounding, extend real-camera asymmetric geometry fixtures and retain neutral/chart tests as the color-accuracy gate.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1`; PR #92 remains open. Rust/GPU CI and five-camera metadata validation passed on source commit `0548c8a5cfb6e686e4480d5823d3b7131c7f7f7b`; the subsequent change adds a synthetic all-orientation/non-zero-crop pixel regression and awaits CI. Next gates: expand real-camera asymmetric geometry fixtures, define partial-mask output semantics, and retain neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 
