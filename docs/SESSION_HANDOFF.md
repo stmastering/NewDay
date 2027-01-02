@@ -1169,3 +1169,14 @@ The profile branch remains an experimental scene-linear RAW pipeline. The next r
 - Added regression coverage for malformed mask rectangles and output bounds.
 - Documentation synchronized in `RAW_PIPELINE.md`, `CORE_READINESS_AUDIT.md`, `ROADMAP.md`, `CHANGELOG.md` and this handoff.
 - Next: verify exact-head Rust/GPU CI, then continue production graph-builder integration and downstream validity-consumer audit. PR #92 remains open; do not merge while the remaining correctness gates are open.
+
+
+## Authoritative continuation state — 2027-01-02 (PR #92 merged)
+
+- Repository: `stmastering/NewDay`; `main` now points to squash merge `133f81d8c86f492504e6882db1084a87c1ae8938` (PR #92).
+- PR #92 merged after exact-head Rust/GPU workflow `53340550823` passed all steps, including workspace tests, Clippy and GPU feature checks/tests; Canon/Nikon/Sony fixture workflow `53340550785` passed.
+- CPU RAW validity propagation is merged: developed RAW images expose an output validity plane; `DevelopedRawTileSource` transfers it to CPU tiles; CPU ROI crops/cache serialization preserve it; graph outputs intersect upstream validity; neighborhood consumers have a validity-aware sampling API.
+- GPU masked input remains intentionally fail-closed. Current GPU resident allocations and resident cache carry RGBA only; do not enable masked input on GPU until a separate validity resource is transported through upload, dispatch, cache, readback and lifetime management.
+- The repository currently has no desktop application crate or production graph builder. Therefore do not describe the RAW source adapter as wired into a desktop UI. The next product milestone remains the application shell after core validity and color contracts are sufficiently stable.
+- Active branch: `work/gpu-validity-plane-v1`, created from the merged `main`. Next task: implement GPU validity-plane transport while retaining the current safe fail-closed behavior until complete.
+- Native RAW neutral/chart color validation remains open; five camera fixtures currently validate decode/metadata geometry, not independent colorimetric accuracy.
