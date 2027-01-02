@@ -117,7 +117,9 @@ impl GpuValidityPlane {
     /// descriptor and must register it with the matching device residency owner.
     pub fn upload(&self, backend: &dyn GpuBackend) -> Result<GpuBufferDescriptor, GpuError> {
         let layout = self.layout()?;
-        backend.capabilities().validate_storage_bytes(layout.byte_len()?)?;
+        backend
+            .capabilities()
+            .validate_storage_bytes(layout.byte_len()?)?;
         let descriptor = backend.upload(layout, &self.bytes)?;
         if descriptor.layout != layout
             || descriptor.adapter != backend.adapter_id()
@@ -162,8 +164,8 @@ mod tests {
 
     #[test]
     fn encodes_and_queries_row_major_validity_without_alpha() {
-        let plane = GpuValidityPlane::from_bools(3, 2, &[true, false, true, false, true, false])
-            .unwrap();
+        let plane =
+            GpuValidityPlane::from_bools(3, 2, &[true, false, true, false, true, false]).unwrap();
         assert_eq!(plane.layout().unwrap().format, GpuPixelFormat::R32Float);
         assert_eq!(plane.is_valid(0, 0), Some(true));
         assert_eq!(plane.is_valid(1, 0), Some(false));
