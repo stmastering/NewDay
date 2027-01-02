@@ -3,6 +3,7 @@ name = "newday-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 description = "Typed image-pipeline contracts and deterministic processing graph for NewDay"
 
 [lib]
