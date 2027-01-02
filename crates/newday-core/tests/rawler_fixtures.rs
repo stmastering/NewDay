@@ -271,6 +271,22 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
                 path.display()
             )
         });
+        #[cfg(feature = "native-raw-develop")]
+        let native_result = newday_core::raw_develop::develop_native_raw_frame(
+            &frame,
+            newday_core::raw_develop::RawDevelopSettings::default(),
+        )
+        .unwrap_or_else(|error| panic!("{}: native profile develop failed: {error}", path.display()));
+
+        #[cfg(feature = "native-raw-develop")]
+        assert!(
+            native_result.image.pixels().iter().flatten().all(|value| value.is_finite())
+                && native_result.camera_to_working.iter().flatten().all(|value| value.is_finite())
+                && native_result.white_balance_coefficients.iter().all(|value| value.is_finite()),
+            "{}: native develop returned non-finite output",
+            path.display()
+        );
+
         let source_wb = raw_image.wb_coeffs;
         let source_wb_valid_rgb = source_wb[..3]
             .iter()
@@ -334,6 +350,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
         } else {
             "absent_or_invalid"
         };
+        #[cfg(feature = "native-raw-develop")]
+        let native_profile_status = "developed_scene_linear";
+        #[cfg(not(feature = "native-raw-develop"))]
+        let native_profile_status = "feature_not_enabled";
         let matrix_report = metadata
             .color_matrices
             .iter()
@@ -351,7 +371,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             camera_real_bps, camera_declared_bps, camera_mode, plane_color, camera_model_key,
             metadata.components_per_pixel, frame.samples.len(), min, max, cfa, source_wb,
             source_wb_valid_rgb, source_wb_valid_rgbe, source_wb_extra_unused,
-            metadata.camera_white_balance, metadata.white_balance_rgb_applicable, wb_status,
+            metadata.camera_white_balance, metadata.white_balance_rgb_applicable, wb_status, native_profile_status,
             metadata.xyz_to_camera, xyz_to_camera_nonzero, source_matrix_illuminants, matrix_report, matrix_shapes, matrix_health,
             metadata.black_levels.width, metadata.black_levels.height, metadata.black_levels.components, metadata.black_levels.values,
             metadata.white_levels.width, metadata.white_levels.height, metadata.white_levels.components, metadata.white_levels.values,
