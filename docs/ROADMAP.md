@@ -741,3 +741,10 @@ This is a post-demosaic linear-image stage only. It does not change RAW sensor n
 - [ ] Define how downstream masks, ROI, cache keys and export metadata consume `GeometryTransform`.
 
 The new stage is integrated but not yet CI-validated on the current head; it does not make the RAW editor display/export-complete. Real-camera geometry golden fixtures remain outstanding.
+
+## CI workflow cleanup — 2027-01-02
+
+- [x] Remove the always-true scope/output gate; all validation steps now run directly and visibly.
+- [x] Add a shared Windows Rust build cache to reduce repeated dependency and compilation work.
+- [x] Keep formatting, the isolated cancellation regression, feature-isolated DNG check, serial workspace tests, Clippy and GPU checks as separate diagnostic steps.
+- [ ] Verify the optimized workflow on the final branch head before merging.
