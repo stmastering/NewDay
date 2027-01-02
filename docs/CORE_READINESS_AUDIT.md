@@ -1,3 +1,15 @@
+## Native RAW profile adapter v1 — exact-head validation (2027-01-02)
+
+Implementation branch: `work/native-camera-profile-v1`, code head `e2963f26c8f2347793c1884f6d5ef1a851944fec` (not yet merged). Main remains on PR #89 documentation sync commit `59abfbf84de86c5c84bff89e20110824df9b25cb`; the native feature is not in `main`.
+
+- Exact-head Windows Rust/GPU CI `53244690031` passed: formatting, isolated cancellation regression, workspace tests (including native profile and manual/As Shot WB tests), Clippy, GPU feature check and GPU feature tests.
+- Exact-head five-camera Windows fixture workflow `53244690017` passed; artifact `18444182894` records `NATIVE_PROFILE_STATUS=developed_scene_linear`, `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five target files.
+- The native adapter consumes only Rawler camera-database `RawColorMatrix` records explicitly keyed A(17) and D65(21), with per-matrix provenance checks and strict one-plane RGB Bayer CFA validation. Duplicate, missing or additional illuminants fail closed.
+- The separate `native-raw-develop` feature creates a dual-illuminant profile and provides `develop_native_raw_frame` / `develop_native_raw_path`; it does not modify or replace the DNG-only `develop_dng_*` entry points.
+- As Shot WB requires validated RGB gains. Manual Kelvin/Duv does not require those gains. Both paths apply sensor-domain WB before demosaic and return finite, unclipped scene-linear working RGB in current smoke tests.
+- The Windows native fixture tests decode the full file but develop only a row-preserving 128×128 top-left sensor crop. This is path/wiring coverage, not full-resolution color accuracy.
+- Rawler 0.8.0 and LibRaw 0.22.3 both decode the five same SHA-pinned files; their D65 matrix values agree to within ~`4e-8` maximum absolute delta on these fixtures. This independent numerical agreement does not replace neutral/chart validation.
+- Remaining gaps: per-camera neutral/chart golden images, D60 two-green WB parity (about `0.001319` normalized G1/G2 discrepancy), additional camera bodies, firmware/compression modes, active-area/masked-pixel/crop/orientation integration and raster/ICC export.
 ## Native RAW audit results — 2027-01-01
 
 The five target fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) all decode successfully to one-plane RGGB Bayer frames. Rawler supplies finite positive RGB WB gains in RGBE layout; its fourth E slot is `NaN` because these samples contain no fourth color plane. NewDay now validates the first three gains and explicitly validates the single-plane `[R,G,B]` plane mapping before marking WB applicable. The final per-camera report confirms `WB_STATUS=present` and `WB_NEW_DAY_WB_RGB_APPLICABLE=true` for all five.
@@ -29,11 +41,11 @@ Purpose: establish the real maturity of the image core and finish it as a depend
 
 ## Executive verdict
 
-**Status: early engine alpha / research-grade foundations; not yet a usable RAW-development core.**
+**Status: early engine alpha / research-grade foundations; DNG path in main, native profile path validated on a separate opt-in branch.**
 
 The repository contains substantial, real infrastructure: RAW sensor contracts and decoding, Bayer demosaic references, a guarded DNG color adapter, ICC primitives, raster decoding, CPU graph/ROI/cache foundations, and a sizeable wgpu resource/runtime subsystem. However, the critical product path is not yet demonstrated end to end on a native Canon, Nikon or Sony RAW file.
 
-The most important gap is not another allocator, graph planner or GPU executor. A first DNG-only CPU develop path now exists, but the native Canon/Nikon/Sony image-development path is still missing: decoded proprietary RAW must become correctly characterized, editable, previewable and exportable imagery with measured image-quality parity.
+The most important gap is still measured image-quality parity. In addition to the DNG-only CPU path in `main`, a separate native Canon/Nikon/Sony profile/develop path has now passed exact-head code and five-file smoke checks on a work branch. It is not yet merged, and the smoke tests validate finite scene-linear output rather than color accuracy, full-resolution behavior, editability, preview responsiveness or export.
 
 Do not describe the core as complete based on passing unit tests or fixture decode tests. Decode-contract validation, color-matrix parity and GPU resource-lifetime tests prove narrow contracts only.
 
