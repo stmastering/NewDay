@@ -178,13 +178,13 @@ pub fn apply_geometry(
     image: &LinearRgbImage,
     settings: GeometrySettings,
 ) -> Result<(LinearRgbImage, GeometryTransform), GeometryError> {
+    let width = image.width();
+    let height = image.height();
     // Validate masked-area metadata independently of the visible crop. These
     // rectangles remain in sensor coordinates and must not redefine image bounds.
     for area in &settings.masked_areas {
         area.validate_within(width, height)?;
     }
-    let width = image.width();
-    let height = image.height();
     if width == 0 || height == 0 {
         return Err(GeometryError::EmptyRectangle);
     }
