@@ -30,6 +30,14 @@ The pinned Rawler 0.8.0 source at commit `ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668
 - Rawler's WB decoder paths are format-specific. The current five-file audit establishes usable RGB gains for these samples, but it does not prove that the matrix table and WB convention form a complete camera characterization.
 
 The native RAW path therefore remains decode/metadata plus validated RGB WB extraction only. Do not feed camera database arrays into the DNG-only `rawcolor` constructor, do not choose a matrix by hash-map iteration order, and do not claim native camera rendering. Next step is a diagnostic comparison against LibRaw 0.22.3 on the exact same SHA-pinned files, followed by neutral/chart golden tests before any transform is enabled.
+## LibRaw 0.22.3 diagnostic comparison — harness added, first run pending
+
+A separate Windows Actions workflow builds LibRaw 0.22.3 from pinned source commit `cf02d66eb5c19d4e46df7aee0582e47a4918509a` using the upstream Visual Studio solution, then runs the upstream `raw-identify -v` utility against the same five SHA-verified fixtures used by the Rawler audit. Upstream's verbose identify path calls `adjust_sizes_info_only()`; it reports metadata and does not unpack/develop the image pixels.
+
+The output is diagnostic evidence only. Keep LibRaw's `cam_mul` (as-shot multipliers), `pre_mul` (derived multipliers), `cam_xyz` (XYZ→camera), `rgb_cam` (camera→RGB), and DNG-specific color records as distinct fields with their original labels. Do not equate any of these with Rawler's camera-database `color_matrix`, assume a common WB domain, or normalize/interpolate matrices until source paths and conventions are independently verified.
+
+LibRaw's upstream distribution offers LGPL-2.1 or CDDL-1.0. This workflow builds a temporary diagnostic executable only; no LibRaw crate, DLL, static library, code or binary is linked into NewDay or shipped in the installer. The first Windows result is pending. A successful identify run still proves metadata availability only, not camera-color accuracy.
+
 ## Required stages
 
 1. Container parsing and metadata extraction.
