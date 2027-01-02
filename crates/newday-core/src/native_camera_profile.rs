@@ -179,8 +179,12 @@ mod tests {
     #[test]
     fn builds_profile_from_explicit_illuminant_keys() {
         let profile = build_native_camera_profile(&metadata()).unwrap();
-        assert_eq!(profile.primary.illuminant, rawcolor::camera::CalibrationIlluminant::StandardA);
-        assert_eq!(profile.secondary.unwrap().illuminant, rawcolor::camera::CalibrationIlluminant::D65);
+        let secondary = profile.secondary.as_ref().unwrap();
+        // DNG code 17/21 are converted to custom Planckian chromaticities at
+        // their nominal temperatures by the shared Adobe DNG temperature helper.
+        assert_ne!(profile.primary.illuminant, secondary.illuminant);
+        assert!((profile.primary_weight(2850.0) - 1.0).abs() < 1e-8);
+        assert!(profile.primary_weight(6500.0).abs() < 1e-8);
     }
 
     #[test]
