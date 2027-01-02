@@ -1092,6 +1092,6 @@ The profile branch remains an experimental scene-linear RAW pipeline. The next r
 
 - Full Rust core CI and the Windows target-camera fixture workflow both passed on the preceding branch head; see runs `53308538049` and `53308538070`.
 - Audited pinned Rawler 0.8.0 source at `ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668b7`. Its DNG crop path uses `Rational -> usize` via `f32` then integer cast; fractional values truncate (3/2 → 1). Zero denominator values can yield misleading integer casts.
-- NewDay now rejects fractional, malformed, incomplete and non-zero/zero DNG crop rationals before applying integer-pixel geometry. Integral SHORT/LONG/RATIONAL pairs remain accepted; 0/0 is treated as zero for compatibility. Tests pin both dependency behavior and NewDay's fail-closed guard.
+- NewDay now rejects fractional, malformed, incomplete and zero-denominator DNG crop rationals before applying integer-pixel geometry. Integral SHORT/LONG/RATIONAL pairs remain accepted. RawSpeed independently rejects fractional and zero-denominator crop rationals, supporting this fail-closed policy. Tests pin both dependency behavior and NewDay's fail-closed guard.
 - This does not implement fractional/sub-pixel crop. That requires an explicit pixel-edge and resampling contract, plus independent fixtures. Keep PR #92 open until CI for the new guard passes.
 - Current branch: `work/native-raw-geometry-v1`. Do not merge based on the earlier green runs; they predate this change. Re-run Rust/GPU CI and target-camera fixtures on the new head.
