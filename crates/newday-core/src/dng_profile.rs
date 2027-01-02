@@ -857,4 +857,114 @@ mod tests {
             })
         ));
     }
+    #[test]
+    fn resolves_default_crop_relative_to_active_area() {
+        let tags = vec![
+            tag(
+                DEFAULT_CROP_ORIGIN,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 5, denominator: 1 },
+                    RawRational { numerator: 10, denominator: 1 },
+                ]),
+            ),
+            tag(
+                DEFAULT_CROP_SIZE,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 100, denominator: 1 },
+                    RawRational { numerator: 50, denominator: 1 },
+                ]),
+            ),
+        ];
+        let active = RawRect { x: 3, y: 4, width: 200, height: 150 };
+        assert_eq!(
+            default_crop_rect(&tags, Some(active), 400, 300).unwrap(),
+            Some(RawRect { x: 8, y: 14, width: 100, height: 50 })
+        );
+    }
+
+    #[test]
+    fn default_crop_without_tags_uses_none_and_partial_pair_is_rejected() {
+        assert_eq!(default_crop_rect(&[], None, 100, 80).unwrap(), None);
+        let partial = vec![tag(
+            DEFAULT_CROP_ORIGIN,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 1, denominator: 1 },
+                RawRational { numerator: 2, denominator: 1 },
+            ]),
+        )];
+        assert_eq!(
+            default_crop_rect(&partial, None, 100, 80),
+            Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE))
+        );
+    }
+
+    #[test]
+    fn default_crop_rejects_fractional_and_out_of_active_area_rectangles() {
+        let fractional = vec![
+            tag(
+                DEFAULT_CROP_ORIGIN,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 1, denominator: 2 },
+                    RawRational { numerator: 0, denominator: 1 },
+                ]),
+            ),
+            tag(
+                DEFAULT_CROP_SIZE,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 10, denominator: 1 },
+                    RawRational { numerator: 10, denominator: 1 },
+                ]),
+            ),
+        ];
+        assert_eq!(
+            default_crop_rect(&fractional, None, 100, 80),
+            Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_ORIGIN))
+        );
+
+        let outside = vec![
+            tag(
+                DEFAULT_CROP_ORIGIN,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 95, denominator: 1 },
+                    RawRational { numerator: 0, denominator: 1 },
+                ]),
+            ),
+            tag(
+                DEFAULT_CROP_SIZE,
+                RawDngTagValue::Rational(vec![
+                    RawRational { numerator: 10, denominator: 1 },
+                    RawRational { numerator: 10, denominator: 1 },
+                ]),
+            ),
+        ];
+        let active = RawRect { x: 10, y: 10, width: 100, height: 60 };
+        assert_eq!(
+            default_crop_rect(&outside, Some(active), 200, 100),
+            Err(DngProfileError::InvalidCropMetadata(DEFAULT_CROP_SIZE))
+        );
+    }
+
+    #[test]
+    fn default_crop_rejects_duplicate_tags() {
+        let origin = tag(
+            DEFAULT_CROP_ORIGIN,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 0, denominator: 1 },
+                RawRational { numerator: 0, denominator: 1 },
+            ]),
+        );
+        let size = tag(
+            DEFAULT_CROP_SIZE,
+            RawDngTagValue::Rational(vec![
+                RawRational { numerator: 20, denominator: 1 },
+                RawRational { numerator: 20, denominator: 1 },
+            ]),
+        );
+        assert_eq!(
+            default_crop_rect(&[origin.clone(), origin, size], None, 100, 80),
+            Err(DngProfileError::DuplicateTag(DEFAULT_CROP_ORIGIN))
+        );
+    }
+
+
 }
