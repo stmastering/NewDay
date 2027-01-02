@@ -212,3 +212,26 @@ This is deliberately scoped to three-plane DNG Bayer inputs. It does **not** yet
 - The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
+
+## Next implementation decision — stage ordering
+
+The existing contracts already preserve sensor metadata needed by downstream geometry handling: `active_area`, `recommended_crop`, `masked_areas` and EXIF `orientation` are captured in `RawMetadata`. However, the current `develop_dng_frame` and `develop_native_raw_frame` paths only normalize/demosaic/convert/expose; they do not consume those geometry fields. Keep the decoded sensor buffer and its coordinates immutable.
+
+Implement geometry as a separate, testable post-demosaic stage before any display/export transform:
+1. Validate rectangles with checked arithmetic against the decoded sensor dimensions; reject zero-sized, overflowing or out-of-bounds active/crop regions instead of clamping silently.
+2. Intersect the sensor image with ActiveArea. Keep masked optical-black rectangles in sensor coordinates and exclude them from visible image data; they must not be reinterpreted as crop rectangles.
+3. Apply the DNG DefaultCropOrigin/DefaultCropSize or decoder recommended crop only after ActiveArea coordinate translation is proven; retain a provenance field identifying which metadata supplied the crop.
+4. Apply all eight EXIF orientation states with lossless pixel permutation and width/height swap for transpose/90/transverse/270. Do not rewrite sensor metadata in-place.
+5. Return a geometry transform record mapping output coordinates back to sensor coordinates so ROI, masks, cache identity, and export metadata stay consistent.
+
+Do not apply these transforms inside the RAW decoder adapter or before black-level/white-level normalization. Bayer demosaic requires the original CFA phase and sensor-neighbor halo; early cropping can shift the CFA origin or truncate edge neighborhoods. For future ROI processing, propagate the requested output ROI through the geometry transform and add the demosaic halo in sensor coordinates.
+
+## Required geometry tests
+
+- Every supported rectangle edge, empty, overflow, negative-source conversion and out-of-bounds case fails or succeeds explicitly.
+- Non-zero ActiveArea origin maps crop/mask coordinates correctly.
+- Crop and all orientation variants have asymmetric test patterns proving exact pixel order, output dimensions and inverse sensor mapping.
+- A 2x2 Bayer fixture demonstrates that crop-before-demosaic is not equivalent to sensor-domain demosaic-then-crop when crop origin changes CFA phase.
+- Masked-area exclusion does not alter visible image bounds except where a documented active-area rule requires it.
+- DNG DefaultCrop and decoder RecommendedCrop conflicts follow a documented deterministic precedence and are reported, not silently merged.
+
