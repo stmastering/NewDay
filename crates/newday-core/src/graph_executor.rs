@@ -46,7 +46,11 @@ impl TileRgba32f {
             }
         }
         let validity = vec![1; expected];
-        Ok(Self { roi, pixels, validity })
+        Ok(Self {
+            roi,
+            pixels,
+            validity,
+        })
     }
 
     /// Construct a tile with an explicit per-pixel validity plane.
@@ -79,7 +83,11 @@ impl TileRgba32f {
                 }
             }
         }
-        Ok(Self { roi, pixels, validity })
+        Ok(Self {
+            roi,
+            pixels,
+            validity,
+        })
     }
 
     pub fn width(&self) -> u32 {
@@ -118,17 +126,22 @@ impl TileRgba32f {
         self.validity.get(index).map(|value| *value != 0)
     }
 
-    fn apply_input_validity(
-        &mut self,
-        inputs: &[TileInput],
-    ) -> Result<(), TileExecutionError> {
+    fn apply_input_validity(&mut self, inputs: &[TileInput]) -> Result<(), TileExecutionError> {
         if inputs.is_empty() {
             return Ok(());
         }
         for local_y in 0..self.roi.height {
             for local_x in 0..self.roi.width {
-                let x = self.roi.x.checked_add(local_x).ok_or(TileExecutionError::SizeOverflow)?;
-                let y = self.roi.y.checked_add(local_y).ok_or(TileExecutionError::SizeOverflow)?;
+                let x = self
+                    .roi
+                    .x
+                    .checked_add(local_x)
+                    .ok_or(TileExecutionError::SizeOverflow)?;
+                let y = self
+                    .roi
+                    .y
+                    .checked_add(local_y)
+                    .ok_or(TileExecutionError::SizeOverflow)?;
                 let index = local_y as usize * self.roi.width as usize + local_x as usize;
                 // Preserve invalidity introduced by the operation itself, then intersect
                 // it with every upstream validity plane.
@@ -252,8 +265,12 @@ impl TileRgba32f {
 
     fn from_cache_bytes(roi: Roi, bytes: &[u8]) -> Result<Self, TileExecutionError> {
         let pixels = tile_pixel_count(roi)?;
-        let pixel_bytes = pixels.checked_mul(16).ok_or(TileExecutionError::SizeOverflow)?;
-        let expected = pixel_bytes.checked_add(pixels).ok_or(TileExecutionError::SizeOverflow)?;
+        let pixel_bytes = pixels
+            .checked_mul(16)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let expected = pixel_bytes
+            .checked_add(pixels)
+            .ok_or(TileExecutionError::SizeOverflow)?;
         if bytes.len() != expected {
             return Err(TileExecutionError::InvalidTileLength {
                 expected,
@@ -4162,13 +4179,28 @@ mod tests {
 
     #[test]
     fn tile_validity_survives_cache_roundtrip_and_roi_crop() {
-        let roi = Roi { x: 10, y: 20, width: 3, height: 2, scale_milli: 1000 };
+        let roi = Roi {
+            x: 10,
+            y: 20,
+            width: 3,
+            height: 2,
+            scale_milli: 1000,
+        };
         let tile = TileRgba32f::new_with_validity(
             roi,
             vec![[0.0, 0.0, 0.0, 1.0]; 6],
             vec![1, 0, 1, 1, 1, 0],
-        ).unwrap();
-        let cropped = tile.crop_to(Roi { x: 11, y: 20, width: 2, height: 2, scale_milli: 1000 }).unwrap();
+        )
+        .unwrap();
+        let cropped = tile
+            .crop_to(Roi {
+                x: 11,
+                y: 20,
+                width: 2,
+                height: 2,
+                scale_milli: 1000,
+            })
+            .unwrap();
         assert_eq!(cropped.validity(), &[0, 1, 1, 0]);
         let encoded = cropped.to_cache_bytes().unwrap();
         let decoded = TileRgba32f::from_cache_bytes(cropped.roi, &encoded).unwrap();
@@ -4178,14 +4210,24 @@ mod tests {
 
     #[test]
     fn cpu_graph_propagates_invalidity_from_inputs_to_output() {
-        let roi = Roi { x: 0, y: 0, width: 2, height: 1, scale_milli: 1000 };
+        let roi = Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+            scale_milli: 1000,
+        };
         let source = TileRgba32f::new_with_validity(
             roi,
             vec![[0.2, 0.3, 0.4, 1.0]; 2],
             vec![1, 0],
-        ).unwrap();
+        )
+        .unwrap();
         let mut output = TileRgba32f::new(roi, vec![[0.4, 0.6, 0.8, 1.0]; 2]).unwrap();
-        let input = TileInput { node: NodeId(1), image: source };
+        let input = TileInput {
+            node: NodeId(1),
+            image: source,
+        };
         output.apply_input_validity(&[input]).unwrap();
         assert_eq!(output.validity(), &[1, 0]);
         assert_eq!(output.is_pixel_valid(1, 0), Some(false));
@@ -4193,7 +4235,13 @@ mod tests {
 
     #[test]
     fn validity_plane_rejects_malformed_length_and_values() {
-        let roi = Roi { x: 0, y: 0, width: 2, height: 1, scale_milli: 1000 };
+        let roi = Roi {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+            scale_milli: 1000,
+        };
         assert!(matches!(
             TileRgba32f::new_with_validity(roi, vec![[0.0; 4]; 2], vec![1]),
             Err(TileExecutionError::InvalidValidityLength { .. })
