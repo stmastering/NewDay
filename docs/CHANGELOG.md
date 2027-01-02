@@ -1,3 +1,10 @@
+## Metadata-only RAW geometry resolver — 2027-01-02
+
+- Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
+- The full-resolution Canon/Nikon/Sony and Nikon D850 fixture tests now exercise this resolver on actual decoded camera metadata, then validate first/last output-pixel sensor mapping. This closes the previous gap where only a bounded tile with geometry metadata cleared was smoke-developed.
+- `RawGeometryCropSource::DngDefaultCrop` distinguishes a Rawler crop backed by both DNG tags 50719/50720 from a generic decoder crop.
+- This remains metadata/geometry validation, not a colorimetric or full-resolution pixel-rendering golden. The actual RAW develop smoke path remains bounded to 128×128.
+
 ## 2027-01-02 — Preserve DNG default crop tags
 
 - Extended Rawler TIFF metadata extraction to retain DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) as typed tag values.

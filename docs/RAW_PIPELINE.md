@@ -1,3 +1,10 @@
+## Metadata-only RAW geometry resolver — 2027-01-02
+
+- Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
+- The full-resolution Canon/Nikon/Sony and Nikon D850 fixture tests now exercise this resolver on actual decoded camera metadata, then validate first/last output-pixel sensor mapping. This closes the previous gap where only a bounded tile with geometry metadata cleared was smoke-developed.
+- `RawGeometryCropSource::DngDefaultCrop` distinguishes a Rawler crop backed by both DNG tags 50719/50720 from a generic decoder crop.
+- This remains metadata/geometry validation, not a colorimetric or full-resolution pixel-rendering golden. The actual RAW develop smoke path remains bounded to 128×128.
+
 ## DNG default crop metadata — typed preservation (2027-01-02)
 
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
@@ -13,6 +20,7 @@ The separate `raw_geometry::apply_raw_geometry` stage is implemented on `work/na
 - Rawler RecommendedCrop is interpreted as an absolute decoded-sensor rectangle and accepted only if valid and fully contained by ActiveArea. Its source is retained in `RawGeometryTransform`. For DNG, tags 50719/50720 are preserved in `RawDngTag`; Rawler resolves DefaultCropOrigin relative to ActiveArea and exposes the absolute crop rectangle. NewDay does not yet independently reproduce Rawler's rational-to-pixel rounding.
 - All eight EXIF orientations are lossless pixel permutations. Transpose/90/transverse/270 swap output dimensions.
 - The transform maps every output coordinate back to immutable decoded sensor coordinates.
+- `resolve_raw_geometry` exposes the same checked metadata contract independently of pixel allocation; target camera fixture tests use it against full-resolution metadata.
 - DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) are preserved with original TIFF value types. Rawler interprets the origin relative to ActiveArea and produces `crop_area`; NewDay currently consumes that absolute rectangle rather than duplicating Rawler's rational rounding.
 - Masked areas stay in sensor coordinates. A mask intersecting the visible region causes a fail-closed error; it is never silently treated as a crop.
 - Unknown orientation, invalid rectangles, dimension mismatch and crop/ActiveArea conflicts are rejected.

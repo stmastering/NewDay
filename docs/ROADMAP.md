@@ -1,3 +1,10 @@
+## Metadata-only RAW geometry resolver — 2027-01-02
+
+- Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
+- The full-resolution Canon/Nikon/Sony and Nikon D850 fixture tests now exercise this resolver on actual decoded camera metadata, then validate first/last output-pixel sensor mapping. This closes the previous gap where only a bounded tile with geometry metadata cleared was smoke-developed.
+- `RawGeometryCropSource::DngDefaultCrop` distinguishes a Rawler crop backed by both DNG tags 50719/50720 from a generic decoder crop.
+- This remains metadata/geometry validation, not a colorimetric or full-resolution pixel-rendering golden. The actual RAW develop smoke path remains bounded to 128×128.
+
 ## DNG default crop metadata — typed preservation (2027-01-02)
 
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
@@ -24,7 +31,7 @@
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New exact-head Rust/GPU and Windows fixture CI are running. Next gate: independently validate rational crop rounding and broaden real-camera geometry coverage; retain neutral/chart tests as the color-accuracy gate.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `b27e4ea26127d974139759c761d93368c4362182`; DNG DefaultCropOrigin/Size are preserved as typed tags and interpreted by Rawler relative to ActiveArea. New exact-head Rust/GPU and Windows fixture CI are running. Next gate: independently validate rational crop rounding, extend real-camera asymmetric geometry fixtures and retain neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 

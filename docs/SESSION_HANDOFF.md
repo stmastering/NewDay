@@ -1,3 +1,10 @@
+## Metadata-only RAW geometry resolver — 2027-01-02
+
+- Split geometry validation from pixel permutation: `resolve_raw_geometry(&RawMetadata)` now computes the checked sensor region, crop provenance, output dimensions and output-to-sensor transform without allocating an RGB image.
+- The full-resolution Canon/Nikon/Sony and Nikon D850 fixture tests now exercise this resolver on actual decoded camera metadata, then validate first/last output-pixel sensor mapping. This closes the previous gap where only a bounded tile with geometry metadata cleared was smoke-developed.
+- `RawGeometryCropSource::DngDefaultCrop` distinguishes a Rawler crop backed by both DNG tags 50719/50720 from a generic decoder crop.
+- This remains metadata/geometry validation, not a colorimetric or full-resolution pixel-rendering golden. The actual RAW develop smoke path remains bounded to 128×128.
+
 ## DNG default crop metadata — typed preservation (2027-01-02)
 
 - The Rawler adapter now preserves DNG tags 50719 (`DefaultCropOrigin`) and 50720 (`DefaultCropSize`) in the typed `RawDngTag` list, including their original TIFF value types.
@@ -8,7 +15,7 @@
 ## Current authoritative status — 2027-01-02
 
 - PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.
-- Current geometry branch: `work/native-raw-geometry-v1`; latest head `b27e4ea26127d974139759c761d93368c4362182`. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
+- Current geometry branch: `work/native-raw-geometry-v1`; latest implementation includes `resolve_raw_geometry` and the full-resolution fixture geometry assertions. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
 - Exact-head Rust/GPU CI `53305363495` passed: formatting, cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check and GPU tests.
 - Exact-head Windows five-camera fixture CI `53305363513` passed and uploaded `target-camera-fixture-manifest`.
 - Geometry applies ActiveArea, checked Rawler RecommendedCrop and all eight EXIF orientations after demosaic. `DevelopedRawImage.geometry` maps output coordinates back to sensor coordinates. Mask overlap and ambiguous geometry fail closed.
@@ -62,7 +69,7 @@ Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1
 
 ## Immediate next engineering increment
 
-1. Parse DNG DefaultCropOrigin/DefaultCropSize with strict type, dimension and bounds checks; define precedence against Rawler RecommendedCrop.
+1. Build independent fractional-rational crop fixtures and verify Rawler's rounding, origin-relative-to-ActiveArea handling, bounds behavior and precedence against decoder-provided crops.
 2. Validate ActiveArea/RecommendedCrop coordinate semantics across more Canon, Nikon and Sony bodies and RAW modes, not only the current five pinned fixtures.
 3. Add a consumer-facing mask representation or a safe policy for partial masked-area overlaps; preserve sensor-coordinate provenance.
 4. Add asymmetric real-camera geometry fixtures for all eight orientations and non-zero crop origins, plus ROI-to-sensor mapping tests.
