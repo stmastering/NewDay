@@ -12,7 +12,7 @@
 - Implemented all eight EXIF orientation pixel permutations and output-to-sensor coordinate mapping.
 - Rejects unknown orientation, invalid geometry and masked-area overlap instead of silently shifting or exposing sensor margins.
 - Added asymmetric geometry tests. Exact-head Rust/GPU CI `53305363495` and five-camera Windows fixture CI `53305363513` passed.
-- DNG DefaultCropOrigin/DefaultCropSize parsing, partial mask representation and broader real-camera geometry goldens remain future work.
+- Independent validation of Rawler's rational DefaultCrop rounding, partial-mask representation and broader real-camera geometry goldens remain future work.
 
 ## 2027-01-02 — DNG isolation guard
 
