@@ -424,6 +424,17 @@ mod tests {
     }
 
     #[test]
+    fn pinned_rawler_rational_to_usize_truncates_fractional_crop_values() {
+        use rawler::formats::tiff::value::Rational;
+
+        // Rawler 0.8.0's TryFrom<Rational> implementation converts through f32
+        // and casts to usize, so 3/2 becomes 1 instead of preserving the fraction.
+        assert_eq!(usize::try_from(Rational::new(3, 2)).unwrap(), 1);
+        assert_eq!(usize::try_from(Rational::new(0, 0)).unwrap(), 0);
+        assert_eq!(usize::try_from(Rational::new(1, 0)).unwrap(), usize::MAX);
+    }
+
+    #[test]
     fn dng_tag_conversion_preserves_typed_payloads() {
         let rational = TiffValue::Rational(vec![
             rawler::formats::tiff::value::Rational::new(1, 0),
