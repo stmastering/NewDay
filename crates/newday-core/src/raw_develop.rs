@@ -13,6 +13,7 @@ use crate::{
     dng_color_adapter::{self, DngColorAdapterError},
     dng_profile::{self, DngProfileError, DngProfileMetadata},
     engine::{EngineError, LinearRgbImage},
+    raw_geometry::GeometryError,
     raw::{RawDecoder, RawError, RawFrame},
     rawler_adapter::RawlerDecoder,
 };
@@ -74,6 +75,7 @@ pub enum RawDevelopError {
     WhiteBalanceResolutionFailed,
     InvalidExposure,
     InvalidOutput(EngineError),
+    Geometry(GeometryError),
 }
 
 impl std::fmt::Display for RawDevelopError {
@@ -110,6 +112,12 @@ impl From<DngColorAdapterError> for RawDevelopError {
         Self::DngColor(value)
     }
 }
+impl From<GeometryError> for RawDevelopError {
+    fn from(value: GeometryError) -> Self {
+        Self::Geometry(value)
+    }
+}
+
 impl From<EngineError> for RawDevelopError {
     fn from(value: EngineError) -> Self {
         Self::InvalidOutput(value)
@@ -212,7 +220,7 @@ pub fn develop_native_raw_frame(
             orientation: frame.metadata.orientation,
         },
     )
-    .map_err(|_| RawDevelopError::InvalidOutput(EngineError::EmptyImage))?;
+    ?;
 
     Ok(DevelopedRawImage {
         image,
