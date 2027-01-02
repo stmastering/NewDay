@@ -305,9 +305,21 @@ impl GpuResidentAllocation {
         kind: GpuAllocationKind,
     ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
     {
-        self.inner
-            .allocation_budget
-            .reserve_layout(self.inner.descriptor.layout, kind)
+        self.reserve_sibling_layout(self.inner.descriptor.layout, kind)
+    }
+
+    /// Reserve a sibling resource with an explicitly selected format/layout.
+    ///
+    /// Paired resources such as RGBA pixels and an R32Float validity plane have
+    /// different physical layouts but share this allocation budget and device
+    /// lifetime. The reservation is acquired before the backend allocation.
+    pub(crate) fn reserve_sibling_layout(
+        &self,
+        layout: crate::gpu::GpuBufferLayout,
+        kind: GpuAllocationKind,
+    ) -> Result<GpuAllocationReservation, crate::gpu_allocation_budget::GpuAllocationAdmissionError>
+    {
+        self.inner.allocation_budget.reserve_layout(layout, kind)
     }
 
     pub(crate) fn create_sibling_allocation(
