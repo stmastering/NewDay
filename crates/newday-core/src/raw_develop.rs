@@ -666,7 +666,9 @@ mod tests {
             upstream_fingerprints: BTreeMap::from([(NodeId(1), [33; 32])]),
         };
 
-        let first = executor.execute(Arc::clone(&graph), request.clone()).unwrap();
+        let first = executor
+            .execute(Arc::clone(&graph), request.clone())
+            .unwrap();
         assert_eq!(first.tiles.len(), 1);
         assert_eq!(first.tiles[0].validity(), &[0, 1, 1, 1]);
         assert_eq!(first.tiles[0].pixels()[0], [0.1, 0.2, 0.3, 1.0]);
