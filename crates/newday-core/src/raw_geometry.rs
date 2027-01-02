@@ -390,8 +390,7 @@ mod tests {
 
             for y in 0..out.height() {
                 for x in 0..out.width() {
-                    let (sensor_x, sensor_y) =
-                        transform.output_to_sensor(x, y).unwrap();
+                    let (sensor_x, sensor_y) = transform.output_to_sensor(x, y).unwrap();
                     assert!((2..4).contains(&sensor_x));
                     assert!((1..4).contains(&sensor_y));
                     let expected = (sensor_y * 6 + sensor_x) as f32;
