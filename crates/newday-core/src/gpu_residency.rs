@@ -689,10 +689,7 @@ impl GpuResidentAllocationPair {
         {
             return Err(GpuResidentAllocationPairError::DifferentDimensions);
         }
-        Ok(Self {
-            primary,
-            secondary,
-        })
+        Ok(Self { primary, secondary })
     }
 
     pub fn primary(&self) -> &GpuResidentAllocation {
@@ -1390,10 +1387,8 @@ mod allocation_tests {
         let backend = MockBackend::new();
         let budget = Arc::new(GpuAllocationBudget::new(1024));
         let activity = Arc::new(GpuDeviceActivity::new());
-        let primary_layout =
-            GpuBufferLayout::tight(2, 2, GpuPixelFormat::Rgba32Float).unwrap();
-        let secondary_layout =
-            GpuBufferLayout::tight(2, 2, GpuPixelFormat::R32Float).unwrap();
+        let primary_layout = GpuBufferLayout::tight(2, 2, GpuPixelFormat::Rgba32Float).unwrap();
+        let secondary_layout = GpuBufferLayout::tight(2, 2, GpuPixelFormat::R32Float).unwrap();
 
         let mut primary_reservation = budget
             .reserve_layout(primary_layout, GpuAllocationKind::Upload)
