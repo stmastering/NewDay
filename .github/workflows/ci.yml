@@ -29,6 +29,7 @@ jobs:
         shell: pwsh
         run: |
           "run_rust=true" >> $env:GITHUB_OUTPUT
+
       - uses: dtolnay/rust-toolchain@stable
         if: steps.scope.outputs.run_rust == 'true'
         with:
