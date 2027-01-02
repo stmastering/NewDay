@@ -626,6 +626,98 @@ impl RetirementOwner {
     }
 }
 
+/// A validated pair of physical GPU allocations that form one logical tile resource.
+///
+/// The two planes may use different pixel formats, but must share the backend,
+/// adapter, device generation, device activity and allocation budget. Dimensions
+/// must match so the secondary plane addresses the same pixel grid as the primary.
+#[derive(Debug)]
+pub struct GpuResidentAllocationPair {
+    primary: GpuResidentAllocation,
+    secondary: GpuResidentAllocation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuResidentAllocationPairError {
+    SamePhysicalBuffer,
+    DifferentBackend,
+    DifferentAdapter,
+    DifferentDeviceGeneration,
+    DifferentDeviceActivity,
+    DifferentAllocationBudget,
+    DifferentDimensions,
+}
+
+impl std::fmt::Display for GpuResidentAllocationPairError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for GpuResidentAllocationPairError {}
+
+impl GpuResidentAllocationPair {
+    pub fn new(
+        primary: GpuResidentAllocation,
+        secondary: GpuResidentAllocation,
+    ) -> Result<Self, GpuResidentAllocationPairError> {
+        if primary.descriptor().id == secondary.descriptor().id {
+            return Err(GpuResidentAllocationPairError::SamePhysicalBuffer);
+        }
+        if !Arc::ptr_eq(primary.backend(), secondary.backend()) {
+            return Err(GpuResidentAllocationPairError::DifferentBackend);
+        }
+        if primary.adapter_id() != secondary.adapter_id() {
+            return Err(GpuResidentAllocationPairError::DifferentAdapter);
+        }
+        if primary.device_generation() != secondary.device_generation() {
+            return Err(GpuResidentAllocationPairError::DifferentDeviceGeneration);
+        }
+        if !Arc::ptr_eq(primary.device_activity(), secondary.device_activity()) {
+            return Err(GpuResidentAllocationPairError::DifferentDeviceActivity);
+        }
+        if !Arc::ptr_eq(
+            &primary.inner.allocation_budget,
+            &secondary.inner.allocation_budget,
+        ) {
+            return Err(GpuResidentAllocationPairError::DifferentAllocationBudget);
+        }
+        let primary_layout = primary.layout();
+        let secondary_layout = secondary.layout();
+        if primary_layout.width != secondary_layout.width
+            || primary_layout.height != secondary_layout.height
+        {
+            return Err(GpuResidentAllocationPairError::DifferentDimensions);
+        }
+        Ok(Self {
+            primary,
+            secondary,
+        })
+    }
+
+    pub fn primary(&self) -> &GpuResidentAllocation {
+        &self.primary
+    }
+
+    pub fn secondary(&self) -> &GpuResidentAllocation {
+        &self.secondary
+    }
+
+    /// Acquire both leases as one operation. If the second acquisition fails,
+    /// the first lease is dropped before the error is returned.
+    pub fn acquire_read_leases(
+        &self,
+    ) -> Result<(GpuResidentReadLease, GpuResidentReadLease), ResidencyError> {
+        let primary = self.primary.acquire_read_lease()?;
+        let secondary = self.secondary.acquire_read_lease()?;
+        Ok((primary, secondary))
+    }
+
+    pub fn into_allocations(self) -> (GpuResidentAllocation, GpuResidentAllocation) {
+        (self.primary, self.secondary)
+    }
+}
+
 /// Reader lease owns both the logical count and a strong physical-allocation handle.
 pub struct GpuResidentReadLease {
     // Drop the logical reference before the strong allocation handle, so the
