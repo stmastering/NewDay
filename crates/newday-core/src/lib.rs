@@ -434,6 +434,7 @@ pub mod raw {
             };
             if m.active_area.is_some_and(|a| !valid_area(a))
                 || m.recommended_crop.is_some_and(|a| !valid_area(a))
+                || m.dng_default_crop.is_some_and(|a| !valid_area(a))
                 || m.masked_areas.iter().any(|&a| !valid_area(a))
             {
                 return Err(RawError::InvalidArea);
