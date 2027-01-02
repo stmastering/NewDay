@@ -215,7 +215,7 @@ This is deliberately scoped to three-plane DNG Bayer inputs. It does **not** yet
 
 ## Next implementation decision — stage ordering
 
-The existing contracts already preserve sensor metadata needed by downstream geometry handling: `active_area`, `recommended_crop`, `masked_areas` and EXIF `orientation` are captured in `RawMetadata`. However, the current `develop_dng_frame` and `develop_native_raw_frame` paths only normalize/demosaic/convert/expose; they do not consume those geometry fields. Keep the decoded sensor buffer and its coordinates immutable.
+The contracts preserve `active_area`, `recommended_crop`, `dng_default_crop`, `masked_areas` and EXIF `orientation` in `RawMetadata`. Both `develop_dng_frame` and `develop_native_raw_frame` now consume these fields through the post-demosaic geometry stage. The decoded sensor buffer and its coordinates remain immutable.
 
 Implement geometry as a separate, testable post-demosaic stage before any display/export transform:
 1. Validate rectangles with checked arithmetic against the decoded sensor dimensions; reject zero-sized, overflowing or out-of-bounds active/crop regions instead of clamping silently.
@@ -235,7 +235,7 @@ Do not apply these transforms inside the RAW decoder adapter or before black-lev
 - Masked-area exclusion does not alter visible image bounds except where a documented active-area rule requires it.
 - DNG DefaultCrop and decoder RecommendedCrop conflicts follow a documented deterministic precedence and are reported, not silently merged.
 
-## Post-demosaic geometry stage — implementation v1
+## Post-demosaic geometry v1 — historical prototype (superseded by v2)
 
 The new `raw_geometry` module applies a selected sensor-coordinate crop and all eight EXIF orientation variants to an existing scene-linear `LinearRgbImage`. It returns a `GeometryTransform` carrying the crop source, bounds, orientation, output dimensions and `output_to_sensor()` mapping.
 
@@ -247,7 +247,7 @@ Contract:
 - The module preserves negative and above-one scene-linear values; it does not apply a display transform or clip.
 - Masked optical-black areas remain sensor metadata and are intentionally not treated as a crop by this API.
 
-Current limitation: callers must provide DNG/decoder crop rectangles already translated into full decoded-sensor coordinates. Metadata interpretation, masked-area policy, default-crop extraction, and wiring into `develop_dng_frame` / `develop_native_raw_frame` are not yet implemented. Tests use an asymmetric synthetic image; no real-camera geometry golden fixture has passed yet.
+Historical v1 limitation (resolved by v2): callers initially had to provide pre-translated crop rectangles and geometry was not wired into develop. V2 parses DNG DefaultCrop tags 50719/50720 relative to ActiveArea and wires geometry into both develop paths. Synthetic tests now include an end-to-end DNG crop case; no real-camera full-resolution geometry golden fixture has passed yet.
 
 ## Post-demosaic geometry v2 — integration checkpoint (2027-01-02)
 
@@ -259,6 +259,6 @@ Metadata is kept distinct:
 - Rawler RecommendedCrop remains the fallback after DNG DefaultCrop.
 - MaskedAreas are validated as sensor-coordinate rectangles but do not alter visible crop; optical-black regions must not be conflated with crop.
 
-The decoder metadata contract now has a separate `dng_default_crop` field. Rawler TIFF extraction includes tags 50719 and 50720. Synthetic geometry tests cover crop precedence, orientation permutations, inverse coordinate mapping, malformed bounds, MaskedAreas separation and HDR/negative values. DNG crop parser tests cover relative ActiveArea coordinates and malformed crop metadata.
+The decoder metadata contract has a separate `dng_default_crop` field. Rawler TIFF extraction includes tags 50719 and 50720. Synthetic geometry tests cover crop precedence, all orientation permutations, inverse coordinate mapping, malformed bounds, MaskedAreas validation/separation and HDR/negative values. An end-to-end DNG develop test verifies DefaultCrop output dimensions and sensor-coordinate mapping. DNG crop parser tests cover relative ActiveArea coordinates and malformed crop metadata.
 
 Remaining validation: current head has not yet passed exact-head Windows CI; no real-camera full-resolution geometry golden fixtures have passed; downstream mask/ROI/cache/export consumers must adopt the coordinate transform. The scene-linear stage still has no display transform, raster writer or output ICC embedding.
