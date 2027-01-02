@@ -135,6 +135,83 @@ pub fn develop_dng_path(
 ///
 /// White balance is applied to normalized camera-native CFA samples before demosaic.
 /// This ordering is required by MHC and nonlinear RCD as well as by the camera matrix.
+/// Decode and develop a native Canon/Nikon/Sony RAW frame using Rawler's
+/// validated camera-database A/D65 matrices. This path is separate from the
+/// embedded-DNG profile path and currently supports three-channel RGB Bayer only.
+pub fn develop_native_raw_frame(
+    frame: &RawFrame,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    frame.validate()?;
+    if !settings.exposure_stops.is_finite() {
+        return Err(RawDevelopError::InvalidExposure);
+    }
+    let profile = crate::native_camera_profile::build_native_camera_profile(&frame.metadata)
+        .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
+    let working = settings.working_space.rawcolor();
+    let gains = frame
+        .metadata
+        .camera_white_balance
+        .filter(|_| frame.metadata.white_balance_rgb_applicable)
+        .ok_or(RawDevelopError::MissingAsShotWhiteBalance)?;
+    let white_balance = match settings.white_balance {
+        WhiteBalanceSetting::AsShot => WhiteBalance::from_coefficients(
+            &profile,
+            Vec3::new(
+                f64::from(gains[0]),
+                f64::from(gains[1]),
+                f64::from(gains[2]),
+            ),
+            &working,
+            Cat::Bradford,
+        ),
+        WhiteBalanceSetting::TemperatureTint { kelvin, duv } => WhiteBalance::from_temp_tint(
+            &profile,
+            TempTint::new(kelvin, duv),
+            &working,
+            Cat::Bradford,
+        ),
+    }
+    .map_err(|_| RawDevelopError::WhiteBalanceResolutionFailed)?;
+
+    let wb_gains = white_balance.coefficients_f32();
+    let matrix = white_balance.matrix_f32();
+    let mut image = demosaic::demosaic_with_white_balance(frame, settings.demosaic, wb_gains)?;
+    for pixel in image.pixels_mut() {
+        let input = *pixel;
+        let converted = [
+            matrix[0][0] * input[0] + matrix[1][0] * input[1] + matrix[2][0] * input[2],
+            matrix[0][1] * input[0] + matrix[1][1] * input[1] + matrix[2][1] * input[2],
+            matrix[0][2] * input[0] + matrix[1][2] * input[1] + matrix[2][2] * input[2],
+        ];
+        if converted.iter().any(|value| !value.is_finite()) {
+            return Err(RawDevelopError::InvalidExposure);
+        }
+        *pixel = converted;
+    }
+    image.apply_exposure(settings.exposure_stops)?;
+
+    Ok(DevelopedRawImage {
+        image,
+        make: frame.metadata.make.clone(),
+        model: frame.metadata.model.clone(),
+        working_space: settings.working_space,
+        white_balance_coefficients: wb_gains,
+        camera_to_working: matrix,
+        white_balance_temp_tint: (white_balance.temp_tint.cct, white_balance.temp_tint.duv),
+    })
+}
+
+/// Decode and develop a native RAW path through Rawler's sensor and camera-profile
+/// adapters. No embedded DNG profile tags are synthesized or substituted.
+pub fn develop_native_raw_path(
+    path: impl AsRef<Path>,
+    settings: RawDevelopSettings,
+) -> Result<DevelopedRawImage, RawDevelopError> {
+    let frame = RawlerDecoder.decode_sensor(path.as_ref())?;
+    develop_native_raw_frame(&frame, settings)
+}
+
 pub fn develop_dng_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,
