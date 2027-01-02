@@ -351,6 +351,51 @@ mod tests {
     }
 
     #[test]
+    fn dng_default_crop_tags_are_reported_as_the_crop_provenance() {
+        let mut meta = metadata(6, 5, Orientation::Normal);
+        meta.active_area = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 4,
+            height: 3,
+        });
+        meta.recommended_crop = Some(RawRect {
+            x: 2,
+            y: 1,
+            width: 2,
+            height: 3,
+        });
+        meta.dng_tags = vec![
+            crate::raw::RawDngTag {
+                tag: 50_719,
+                value: crate::raw::RawDngTagValue::Short(vec![1, 0]),
+            },
+            crate::raw::RawDngTag {
+                tag: 50_720,
+                value: crate::raw::RawDngTagValue::Short(vec![2, 3]),
+            },
+        ];
+        let transform = resolve_raw_geometry(&meta).unwrap();
+        assert_eq!(transform.crop_source, RawGeometryCropSource::DngDefaultCrop);
+        assert_eq!(transform.sensor_region, meta.recommended_crop.unwrap());
+    }
+
+    #[test]
+    fn geometry_metadata_can_be_resolved_without_allocating_pixels() {
+        let mut meta = metadata(6, 5, Orientation::Rotate90);
+        meta.active_area = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 4,
+            height: 3,
+        });
+        let transform = resolve_raw_geometry(&meta).unwrap();
+        assert_eq!((transform.output_width, transform.output_height), (3, 4));
+        assert_eq!(transform.output_to_sensor(0, 0), Some((1, 3)));
+        assert_eq!(transform.output_to_sensor(2, 3), Some((4, 1)));
+    }
+
+    #[test]
     fn rejects_unknown_orientation_and_dimension_mismatch() {
         let meta = metadata(3, 2, Orientation::Unknown);
         assert_eq!(
