@@ -1,3 +1,18 @@
+## Authoritative continuation state — 2027-01-02 (latest exact-head verification)
+
+- Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`; PR #92 remains open and unmerged.
+- Latest code head: `876d645fc06d7e83808b9b9014fc4f323e85b9cb`. `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- Exact-head Rust/GPU PR workflow run `53328095618` passed: formatting, isolated cached cancellation regression, DNG-only develop check, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- Exact-head Canon/Nikon/Sony fixture workflow run `53328090428` passed; all five pinned camera fixtures validated and the fixture manifest uploaded.
+- The fixture run caught eager evaluation/unsigned underflow when a MaskedAreas rectangle did not intersect the visible crop. Commit `876d645fc06d7e83808b9b9014fc4f323e85b9cb` now returns before calculating intersection dimensions; the disjoint/touching-edge regression and five-camera workflow pass.
+- Partial MaskedAreas intersections are clipped to the selected sensor region and transformed to output coordinates. `RawGeometryTransform` exposes `masked_regions`, `sensor_to_output`, `output_to_sensor` and `is_output_pixel_valid`.
+- Critical remaining integration gate: `DevelopedRawImage` retains geometry, but the general `LinearRgbImage` / graph-tile execution contracts do not yet carry per-pixel validity. Masked RGB values remain in the image buffer. Do not claim that statistics, neighborhood filters, preview or export currently honor masks. Next work must define and test an explicit validity propagation contract before enabling partial-mask results through those consumers.
+- Real-camera fixtures currently validate metadata geometry and endpoint mappings; they are not full-resolution pixel goldens. All five camera samples report Normal orientation; the other seven EXIF orientations remain covered by synthetic asymmetric tests.
+- Independent neutral/chart colorimetric validation remains open. The 128×128 RAW smoke path and matrix metadata agreement are not color-accuracy evidence. Fractional/sub-pixel DNG crop remains rejected until pixel-edge/resampling semantics and independent references are established.
+- Keep PR #92 open; do not merge until downstream mask semantics, stronger real-camera geometry goldens and separate color validation are addressed.
+
+---
+
 ## Authoritative continuation state — 2027-01-02 (partial-mask geometry update)
 
 - Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`.
