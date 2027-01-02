@@ -112,11 +112,10 @@ fn normalize_matrix(
 pub fn build_native_camera_profile(
     metadata: &RawMetadata,
 ) -> Result<CameraProfile, NativeCameraProfileError> {
-    if metadata.color_matrices.len() != 2
-        || metadata
-            .color_matrices
-            .iter()
-            .any(|matrix| matrix.illuminant != STANDARD_A && matrix.illuminant != D65)
+    if metadata
+        .color_matrices
+        .iter()
+        .any(|matrix| matrix.illuminant != STANDARD_A && matrix.illuminant != D65)
     {
         return Err(NativeCameraProfileError::UnsupportedMatrixSet);
     }
