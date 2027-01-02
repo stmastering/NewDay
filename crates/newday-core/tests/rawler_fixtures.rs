@@ -452,6 +452,18 @@ fn decodes_public_ricoh_gr_iii_dng_and_extracts_camera_profile() {
         .unwrap_or_else(|error| panic!("{}: invalid frame: {error}", path.display()));
 
     let metadata = &frame.metadata;
+    let resolved_default_crop = newday_core::dng_profile::default_crop_rect(
+        &metadata.dng_tags,
+        metadata.active_area,
+        metadata.width,
+        metadata.height,
+    )
+    .unwrap_or_else(|error| panic!("{}: invalid DNG default crop: {error}", path.display()));
+    assert_eq!(
+        metadata.dng_default_crop, resolved_default_crop,
+        "{}: decoded frame must preserve the validated DNG default crop",
+        path.display()
+    );
     assert!(
         metadata.cfa.is_some(),
         "{}: expected a CFA DNG fixture",
