@@ -14,6 +14,7 @@ pub enum RawGeometryCropSource {
     FullSensor,
     ActiveArea,
     DecoderRecommendedCrop,
+    DngDefaultCrop,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,15 +99,17 @@ fn intersects(a: RawRect, b: RawRect) -> bool {
 /// Apply active-area selection, an explicitly bounded decoder crop and EXIF
 /// orientation. Decoder crop coordinates are treated as absolute sensor
 /// coordinates and accepted only when fully contained by ActiveArea. DNG
-/// DefaultCropOrigin/DefaultCropSize are not interpreted by this stage yet.
-pub fn apply_raw_geometry(
-    image: LinearRgbImage,
+/// DefaultCropOrigin/DefaultCropSize are not interpreted/// Resolve checked sensor geometry without allocating or transforming pixel data.
+///
+/// This metadata-only entry point lets camera fixture audits validate the exact
+/// ActiveArea/crop/orientation contract on full-resolution RAW files cheaply.
+pub fn resolve_raw_geometry(
     metadata: &RawMetadata,
-) -> Result<(LinearRgbImage, RawGeometryTransform), RawGeometryError> {
+) -> Result<RawGeometryTransform, RawGeometryError> {
     let sensor_width = metadata.width;
     let sensor_height = metadata.height;
-    if image.width() != sensor_width || image.height() != sensor_height {
-        return Err(RawGeometryError::ImageDimensionsMismatch);
+    if sensor_width == 0 || sensor_height == 0 {
+        return Err(RawGeometryError::InvalidRectangle);
     }
     let full = RawRect {
         x: 0,
@@ -125,7 +128,14 @@ pub fn apply_raw_geometry(
         if !contains(active, crop) {
             return Err(RawGeometryError::RecommendedCropOutsideActiveArea);
         }
-        (crop, RawGeometryCropSource::DecoderRecommendedCrop)
+        let has_dng_default_crop_origin = metadata.dng_tags.iter().any(|tag| tag.tag == 50_719);
+        let has_dng_default_crop_size = metadata.dng_tags.iter().any(|tag| tag.tag == 50_720);
+        let source = if has_dng_default_crop_origin && has_dng_default_crop_size {
+            RawGeometryCropSource::DngDefaultCrop
+        } else {
+            RawGeometryCropSource::DecoderRecommendedCrop
+        };
+        (crop, source)
     } else if metadata.active_area.is_some() {
         (active, RawGeometryCropSource::ActiveArea)
     } else {
@@ -154,13 +164,29 @@ pub fn apply_raw_geometry(
         | Orientation::Rotate270 => (region.height, region.width),
         Orientation::Unknown => return Err(RawGeometryError::UnsupportedOrientation),
     };
-    let transform = RawGeometryTransform {
+    Ok(RawGeometryTransform {
         sensor_region: region,
         crop_source,
         orientation: metadata.orientation,
         output_width,
         output_height,
-    };
+    })
+}
+
+/// Apply resolved geometry to a full-size scene-linear RGB image. Geometry is
+/// metadata-first so full-resolution camera fixtures can validate it without
+/// allocating a full RGB frame.
+pub fn apply_raw_geometry(
+    image: LinearRgbImage,
+    metadata: &RawMetadata,
+) -> Result<(LinearRgbImage, RawGeometryTransform), RawGeometryError> {
+    if image.width() != metadata.width || image.height() != metadata.height {
+        return Err(RawGeometryError::ImageDimensionsMismatch);
+    }
+    let transform = resolve_raw_geometry(metadata)?;
+    let sensor_width = metadata.width;
+    let output_width = transform.output_width;
+    let output_height = transform.output_height;
     let capacity = usize::try_from(u64::from(output_width) * u64::from(output_height))
         .map_err(|_| RawGeometryError::InvalidRectangle)?;
     let mut pixels = Vec::with_capacity(capacity);
@@ -179,6 +205,8 @@ pub fn apply_raw_geometry(
     let output = LinearRgbImage::new(output_width, output_height, pixels)
         .map_err(RawGeometryError::InvalidOutput)?;
     Ok((output, transform))
+}
+tput, transform))
 }
 
 #[cfg(test)]
