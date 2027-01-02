@@ -73,3 +73,7 @@ Until A-D are satisfied, describe native RAW output as an opt-in experimental sc
 - The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit DNG normalization if provenance does not support it.
+
+## Geometry implementation gate
+
+Native geometry requirements and the sensor-coordinate ordering contract are specified in `docs/RAW_PIPELINE.md`. The immediate next stage is post-demosaic checked geometry (ActiveArea, crop, masked-area policy and all eight EXIF orientations) with an output-to-sensor coordinate mapping. The decoder already captures these metadata fields, but develop entry points do not yet apply them. No display-ready framing or orientation correctness is claimed until asymmetric pixel-order and coordinate-mapping golden tests pass.
