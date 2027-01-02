@@ -517,3 +517,8 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Reject fractional/malformed, zero-denominator, incomplete and unresolved/out-of-bounds `DefaultCropOrigin` and `DefaultCropSize` values because the pinned Rawler 0.8.0 decoder truncates RATIONAL values through `f32` when producing integer geometry; RawSpeed independently rejects fractional crop coordinates.
 - Added regression coverage for Rawler's conversion behavior and NewDay's fail-closed crop validation.
+
+
+### Fixed — 2027-01-02
+
+- Made RAW output-mask validity queries overflow-safe for publicly constructed transforms with malformed rectangles near `u32::MAX`; added a regression test.
