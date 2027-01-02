@@ -1,12 +1,19 @@
+## 2027-01-02 — Rawler camera-matrix provenance audit
+
+- Traced Rawler 0.8.0 `color_matrix` ingestion to its illuminant-keyed bundled camera TOML database. The five audited camera definitions include A/D65 entries but do not record enough matrix source/basis/normalization provenance to construct validated NewDay camera profiles.
+- Identified a legacy helper behavior that NewDay must not copy: `RawImage::develop_params()` chooses the first `HashMap` matrix and labels it D65 with a `TODO: need CAT`.
+- Confirmed the separate Rawler `xyz_to_cam` field is documented XYZ→camera RGBE but zero-filled for all five target files.
+- No native camera transform was added. Next step: diagnostic LibRaw 0.22.3 comparison on the same pinned files, followed by neutral/chart golden-stage coverage before any transform promotion.
 ## 2027-01-01 — Native RAW RGB white-balance contract and fixture validation
 
 - Corrected Rawler RGBE interpretation: the RGB gains are valid when finite and positive; the fourth `E` slot is an unused extra-plane marker for ordinary RGB Bayer and may be `NaN`.
 - NewDay now accepts/applies Rawler WB only when the decoded frame is a single-plane RGB Bayer CFA with matching `[R,G,B]` plane mapping. Additional/non-RGB CFA layouts remain fail-closed.
 - DNG `AsShotNeutral` retains priority over decoder WB; tests explicitly remove tag 50728 when testing the Rawler fallback path.
 - Exact-head push Rust/GPU CI `53046990006` and PR Rust/GPU CI `53046996752` passed on `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
-- Exact-head five-camera fixture workflow `53046990007` passed and uploaded artifact `18361474516`. All five cameras report valid RGB gains and `WB_NEW_DAY_WB_RGB_APPLICABLE=true`; the E slot remains non-finite by design.
+- Exact-head five-camera fixture workflow `53046990007` passed and uploaded artifact `18362009740`. All five cameras report valid RGB gains and `WB_NEW_DAY_WB_RGB_APPLICABLE=true`; the E slot remains non-finite by design.
 - The 4×3 `xyz_to_cam` matrix is zero-filled for all five. Camera-database `color_matrix` entries remain observations only, not validated native color transforms. No native proprietary camera profile or image-quality claim is introduced.
 - PR #87 merged by squash into `main` as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`.
+- Post-merge Windows Rust/GPU CI `53047774723` passed on the merge commit, including workspace tests, Clippy and GPU tests.
 ## 2026-12-31 — PR #85 merged: first integrated CPU DNG develop path
 
 - PR #85 merged into `main` by squash as `6df86723441b259c715d086bf4d49554cb925150`.
