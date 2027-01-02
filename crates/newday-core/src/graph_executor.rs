@@ -432,6 +432,8 @@ pub struct GraphTileRequest {
     pub tile_height: u32,
     pub quality: Quality,
     pub priority: TaskPriority,
+    /// Identifies source pixels and source geometry/validity metadata; callers must
+    /// change it whenever decoded content, crop/orientation or masked regions change.
     pub source_fingerprint: [u8; 32],
     pub color_context_fingerprint: [u8; 32],
     /// Canonical upstream digests supplied by the graph/document serializer.
