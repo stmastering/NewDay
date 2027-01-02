@@ -26,6 +26,16 @@ Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3
 - [ ] Compare the exact five SHA-pinned fixtures with a second decoder. Initial diagnostic target: LibRaw 0.22.3 metadata only; no LibRaw runtime dependency or pixel rendering integration is planned in this step.
 - [ ] Promote only if the alternate decoder provides independent, consistent camera metadata and per-camera neutral/chart golden tests pass. Otherwise retain extraction-only support and fail closed.
 
+## LibRaw 0.22.3 native metadata cross-check — harness added, run pending
+
+- [x] Add a diagnostic-only Windows workflow pinned to LibRaw source commit `cf02d66eb5c19d4e46df7aee0582e47a4918509a` (tag 0.22.3).
+- [x] Build the upstream `raw-identify` utility from LibRaw's Visual Studio solution; the upstream README explicitly says its CMake scripts are not officially supported.
+- [x] Add an identify-only PowerShell comparer for the same five SHA-pinned Canon/Nikon/Sony fixtures. `raw-identify -v` reports decoder identity, CFA, geometry, black/white levels, WB and color metadata without developing pixels.
+- [x] Keep output fields separate: `cam_mul`, `pre_mul`, `cam_xyz`, `rgb_cam` and DNG `ColorMatrix`/DNG illuminants are not interchangeable. Preserve raw output and fixture hashes.
+- [ ] First Windows workflow run: confirm upstream build, all five fixture hashes and identify-only metadata output. Compare the observed fields with Rawler; do not infer matrix equivalence from similar values.
+- [ ] Resolve any decoder disagreements through source tracing and per-camera neutral/chart golden tests before defining a native camera transform.
+- This is a manual/push-triggered research workflow only. LibRaw is not a NewDay runtime dependency and is not included in application builds or installers.
+
 ## Core foundation
 
 - [x] Establish Rust workspace and core crate.
