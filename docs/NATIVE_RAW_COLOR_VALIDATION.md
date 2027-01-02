@@ -30,7 +30,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 
 The post-demosaic geometry stage is implemented on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. It applies checked ActiveArea, Rawler RecommendedCrop (absolute decoded-sensor coordinates, contained by ActiveArea), and all eight EXIF orientations. The returned transform retains output-to-sensor mapping and crop provenance. Masked-area overlap is rejected fail-closed. Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed.
 
-Still outstanding: independent rational-coordinate validation of Rawler's DefaultCropOrigin/Size interpretation, explicit partial-mask output, per-decoder crop semantics across a wider camera corpus, and real-camera asymmetric geometry fixtures. This work does not close the independent neutral/chart colorimetric validation gate below.
+Still outstanding: explicit partial-mask output, per-decoder crop semantics across a wider camera corpus, and real-camera pixel-level geometry goldens. Rawler 0.8.0 rational conversion has since been audited and pinned: integral pairs are accepted; fractional values, zero denominators, malformed/incomplete pairs and unresolved DNG crops fail closed. Fractional/sub-pixel crop remains deferred pending a pixel-edge/resampling contract. The geometry work does not close the independent neutral/chart colorimetric validation gate below.
 
 # Native RAW camera color validation gate
 
@@ -108,10 +108,8 @@ Until A-D are satisfied, describe native RAW output as an opt-in experimental sc
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit DNG normalization if provenance does not support it.
 
-## Geometry implementation gate
+## Geometry implementation gate — current status (2027-01-02)
 
-Native geometry requirements and the sensor-coordinate ordering contract are specified in `docs/RAW_PIPELINE.md`. The immediate next stage is post-demosaic checked geometry (ActiveArea, crop, masked-area policy and all eight EXIF orientations) with an output-to-sensor coordinate mapping. The decoder already captures these metadata fields, but develop entry points do not yet apply them. No display-ready framing or orientation correctness is claimed until asymmetric pixel-order and coordinate-mapping golden tests pass.
+Post-demosaic checked geometry is implemented on `work/native-raw-geometry-v1` and integrated into DNG and native RAW develop outputs. It applies ActiveArea, validated decoder/DNG crop, and all eight EXIF orientations, retaining output-to-sensor mapping. Synthetic asymmetric pixel tests cover every output pixel for all eight orientations with non-zero ActiveArea and crop origins. Five Canon/Nikon/Sony fixtures validate full-resolution metadata geometry and endpoint sensor mapping; all five currently report Normal orientation. This is not yet a real-camera full-resolution pixel golden. Masked-area overlap currently fails closed; explicit partial-mask output remains open. See `docs/RAW_PIPELINE.md` for the detailed contract.
 
-## Geometry implementation gate
-
-Native geometry requirements and sensor-coordinate ordering are specified in `docs/RAW_PIPELINE.md`. The next stage is post-demosaic checked geometry (ActiveArea, crop, masked-area policy and all eight EXIF orientations) with output-to-sensor mapping. Decoder metadata is retained today, but current develop entry points do not yet apply it. No display-ready framing or orientation correctness is claimed until asymmetric pixel-order and coordinate-mapping golden tests pass.
+Exact PR-head CI at `5c2cb8318f05401abbb68b5540e87005d08bf491` passed Rust/GPU workflow `53325088090` and push workflow `53325083073`. The separate five-camera fixture workflow passed on source/test head `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`; later commits in the current head are documentation-only. The independent neutral/chart colorimetric validation gate remains open.
