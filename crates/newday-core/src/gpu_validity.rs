@@ -62,6 +62,14 @@ impl GpuValidityPlane {
                 "validity readback must use tightly packed R32Float rows".into(),
             ));
         }
+        let expected = usize::try_from(readback.layout.tight_byte_len()?)
+            .map_err(|_| GpuError::SizeOverflow)?;
+        if readback.bytes.len() != expected || expected % 4 != 0 {
+            return Err(GpuError::InvalidReadbackLength {
+                expected,
+                actual: readback.bytes.len(),
+            });
+        }
         for chunk in readback.bytes.chunks_exact(4) {
             let value = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             if value != 0.0 && value != 1.0 {
@@ -110,7 +118,17 @@ impl GpuValidityPlane {
     pub fn upload(&self, backend: &dyn GpuBackend) -> Result<GpuBufferDescriptor, GpuError> {
         let layout = self.layout()?;
         backend.capabilities().validate_storage_bytes(layout.byte_len()?)?;
-        backend.upload(layout, &self.bytes)
+        let descriptor = backend.upload(layout, &self.bytes)?;
+        if descriptor.layout != layout
+            || descriptor.adapter != backend.adapter_id()
+            || descriptor.allocation_bytes < layout.byte_len()?
+        {
+            let _ = backend.release(descriptor.id);
+            return Err(GpuError::Backend(
+                "backend returned an invalid validity-plane descriptor".into(),
+            ));
+        }
+        Ok(descriptor)
     }
 
     /// Read and validate a separate GPU validity resource.
