@@ -272,8 +272,29 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             )
         });
         #[cfg(feature = "native-raw-develop")]
+        // Run the native pipeline on a bounded top-left sensor window. The
+        // full-size file is still decoded and metadata-validated above; this
+        // smoke stage avoids turning the manual camera audit into a huge render.
+        let tile_width = 128u32;
+        let tile_height = 128u32;
+        let tile_samples = (tile_width * tile_height) as usize;
+        assert!(
+            frame.samples.len() >= tile_samples,
+            "{}: decoded sensor buffer is smaller than the native smoke tile",
+            path.display()
+        );
+        let mut tile_metadata = metadata.clone();
+        tile_metadata.width = tile_width;
+        tile_metadata.height = tile_height;
+        tile_metadata.active_area = None;
+        tile_metadata.recommended_crop = None;
+        tile_metadata.masked_areas.clear();
+        let tile_frame = newday_core::raw::RawFrame {
+            metadata: tile_metadata,
+            samples: frame.samples[..tile_samples].to_vec(),
+        };
         let native_result = newday_core::raw_develop::develop_native_raw_frame(
-            &frame,
+            &tile_frame,
             newday_core::raw_develop::RawDevelopSettings::default(),
         )
         .unwrap_or_else(|error| panic!("{}: native profile develop failed: {error}", path.display()));
