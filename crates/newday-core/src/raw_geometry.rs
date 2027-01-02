@@ -6,7 +6,7 @@
 
 use crate::{
     engine::{EngineError, LinearRgbImage},
-    raw::{Orientation, RawMetadata, RawRect},
+    raw::{Orientation, RawDngTagValue, RawMetadata, RawRect},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +24,7 @@ pub enum RawGeometryError {
     RecommendedCropOutsideActiveArea,
     MaskedAreaIntersectsVisibleArea,
     UnsupportedOrientation,
+    UnsupportedDngCropRepresentation,
     InvalidOutput(EngineError),
 }
 
@@ -96,6 +97,40 @@ fn intersects(a: RawRect, b: RawRect) -> bool {
         && u64::from(b.y) < u64::from(a.y) + u64::from(a.height)
 }
 
+/// Rawler 0.8.0 converts TIFF RATIONAL crop values to usize through f32 and
+/// truncates fractional values. Integer-pixel geometry cannot safely consume
+/// that silently rounded rectangle, so reject fractional or malformed DNG crop
+/// tags until NewDay has a sub-pixel crop/resampling contract.
+fn validate_dng_crop_tags(metadata: &RawMetadata) -> Result<bool, RawGeometryError> {
+    let origin = metadata.dng_tags.iter().find(|tag| tag.tag == 50_719);
+    let size = metadata.dng_tags.iter().find(|tag| tag.tag == 50_720);
+    if origin.is_none() && size.is_none() {
+        return Ok(false);
+    }
+    let (Some(origin), Some(size)) = (origin, size) else {
+        return Err(RawGeometryError::UnsupportedDngCropRepresentation);
+    };
+    fn valid_pair(value: &RawDngTagValue) -> bool {
+        match value {
+            RawDngTagValue::Short(values) => values.len() == 2,
+            RawDngTagValue::Long(values) => values.len() == 2,
+            RawDngTagValue::Rational(values) => {
+                values.len() == 2
+                    && values.iter().all(|value| {
+                        (value.denominator == 0 && value.numerator == 0)
+                            || (value.denominator != 0
+                                && value.numerator % value.denominator == 0)
+                    })
+            }
+            _ => false,
+        }
+    }
+    if !valid_pair(&origin.value) || !valid_pair(&size.value) {
+        return Err(RawGeometryError::UnsupportedDngCropRepresentation);
+    }
+    Ok(true)
+}
+
 /// Resolve checked sensor geometry without allocating or transforming pixel data.
 ///
 /// This metadata-only entry point lets camera fixture audits validate the exact
@@ -118,6 +153,7 @@ pub fn resolve_raw_geometry(
     if !rect_is_valid(active, sensor_width, sensor_height) {
         return Err(RawGeometryError::InvalidRectangle);
     }
+    let has_dng_default_crop = validate_dng_crop_tags(metadata)?;
     let (region, crop_source) = if let Some(crop) = metadata.recommended_crop {
         if !rect_is_valid(crop, sensor_width, sensor_height) {
             return Err(RawGeometryError::InvalidRectangle);
@@ -125,9 +161,7 @@ pub fn resolve_raw_geometry(
         if !contains(active, crop) {
             return Err(RawGeometryError::RecommendedCropOutsideActiveArea);
         }
-        let has_dng_default_crop_origin = metadata.dng_tags.iter().any(|tag| tag.tag == 50_719);
-        let has_dng_default_crop_size = metadata.dng_tags.iter().any(|tag| tag.tag == 50_720);
-        let source = if has_dng_default_crop_origin && has_dng_default_crop_size {
+        let source = if has_dng_default_crop {
             RawGeometryCropSource::DngDefaultCrop
         } else {
             RawGeometryCropSource::DecoderRecommendedCrop
@@ -373,6 +407,48 @@ mod tests {
         let transform = resolve_raw_geometry(&meta).unwrap();
         assert_eq!(transform.crop_source, RawGeometryCropSource::DngDefaultCrop);
         assert_eq!(transform.sensor_region, meta.recommended_crop.unwrap());
+    }
+
+    #[test]
+    fn fractional_or_malformed_dng_crop_rationals_fail_closed() {
+        let mut meta = metadata(8, 6, Orientation::Normal);
+        meta.active_area = Some(RawRect { x: 1, y: 1, width: 6, height: 4 });
+        meta.recommended_crop = Some(RawRect { x: 1, y: 1, width: 6, height: 4 });
+        meta.dng_tags = vec![
+            crate::raw::RawDngTag {
+                tag: 50_719,
+                value: RawDngTagValue::Rational(vec![
+                    crate::raw::RawRational { numerator: 1, denominator: 2 },
+                    crate::raw::RawRational { numerator: 0, denominator: 1 },
+                ]),
+            },
+            crate::raw::RawDngTag {
+                tag: 50_720,
+                value: RawDngTagValue::Rational(vec![
+                    crate::raw::RawRational { numerator: 6, denominator: 1 },
+                    crate::raw::RawRational { numerator: 4, denominator: 1 },
+                ]),
+            },
+        ];
+        assert_eq!(
+            resolve_raw_geometry(&meta),
+            Err(RawGeometryError::UnsupportedDngCropRepresentation)
+        );
+
+        meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
+            crate::raw::RawRational { numerator: 0, denominator: 0 },
+            crate::raw::RawRational { numerator: 0, denominator: 1 },
+        ]);
+        assert!(resolve_raw_geometry(&meta).is_ok());
+
+        meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
+            crate::raw::RawRational { numerator: 1, denominator: 0 },
+            crate::raw::RawRational { numerator: 0, denominator: 1 },
+        ]);
+        assert_eq!(
+            resolve_raw_geometry(&meta),
+            Err(RawGeometryError::UnsupportedDngCropRepresentation)
+        );
     }
 
     #[test]
