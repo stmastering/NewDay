@@ -1180,3 +1180,12 @@ The profile branch remains an experimental scene-linear RAW pipeline. The next r
 - The repository currently has no desktop application crate or production graph builder. Therefore do not describe the RAW source adapter as wired into a desktop UI. The next product milestone remains the application shell after core validity and color contracts are sufficiently stable.
 - Active branch: `work/gpu-validity-plane-v1`, created from the merged `main`. Next task: implement GPU validity-plane transport while retaining the current safe fail-closed behavior until complete.
 - Native RAW neutral/chart color validation remains open; five camera fixtures currently validate decode/metadata geometry, not independent colorimetric accuracy.
+
+## GPU validity-plane transport — first implementation slice (2027-01-02)
+
+- Active branch: `work/gpu-validity-plane-v1`.
+- Added `crates/newday-core/src/gpu_validity.rs` and exported `gpu_validity` from the crate root.
+- `GpuValidityPlane` encodes one boolean per pixel as a separate tightly packed R32Float plane with canonical 0.0/1.0 values. It supports bounds-safe queries, backend upload, and strict readback validation. It does not reuse alpha.
+- The current wgpu backend's generic buffer allocation/upload/readback path accepts this R32Float layout. The existing exposure kernel remains restricted to RGBA32F.
+- Important limitation: this is only the low-level transport contract. Resident tile/output ownership, allocation-budget accounting for paired resources, cache identity and snapshot serialization, dispatch propagation, and retirement/submission lifetime integration are not complete. Do not remove GPU masked-input fail-closed checks.
+- Next implementation: add an owned paired resident-resource abstraction for RGBA + validity, with combined leases/retirement and aggregate byte accounting; then thread it through resident outputs, cache and readback. Avoid expanding the scope into multi-branch GPU graph execution.
