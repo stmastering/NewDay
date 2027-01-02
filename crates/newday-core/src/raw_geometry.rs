@@ -86,6 +86,7 @@ impl Default for GeometrySettings {
             active_area: None,
             dng_default_crop: None,
             decoder_recommended_crop: None,
+            masked_areas: Vec::new(),
             orientation: Orientation::Normal,
         }
     }
