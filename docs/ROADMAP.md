@@ -1,17 +1,18 @@
 ## Latest RAW validity propagation state — 2027-01-02
 
-- PR #92 remains open on `work/native-raw-geometry-v1`; latest code head `ee17ebed0876040046d6d88f795dee4d43bf9337`.
-- `DevelopedRawImage::output_validity_plane()` exposes output-space mask bits. CPU `TileRgba32f` carries a separate validity plane; crop and CPU cache preserve it, and graph nodes intersect output validity with upstream masks.
+- PR #92 remains open on `work/native-raw-geometry-v1`; RAW-to-CPU source adapter commit `c3c48885b31e987a20d17627f2916e46a5ea3078`.
+- `DevelopedRawImage::output_validity_plane()` exposes output-space mask bits. `DevelopedRawTileSource` now implements `TileSource`, validates full-resolution ROI bounds, observes cancellation between rows and transfers RGB plus validity into CPU tiles.
+- CPU `TileRgba32f` carries a separate validity plane; crop and CPU cache preserve it, and graph nodes intersect output validity with upstream masks.
 - Neighborhood operations have a validity-aware sampling contract. The 3×3 mean regression verifies an extreme masked sample is excluded from the kernel.
-- The strict GPU linear-chain path rejects masked inputs before cache lookup/upload because its RGBA-only ABI does not transport validity metadata.
-- Rust/GPU workflow `53331323210`: formatting and isolated cancellation regression passed; DNG-only check is running; remaining steps pending. Five-camera workflow `53331323354` is running. Exact-head green status is not yet established.
-- [ ] Connect developed-image validity to production tile sources and verify source/cache fingerprints include geometry validity metadata.
+- The strict GPU linear-chain path rejects masked inputs because its RGBA-only ABI does not transport validity.
+- Latest exact-head CI for `c3c48885`: formatting and isolated cancellation regression passed; DNG-only check and five-camera fixture workflow were still running at last check. Full tests, Clippy and GPU checks remain unconfirmed.
+- [ ] Verify source adapter under the full all-features workspace test and Clippy runs.
+- [ ] Ensure production graph construction uses this source and source/cache fingerprints include source content, geometry and validity metadata.
 - [ ] Audit statistics, all neighborhood operators, preview and export for invalid-sample exclusion; add end-to-end contamination tests.
 - [ ] Define GPU validity-plane transport and include it in resident-cache semantics before enabling masked inputs on GPU.
 - [ ] Add real-camera pixel-level geometry goldens and independent neutral/chart color validation.
-- `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`; PR #92 is intentionally not merged.
+- `main` remains unchanged; PR #92 is intentionally not merged.
 
----
 
 ## Partial RAW mask geometry — 2027-01-02
 
