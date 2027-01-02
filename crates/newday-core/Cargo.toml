@@ -20,6 +20,7 @@ gpu-wgpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 rawtherapee-rcd = ["dep:newday-rcd"]
 dng-color = ["dep:rawcolor"]
 raw-develop = ["rawler-decoder", "dng-color"]
+native-raw-develop = ["raw-develop"]
 
 [dependencies]
 rawler = { version = "=0.8.0", optional = true }
