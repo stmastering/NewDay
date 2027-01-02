@@ -1272,13 +1272,17 @@ mod allocation_tests {
         let rgba_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::Rgba32Float).unwrap();
         let descriptor = backend.allocate(rgba_layout).unwrap();
         let budget = Arc::new(GpuAllocationBudget::new(8 * 4 * (16 + 4)));
+        let mut rgba_reservation = budget
+            .reserve_layout(rgba_layout, GpuAllocationKind::Upload)
+            .unwrap();
+        rgba_reservation.reconcile_descriptor(&descriptor).unwrap();
         let allocation = GpuResidentAllocation::new_with_charge(
             backend.clone(),
             descriptor,
             GpuDeviceGeneration(1),
             Arc::new(GpuDeviceActivity::new()),
             Arc::clone(&budget),
-            None,
+            Some(rgba_reservation.into_resource_charge()),
         );
 
         let validity_layout = GpuBufferLayout::tight(8, 4, GpuPixelFormat::R32Float).unwrap();
