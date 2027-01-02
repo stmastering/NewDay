@@ -340,11 +340,22 @@ impl RawDecoder for RawlerDecoder {
             rawler::Orientation::Rotate270 => Orientation::Rotate270,
             rawler::Orientation::Unknown => Orientation::Unknown,
         };
+        let width = u32::try_from(image.width).map_err(|_| RawError::InvalidDimensions)?;
+        let height = u32::try_from(image.height).map_err(|_| RawError::InvalidDimensions)?;
+        let active_area = image.active_area.map(Self::rect).transpose()?;
+        let recommended_crop = image.crop_area.map(Self::rect).transpose()?;
+        let dng_default_crop = crate::dng_profile::default_crop_rect(
+            &dng_tags,
+            active_area,
+            width,
+            height,
+        )
+        .map_err(|_| RawError::InvalidDngTag)?;
         let metadata = RawMetadata {
             make: image.make,
             model: image.model,
-            width: u32::try_from(image.width).map_err(|_| RawError::InvalidDimensions)?,
-            height: u32::try_from(image.height).map_err(|_| RawError::InvalidDimensions)?,
+            width,
+            height,
             bits_per_sample: u8::try_from(image.bps).map_err(|_| RawError::InvalidBitDepth(0))?,
             components_per_pixel: u8::try_from(image.cpp)
                 .map_err(|_| RawError::InvalidComponentCount(0))?,
@@ -356,9 +367,9 @@ impl RawDecoder for RawlerDecoder {
             xyz_to_camera: image.xyz_to_cam,
             color_matrices,
             dng_tags,
-            active_area: image.active_area.map(Self::rect).transpose()?,
-            recommended_crop: image.crop_area.map(Self::rect).transpose()?,
-            dng_default_crop: None,
+            active_area,
+            recommended_crop,
+            dng_default_crop,
             masked_areas: image
                 .blackareas
                 .into_iter()
