@@ -3,7 +3,7 @@
 - Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
 - The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
 - This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
-- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+- Exact-head follow-up Rust/GPU CI `53322695487` and five-camera fixture CI `53322688946` passed on `ba70546e40b55b23b46bfd3895fa3d6bf3d79e98`.
 
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
@@ -31,7 +31,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - Extended Rawler TIFF metadata extraction to retain DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) as typed tag values.
 - Kept crop interpretation delegated to Rawler's DNG decoder, which resolves the crop relative to ActiveArea and exposes the absolute decoded-sensor crop rectangle.
 - Added a synthetic TIFF regression test for SHORT-form crop origin/size tag preservation and ordering.
-- Fractional-rational and real-camera cross-validation remain outstanding.
+- Added a fail-closed DNG rational guard: integral SHORT/LONG/RATIONAL crop pairs are accepted; fractional, malformed, incomplete and zero-denominator pairs, plus unresolved DNG crops, are rejected. Rawler 0.8.0's fractional truncation behavior is pinned by a regression test. Fractional/sub-pixel crop remains unsupported until pixel-edge/resampling semantics and independent reference fixtures are defined.
 
 ## 2027-01-02 — Checked post-demosaic RAW geometry (branch v1)
 
@@ -40,7 +40,7 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 - Implemented all eight EXIF orientation pixel permutations and output-to-sensor coordinate mapping.
 - Rejects unknown orientation, invalid geometry and masked-area overlap instead of silently shifting or exposing sensor margins.
 - Added asymmetric geometry tests. Exact-head Rust/GPU CI `53305363495` and five-camera Windows fixture CI `53305363513` passed.
-- Independent validation of Rawler's rational DefaultCrop rounding, partial-mask representation and broader real-camera geometry goldens remain future work.
+- Rawler 0.8.0 rational conversion behavior is pinned and unsafe fractional/zero-denominator values fail closed. Partial-mask representation and broader real-camera pixel geometry goldens remain future work.
 
 ## 2027-01-02 — DNG isolation guard
 
