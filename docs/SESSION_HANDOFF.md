@@ -1,3 +1,10 @@
+## Latest geometry regression — 2027-01-02
+
+- Added an asymmetric pixel-level regression that combines non-zero ActiveArea/crop origins with every EXIF orientation.
+- The test verifies output dimensions, every output pixel's exact value, and the absolute output-to-sensor mapping for all eight orientations.
+- This closes the synthetic-test gap where non-zero crop origins had only been exercised with Normal orientation. It does not replace real-camera pixel goldens or the independent colorimetric gate.
+- The regression was added after the successful Rust/GPU and five-camera workflows; CI for the new test commit is pending.
+
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
 Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
@@ -29,11 +36,11 @@ This confirms the current Rawler metadata coordinate interpretation for these fi
 ## Current authoritative status — 2027-01-02
 
 - PR #91 merged into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`; PR #90 closed as superseded.
-- Current geometry branch: `work/native-raw-geometry-v1`; latest implementation includes `resolve_raw_geometry` and full-resolution fixture geometry assertions. Five-camera geometry metadata validation passed in workflow `53307631360`; the latest formatting-only commit is `d21e69d18ac4a3d9b5ca2cb4b4bd42de728d1e9a`. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
+- Current geometry branch: `work/native-raw-geometry-v1`; PR #92 remains open. Latest source commit adds a synthetic pixel-level test combining non-zero crop origin with all eight EXIF orientations. Rust/GPU CI and five-camera metadata validation passed on preceding source commit `0548c8a5cfb6e686e4480d5823d3b7131c7f7f7b`; CI for the new regression is pending. DNG DefaultCropOrigin/Size are preserved as typed tags; Rawler supplies the absolute crop rectangle after interpreting the origin relative to ActiveArea.
 - Exact-head Rust/GPU CI `53305363495` passed: formatting, cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check and GPU tests.
 - Exact-head Windows five-camera fixture CI `53305363513` passed and uploaded `target-camera-fixture-manifest`.
 - Geometry applies ActiveArea, checked Rawler RecommendedCrop and all eight EXIF orientations after demosaic. `DevelopedRawImage.geometry` maps output coordinates back to sensor coordinates. Mask overlap and ambiguous geometry fail closed.
-- Remaining: independent rational-crop rounding validation, explicit partial-mask output, wider real-camera geometry goldens and independent neutral/chart color validation.
+- Remaining: explicit partial-mask output, wider real-camera geometry goldens and independent neutral/chart color validation. Fractional/sub-pixel crop support remains deferred until its pixel-edge/resampling semantics are specified.
 
 ## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
