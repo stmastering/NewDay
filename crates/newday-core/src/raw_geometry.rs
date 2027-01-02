@@ -82,8 +82,16 @@ impl RawGeometryTransform {
         if x >= self.output_width || y >= self.output_height {
             return None;
         }
+        // Use widened arithmetic: RawGeometryTransform is public and callers can
+        // construct it directly, so do not assume every rectangle came from the
+        // checked metadata resolver.
         Some(!self.masked_regions.iter().any(|rect| {
-            x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+            let right = u64::from(rect.x) + u64::from(rect.width);
+            let bottom = u64::from(rect.y) + u64::from(rect.height);
+            u64::from(x) >= u64::from(rect.x)
+                && u64::from(x) < right
+                && u64::from(y) >= u64::from(rect.y)
+                && u64::from(y) < bottom
         }))
     }
 
@@ -353,6 +361,32 @@ mod tests {
             .map(|v| [v as f32, v as f32 + 100.0, v as f32 + 200.0])
             .collect();
         LinearRgbImage::new(width, height, pixels).unwrap()
+    }
+
+    #[test]
+    fn validity_query_does_not_overflow_on_public_malformed_mask_rectangles() {
+        let transform = RawGeometryTransform {
+            sensor_region: RawRect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+            },
+            crop_source: RawGeometryCropSource::FullSensor,
+            orientation: Orientation::Normal,
+            output_width: 2,
+            output_height: 2,
+            masked_regions: vec![RawRect {
+                x: u32::MAX,
+                y: u32::MAX,
+                width: u32::MAX,
+                height: u32::MAX,
+            }],
+        };
+
+        assert_eq!(transform.is_output_pixel_valid(0, 0), Some(true));
+        assert_eq!(transform.is_output_pixel_valid(1, 1), Some(true));
+        assert_eq!(transform.is_output_pixel_valid(2, 0), None);
     }
 
     #[test]
