@@ -76,6 +76,20 @@ impl RawGeometryTransform {
             self.sensor_region.y.checked_add(local_y)?,
         ))
     }
+    /// Return whether an in-bounds output pixel is outside every masked region.
+    /// `None` means the coordinate is outside the output image.
+    pub fn is_output_pixel_valid(&self, x: u32, y: u32) -> Option<bool> {
+        if x >= self.output_width || y >= self.output_height {
+            return None;
+        }
+        Some(!self.masked_regions.iter().any(|rect| {
+            x >= rect.x
+                && x < rect.x + rect.width
+                && y >= rect.y
+                && y < rect.y + rect.height
+        }))
+    }
+
     /// Map an absolute decoded-sensor pixel coordinate back to output coordinates.
     pub fn sensor_to_output(&self, x: u32, y: u32) -> Option<(u32, u32)> {
         let local_x = x.checked_sub(self.sensor_region.x)?;
@@ -517,6 +531,7 @@ mod tests {
             meta.masked_areas = vec![RawRect { x: 0, y: 2, width: 3, height: 2 }];
             let transform = resolve_raw_geometry(&meta).unwrap();
             assert_eq!(transform.masked_regions.len(), 1, "{orientation:?}");
+            assert_eq!(transform.is_output_pixel_valid(transform.output_width, 0), None);
             let mask = transform.masked_regions[0];
             assert_eq!(mask.width * mask.height, 4, "{orientation:?}");
             for y in 0..transform.output_height {
@@ -526,6 +541,7 @@ mod tests {
                     let actual_masked = x >= mask.x && x < mask.x + mask.width
                         && y >= mask.y && y < mask.y + mask.height;
                     assert_eq!(actual_masked, expected_masked, "{orientation:?} at ({x},{y})");
+                    assert_eq!(transform.is_output_pixel_valid(x, y), Some(!expected_masked));
                     assert_eq!(transform.sensor_to_output(sensor.0, sensor.1), Some((x, y)));
                 }
             }
