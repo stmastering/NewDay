@@ -70,7 +70,7 @@ impl GpuValidityPlane {
                 actual: readback.bytes.len(),
             });
         }
-        for chunk in readback.bytes.chunks_exact(4) {
+        for chunk in readback.bytes.as_chunks::<4>().0 {
             let value = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             if value != 0.0 && value != 1.0 {
                 return Err(GpuError::Backend(
