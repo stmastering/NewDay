@@ -1,4 +1,13 @@
-## 2027-01-02 — Native RAW profile v1 merged (PR #91)\n\n- Merged guarded opt-in `native-raw-develop` into `main` by squash: `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Superseded PR #90 was closed without merge.\n- Exact-head Rust/GPU CI `53302773563`, LibRaw 0.22.3 metadata comparison `53302773258` and Windows five-camera RAW fixture CI `53302762989` passed on `7f7b07a3255a8f43f2160469b72ba586fc37e298`.\n- The five fixture smoke tests still use a bounded 128×128 sensor crop; these results establish finite scene-linear pipeline wiring, not full-resolution or colorimetric accuracy.\n- Post-merge Rust CI `53304875635` was still running when this entry was written.\n- Next engineering stage: checked RAW geometry (ActiveArea, crop, masked areas, all eight EXIF orientations and sensor-coordinate mapping) with golden tests.\n\n## 2027-01-02 — DNG isolation guard
+## 2027-01-02 — Checked post-demosaic RAW geometry (branch v1)
+
+- Added `raw_geometry::apply_raw_geometry` and integrated it into embedded-DNG and native RAW develop outputs after demosaic.
+- Added bounds-checked ActiveArea and absolute sensor-coordinate RecommendedCrop handling, with crop provenance retained.
+- Implemented all eight EXIF orientation pixel permutations and output-to-sensor coordinate mapping.
+- Rejects unknown orientation, invalid geometry and masked-area overlap instead of silently shifting or exposing sensor margins.
+- Added asymmetric geometry tests. Exact-head Rust/GPU CI `53305363495` and five-camera Windows fixture CI `53305363513` passed.
+- DNG DefaultCropOrigin/DefaultCropSize parsing, partial mask representation and broader real-camera geometry goldens remain future work.
+
+## 2027-01-02 — DNG isolation guard
 
 - Added a fail-closed native profile guard for DNGVersion tag 50706; embedded DNG files continue through `develop_dng_*` instead of the native camera-database profile route.
 - Added an explicit Rust CI compile check for `raw-develop` without `native-raw-develop` to protect the existing DNG-only path.

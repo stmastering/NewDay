@@ -1,4 +1,17 @@
-## Native RAW profile v1 — merged state (2027-01-02)\n\nPR #91 is merged into `main` at `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Exact-head Rust/GPU (`53302773563`), LibRaw metadata (`53302773258`) and Windows five-camera fixture (`53302762989`) runs passed on PR head `7f7b07a3255a8f43f2160469b72ba586fc37e298`. Post-merge Rust CI `53304875635` is pending at this documentation update. The five-camera path is still a bounded 128×128 scene-linear smoke test, not chart-level color validation.\n\n# RAW pipeline contract
+## Checked post-demosaic geometry — branch v1 (2027-01-02)
+
+The separate `raw_geometry::apply_raw_geometry` stage is implemented on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f` and is integrated into both DNG and native RAW develop outputs. It runs after demosaic and scene-linear exposure, never against the original Bayer mosaic.
+
+- ActiveArea is the initial visible sensor region; absent ActiveArea means the full decoded frame.
+- Rawler RecommendedCrop is interpreted as an absolute decoded-sensor rectangle and accepted only if valid and fully contained by ActiveArea. Its source is retained in `RawGeometryTransform`. DNG DefaultCropOrigin/DefaultCropSize are not yet parsed/applied.
+- All eight EXIF orientations are lossless pixel permutations. Transpose/90/transverse/270 swap output dimensions.
+- The transform maps every output coordinate back to immutable decoded sensor coordinates.
+- Masked areas stay in sensor coordinates. A mask intersecting the visible region causes a fail-closed error; it is never silently treated as a crop.
+- Unknown orientation, invalid rectangles, dimension mismatch and crop/ActiveArea conflicts are rejected.
+
+Synthetic asymmetric tests cover all eight orientations and mapping. Exact-head Rust/GPU CI `53305363495` and Windows fixture CI `53305363513` passed. The five camera fixtures are still smoke coverage; no claim of full-resolution geometry correctness across all camera modes or colorimetric accuracy is made.
+
+# RAW pipeline contract
 
 ## Current integrated status — PR #85 merged (2026-12-31)
 
@@ -19,7 +32,7 @@ Rawler 0.8.0 exposes `wb_coeffs` in RGBE layout. On these ordinary RGB Bayer fil
 The five fixtures' 4×3 `xyz_to_camera` values remain all-zero. Their finite/nonzero per-illuminant 3×3 `color_matrix` entries are Rawler camera-database observations, not proof of a proprietary camera profile and not automatically interchangeable with embedded DNG profile tags. Do not feed them into the DNG `rawcolor` profile builder or create a native camera-to-working transform until source provenance, direction, normalization, channel mapping, illuminant semantics and camera/mode identity are validated. The 16-bit decoder/config bit-depth field does not establish true sensor precision. This is still decoder/WB metadata coverage, not native color-rendering or image-quality validation.
 
 PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Exact-head CI passed on the final PR head: push workflow `53046990006` and PR workflow `53046996752` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
-## Native proprietary RAW develop — opt-in branch v1 (not yet merged)
+## Native proprietary RAW develop — opt-in feature merged by PR #91
 
 **Format boundary:** the native profile adapter rejects files carrying DNGVersion tag `50706`. These files stay on `develop_dng_*` so their embedded DNG ColorMatrix/profile tags remain authoritative.
 
@@ -38,7 +51,7 @@ PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0
 3. For As Shot, require Rawler's validated RGB gains (finite, positive first three channels, matching one-plane RGB Bayer mapping).
 4. For manual Kelvin/Duv, resolve WB from the requested temperature/tint; this mode does not require As Shot gains.
 5. Apply WB to normalized CFA samples before demosaic, then demosaic, apply camera-to-working matrix and scene-linear exposure.
-6. Return unclipped scene-linear working RGB. No display transform, tone mapping, crop/orientation, ICC output or raster writer is added.
+6. Return unclipped scene-linear working RGB, then apply the checked post-demosaic geometry stage. No display transform, tone mapping, ICC output or raster writer is added.
 
 ### Current evidence and limitations
 

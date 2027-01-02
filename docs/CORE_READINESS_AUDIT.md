@@ -1,4 +1,12 @@
-## Native RAW profile v1 — merged into main (2027-01-02)\n\n- PR #91 merged by squash as `2ee10c05b99bee95e254072b13c1c7a5225b80af`; superseded PR #90 closed without merge.\n- Exact-head Rust/GPU CI `53302773563`, LibRaw metadata comparison `53302773258` and Windows five-camera fixture CI `53302762989` all passed on PR head `7f7b07a3255a8f43f2160469b72ba586fc37e298`.\n- Native `native-raw-develop` is now part of `main`, remains opt-in and separate from embedded-DNG `raw-develop`. Embedded DNGVersion tag 50706 is rejected by the native adapter.\n- Post-merge Rust core CI `53304875635` was running at the time of this update; do not mark post-merge CI green until GitHub reports success.\n- Evidence remains limited to five pinned files and a 128×128 crop smoke stage. No claim of colorimetric accuracy, full-resolution quality, universal Canon/Nikon/Sony support, or complete geometry handling.\n- Next gate: implement ActiveArea/crop/masked-area/orientation geometry with checked sensor-coordinate mapping and asymmetric golden tests; independently sourced neutral/chart RAWs and per-stage full-resolution goldens remain mandatory for color accuracy.\n\n## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+## Checked RAW geometry stage — implementation branch (2027-01-02)
+
+- Implemented `raw_geometry::apply_raw_geometry` on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; integrated after demosaic in DNG and native RAW develop.
+- Applies ActiveArea, a bounds-checked absolute-coordinate Rawler RecommendedCrop contained by ActiveArea, and all eight EXIF orientation permutations.
+- Adds `RawGeometryTransform` to `DevelopedRawImage`, preserving sensor region, crop source, orientation, output dimensions and output-to-sensor mapping.
+- Mask overlap is rejected fail-closed; DNG DefaultCrop tags and explicit partial mask output remain future work.
+- Tests and Clippy passed; exact-head Rust/GPU CI `53305363495` and Windows fixture CI `53305363513` passed. No colorimetric accuracy claim follows from geometry tests.
+
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
 - The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
 - Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.

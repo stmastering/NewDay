@@ -1,4 +1,10 @@
-## Implementation status — merged into main (2027-01-02)\n\nThe guarded `native-raw-develop` adapter described below is merged by PR #91 at `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Exact-head Rust/GPU CI `53302773563`, LibRaw metadata comparison `53302773258` and Windows five-camera fixture CI `53302762989` passed on PR head `7f7b07a3255a8f43f2160469b72ba586fc37e298`. Post-merge Rust CI `53304875635` was cancelled during rapid documentation commits and must be rerun before recording a successful post-merge check.\n\nThe current five-camera test remains a 128×128 scene-linear smoke test only. The next implementation gate is checked ActiveArea/crop/masked-area/orientation geometry with output-to-sensor coordinate mapping and asymmetric golden tests. Independently sourced neutral/chart RAWs and per-stage full-resolution comparisons remain required before any colorimetric accuracy claim.\n\n# Native RAW camera color validation gate
+## Geometry implementation status — branch v1 (2027-01-02)
+
+The post-demosaic geometry stage is implemented on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. It applies checked ActiveArea, Rawler RecommendedCrop (absolute decoded-sensor coordinates, contained by ActiveArea), and all eight EXIF orientations. The returned transform retains output-to-sensor mapping and crop provenance. Masked-area overlap is rejected fail-closed. Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed.
+
+Still outstanding: DNG DefaultCropOrigin/DefaultCropSize parsing, explicit partial-mask output, per-decoder crop semantic validation across a wider camera corpus, and real-camera asymmetric geometry fixtures. This work does not close the independent neutral/chart colorimetric validation gate below.
+
+# Native RAW camera color validation gate
 
 Updated: 2027-01-02
 Baseline: `work/native-camera-profile-v1` at `a46773153c12cdb159adffbd724314694e66122c`

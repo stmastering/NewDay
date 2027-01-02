@@ -8,8 +8,8 @@
 Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
-Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
+Latest code merge: PR #91, `2ee10c05b99bee95e254072b13c1c7a5225b80af` (guarded native RAW A/D65 profile/develop v1).
+Current work: checked post-demosaic RAW geometry on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; exact-head Rust/GPU and five-camera Windows checks passed.
 
 ## Current verified state — 2026-12-31
 

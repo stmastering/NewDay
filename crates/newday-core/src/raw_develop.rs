@@ -1,8 +1,8 @@
-//! First integrated CPU RAW develop path for three-plane DNG Bayer sources.
+//! CPU RAW develop paths for embedded-DNG and validated native camera profiles.
 //!
-//! The pipeline deliberately stops at scene-linear working-space RGB. It does not
-//! apply a display transform, tone curve, clipping, orientation or export encoding.
-//! Unsupported DNG profile constructs are rejected by the existing guarded adapter.
+//! Both paths stop at unclipped scene-linear working-space RGB and then apply the
+//! separate checked post-demosaic geometry stage. Display transforms, tone curves,
+//! clipping and export encoding remain downstream responsibilities.
 
 use std::path::Path;
 
@@ -149,14 +149,9 @@ pub fn develop_dng_path(
     develop_dng_frame(&frame, settings)
 }
 
-/// Develop a decoded DNG frame through normalization, Bayer demosaic, camera white
-/// balance, DNG camera characterization, working-space conversion and scene exposure.
-///
-/// White balance is applied to normalized camera-native CFA samples before demosaic.
-/// This ordering is required by MHC and nonlinear RCD as well as by the camera matrix.
-/// Decode and develop a native Canon/Nikon/Sony RAW frame using Rawler's
-/// validated camera-database A/D65 matrices. This path is separate from the
-/// embedded-DNG profile path and currently supports three-channel RGB Bayer only.
+/// Develop a native Canon/Nikon/Sony RAW frame using Rawler's validated
+/// camera-database A/D65 matrices. This path is separate from embedded-DNG
+/// profile handling and currently supports one-plane three-channel RGB Bayer.
 #[cfg(feature = "native-raw-develop")]
 pub fn develop_native_raw_frame(
     frame: &RawFrame,
@@ -236,6 +231,10 @@ pub fn develop_native_raw_path(
     develop_native_raw_frame(&frame, settings)
 }
 
+/// Develop an embedded-DNG frame through normalization, Bayer demosaic,
+/// camera white balance, DNG camera characterization, working-space conversion
+/// and scene exposure. White balance is applied to normalized camera-native CFA
+/// samples before demosaic; checked geometry is applied after demosaic.
 pub fn develop_dng_frame(
     frame: &RawFrame,
     settings: RawDevelopSettings,

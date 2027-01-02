@@ -1,11 +1,23 @@
-## Native RAW profile v1 — merged and verified branch state (2027-01-02)\n\n- [x] PR #91 merged by squash into `main`: `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Superseded PR #90 closed without merge.\n- [x] Exact-head Rust/GPU CI `53302773563`, LibRaw metadata comparison `53302773258` and Windows Canon/Nikon/Sony fixtures `53302762989` passed on `7f7b07a3255a8f43f2160469b72ba586fc37e298`.\n- [x] Native `native-raw-develop` is now in `main`, remains separate from embedded-DNG `raw-develop`, and rejects embedded DNGVersion tag 50706.\n- [ ] Post-merge Rust CI `53304875635` must finish successfully before marking the merge fully verified.\n- [ ] Next: checked ActiveArea/crop/masked-area/orientation geometry and output-to-sensor coordinate mapping, backed by asymmetric golden tests. Neutral/chart and per-stage full-resolution tests remain required before color-accuracy claims.\n\n## DNG isolation guard and post-sync exact-head CI (2027-01-02)
+## Native RAW geometry v1 — implementation branch (2027-01-02)
+
+- Branch: `work/native-raw-geometry-v1`; code head `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`.
+- Added `raw_geometry.rs` and integrated it after demosaic in both DNG and native RAW develop paths.
+- Applies checked ActiveArea selection, a decoder RecommendedCrop only when it is a valid absolute sensor-coordinate rectangle contained by ActiveArea, and all eight EXIF orientations.
+- `DevelopedRawImage.geometry` retains the sensor rectangle, crop provenance, orientation, output dimensions and output-to-sensor coordinate mapping.
+- Masked areas remain sensor-coordinate metadata. If a masked rectangle intersects the selected visible region, the stage fails closed rather than silently exposing optical-black pixels or treating the mask as a crop.
+- Unknown orientation, invalid/out-of-bounds rectangles, dimension mismatch and ambiguous crop/active-area relationships are rejected.
+- Unit coverage exercises all eight pixel permutations, non-zero crop origins, sensor mapping, mask overlap and invalid inputs.
+- Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed on this code head. Formatting, isolated cancellation regression, DNG-only feature check, workspace tests, Clippy, GPU check/tests and five-camera smoke validation succeeded.
+- Remaining geometry work: parse and validate DNG DefaultCropOrigin/DefaultCropSize, establish per-decoder crop semantics across a wider camera corpus, define a consumer-facing mask representation for partial overlaps, and add real-camera asymmetric geometry fixtures. Neutral/chart color goldens remain a separate mandatory gate.
+
+## DNG isolation guard and post-sync exact-head CI (2027-01-02)
 
 - The native camera profile builder rejects DNGVersion tag 50706. Files carrying embedded DNG profile data must use `develop_dng_*`; they are not silently re-profiled from the decoder camera database.
 - Rust core/GPU CI run `53246027758` passed on branch head `516e90b0109a6c4ed92d6d68958aa00488416704`, including the explicit `cargo check -p newday-core --features raw-develop` check without `native-raw-develop`, workspace tests, Clippy and GPU checks/tests.
 - Windows native RAW fixture workflow run `53245787603` passed on code head `77877cd3fbb69dc26407a77dce0e4d44aba27572`; this code was included unchanged in the later branch head `516e90b0109a6c4ed92d6d68958aa00488416704`.
 # Roadmap
 
-Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 and its opt-in `native-raw-develop` path are now in `main`. Exact-head pre-merge Rust/GPU CI `53302773563`, LibRaw metadata audit `53302773258` and Windows five-camera fixture CI `53302762989` passed on `7f7b07a3255a8f43f2160469b72ba586fc37e298`. Post-merge Rust core CI `53304875635` is running on the merge commit. Next engineering gate: implement checked sensor geometry (ActiveArea, crop, masked areas and all eight EXIF orientations) with coordinate-mapping golden tests; keep colorimetric accuracy claims gated on chart references.
+Updated 2027-01-02. Latest code merge in `main`: PR #91, squash merge `2ee10c05b99bee95e254072b13c1c7a5225b80af`. Native RAW A/D65 profile v1 is in `main`. Current geometry work is on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`; exact-head Rust/GPU CI `53305363495` and five-camera Windows fixture CI `53305363513` passed. Next gate: broaden real-camera geometry coverage and parse DNG DefaultCrop tags; retain independent neutral/chart tests as the color-accuracy gate.
 
 ## Native RAW decoder metadata audit — result and next gate
 
