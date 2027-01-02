@@ -12,8 +12,10 @@ use rawler::formats::tiff::value::Value as TiffValue;
 use rawler::rawimage::{RawImageData, RawPhotometricInterpretation};
 
 const DNG_VERSION_TAG: u16 = 50_706;
-const DNG_PROFILE_TAGS: [u16; 12] = [
+const DNG_PROFILE_TAGS: [u16; 14] = [
     50_710, // CFAPlaneColor
+    50_719, // DefaultCropOrigin
+    50_720, // DefaultCropSize
     50_721, // ColorMatrix1
     50_722, // ColorMatrix2
     50_723, // CameraCalibration1
