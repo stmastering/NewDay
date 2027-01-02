@@ -9,7 +9,7 @@
 
 The post-demosaic geometry stage is implemented on `work/native-raw-geometry-v1` at `3c74bcf6b76a5585fa50a2f5cfd70f73f1b2819f`. It applies checked ActiveArea, Rawler RecommendedCrop (absolute decoded-sensor coordinates, contained by ActiveArea), and all eight EXIF orientations. The returned transform retains output-to-sensor mapping and crop provenance. Masked-area overlap is rejected fail-closed. Exact-head Rust/GPU CI `53305363495` and Windows five-camera fixture CI `53305363513` passed.
 
-Still outstanding: DNG DefaultCropOrigin/DefaultCropSize parsing, explicit partial-mask output, per-decoder crop semantic validation across a wider camera corpus, and real-camera asymmetric geometry fixtures. This work does not close the independent neutral/chart colorimetric validation gate below.
+Still outstanding: independent rational-coordinate validation of Rawler's DefaultCropOrigin/Size interpretation, explicit partial-mask output, per-decoder crop semantics across a wider camera corpus, and real-camera asymmetric geometry fixtures. This work does not close the independent neutral/chart colorimetric validation gate below.
 
 # Native RAW camera color validation gate
 
