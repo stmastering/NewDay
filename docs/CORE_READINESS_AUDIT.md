@@ -264,3 +264,7 @@ Not yet complete: it is not wired into DNG/native develop functions; DNG Default
 Geometry is no longer a standalone-only proposal. Both DNG and native RAW develop paths call it after demosaic and camera-to-working conversion, and the developed result retains the output-to-sensor transform. DNG DefaultCropOrigin/Size are read through the typed TIFF tag path, resolved relative to ActiveArea and validated before the crop is applied. ActiveArea, DefaultCrop, decoder RecommendedCrop, MaskedAreas and orientation remain distinct metadata inputs.
 
 Confidence boundary: synthetic tests exist, but the latest source head has not yet completed exact-head CI. This is not a real-camera validation milestone. No full-resolution Canon/Nikon/Sony crop/orientation golden tests exist; masks, ROI, cache and export consumers still need to propagate the transform. Do not claim RAW develop is display/export complete.
+
+## CI workflow status — 2027-01-02
+
+The Windows Rust workflow no longer contains an always-true scope gate. It uses a shared Rust build cache and retains separate formatting, cancellation, DNG feature-isolation, serial workspace test, Clippy and GPU validation steps. The cache is a performance optimization only; it does not replace exact-head validation. The optimized workflow is pending CI confirmation on the current branch head.
