@@ -1,3 +1,16 @@
+## Authoritative continuation state — 2027-01-02 (partial-mask geometry update)
+
+- Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`.
+- PR #92 remains open and unmerged. Latest head: `f1f451eda45d1fd4c4242400bb23dc1d5c5b4b67`; `main` remains `6738ab48b90402f830b4e2d8845f217f3d979aec`.
+- Partial `MaskedAreas` handling is now represented explicitly: sensor-space intersections are clipped to the selected visible region, transformed to output-space `RawGeometryTransform.masked_regions`, and queryable via `is_output_pixel_valid`. Bidirectional sensor/output mapping is available.
+- Tests cover partial overlap and exact masked-pixel membership across all eight EXIF orientations. Masked RGB values are preserved; they are not inpainted or overwritten.
+- Important remaining integration gate: downstream statistics, neighborhood filters, preview and export must honor the validity mask. The geometry API exposes validity metadata; end-to-end consumer enforcement is not yet complete.
+- Code commit: `db1e51498da170660aea38000e48ff0c74399599`. Rust/GPU CI for latest docs-inclusive head `f1f451e` is running as push run `53327550410`; the PR run for an earlier docs head was superseded/cancelled. Five-camera fixture workflow for code head `db1e514` is running as `53327513366`.
+- Previous exact-head CI remains green for the previous implementation head `2f6c9fa15095da59edc6014ba65ea24362615b6f` (Rust/GPU `53326002490`, push `53326000598`); it does not validate the new mask implementation.
+- Independent native RAW neutral/chart colorimetric validation and real-camera pixel-level geometry goldens remain open. Keep PR #92 open until correctness gates are addressed.
+
+---
+
 ## Authoritative continuation state — 2027-01-02
 
 - Repository: `stmastering/NewDay`.
