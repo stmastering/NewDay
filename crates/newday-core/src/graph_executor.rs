@@ -125,11 +125,14 @@ impl TileRgba32f {
         if inputs.is_empty() {
             return Ok(());
         }
-        for y in self.roi.y..self.roi.y + self.roi.height {
-            for x in self.roi.x..self.roi.x + self.roi.width {
-                let index = ((y - self.roi.y) as usize) * self.roi.width as usize
-                    + (x - self.roi.x) as usize;
-                let mut valid = true;
+        for local_y in 0..self.roi.height {
+            for local_x in 0..self.roi.width {
+                let x = self.roi.x.checked_add(local_x).ok_or(TileExecutionError::SizeOverflow)?;
+                let y = self.roi.y.checked_add(local_y).ok_or(TileExecutionError::SizeOverflow)?;
+                let index = local_y as usize * self.roi.width as usize + local_x as usize;
+                // Preserve invalidity introduced by the operation itself, then intersect
+                // it with every upstream validity plane.
+                let mut valid = self.validity[index] != 0;
                 for input in inputs {
                     valid &= input.image.is_pixel_valid(x, y).ok_or(
                         TileExecutionError::InvalidTileRegion {
@@ -1559,6 +1562,13 @@ impl GpuLinearChainExecutor {
         }
         if operations.is_empty() {
             return Ok(source.clone());
+        }
+        // The current GPU ABI transports RGBA only. Refuse masked inputs before
+        // cache lookup as well as upload, so a resident cache hit cannot erase masks.
+        if source.has_invalid_pixels() {
+            return Err(GpuLinearChainError::Execution(
+                TileExecutionError::UnsupportedGpuTile,
+            ));
         }
 
         let allocation_layout =
