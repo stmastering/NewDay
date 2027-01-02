@@ -258,6 +258,14 @@ pub fn develop_dng_frame(
     let color_planes = dng_profile::dng_color_plane_count(&frame.metadata.dng_tags, has_cfa)?
         .ok_or(RawDevelopError::MissingDngProfile)?;
     let metadata = DngProfileMetadata::from_tags(&frame.metadata.dng_tags)?;
+    let dng_default_crop = frame.metadata.dng_default_crop.or(
+        dng_profile::default_crop_rect(
+            &frame.metadata.dng_tags,
+            frame.metadata.active_area,
+            frame.metadata.width,
+            frame.metadata.height,
+        )?,
+    );
     let profile = dng_color_adapter::build_rawcolor_profile(&metadata, color_planes)?;
     let working = settings.working_space.rawcolor();
 
@@ -322,13 +330,12 @@ pub fn develop_dng_frame(
         &image,
         crate::raw_geometry::GeometrySettings {
             active_area: frame.metadata.active_area.map(crate::raw_geometry::GeometryRect::from_raw),
-            dng_default_crop: frame.metadata.dng_default_crop.map(crate::raw_geometry::GeometryRect::from_raw),
+            dng_default_crop: dng_default_crop.map(crate::raw_geometry::GeometryRect::from_raw),
             decoder_recommended_crop: frame.metadata.recommended_crop.map(crate::raw_geometry::GeometryRect::from_raw),
             masked_areas: frame.metadata.masked_areas.iter().copied().map(crate::raw_geometry::GeometryRect::from_raw).collect(),
             orientation: frame.metadata.orientation,
         },
-    )
-    .map_err(|_| RawDevelopError::InvalidOutput(EngineError::EmptyImage))?;
+    )?;
 
     Ok(DevelopedRawImage {
         image,
