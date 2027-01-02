@@ -35,7 +35,7 @@ impl std::fmt::Display for RawGeometryError {
 }
 impl std::error::Error for RawGeometryError {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawGeometryTransform {
     /// Visible sensor rectangle before orientation. Always in decoded sensor coordinates.
     pub sensor_region: RawRect,
@@ -43,6 +43,10 @@ pub struct RawGeometryTransform {
     pub orientation: Orientation,
     pub output_width: u32,
     pub output_height: u32,
+    /// Sensor masked-area intersections transformed into output-image coordinates.
+    /// Pixels inside these rectangles are not valid image samples and must be excluded
+    /// from statistics, filtering and export-quality decisions by downstream consumers.
+    pub masked_regions: Vec<RawRect>,
 }
 
 impl RawGeometryTransform {
@@ -72,6 +76,28 @@ impl RawGeometryTransform {
             self.sensor_region.y.checked_add(local_y)?,
         ))
     }
+    /// Map an absolute decoded-sensor pixel coordinate back to output coordinates.
+    pub fn sensor_to_output(&self, x: u32, y: u32) -> Option<(u32, u32)> {
+        let local_x = x.checked_sub(self.sensor_region.x)?;
+        let local_y = y.checked_sub(self.sensor_region.y)?;
+        let w = self.sensor_region.width;
+        let h = self.sensor_region.height;
+        if local_x >= w || local_y >= h {
+            return None;
+        }
+        let (out_x, out_y) = match self.orientation {
+            Orientation::Normal => (local_x, local_y),
+            Orientation::MirrorHorizontal => (w.checked_sub(1 + local_x)?, local_y),
+            Orientation::Rotate180 => (w.checked_sub(1 + local_x)?, h.checked_sub(1 + local_y)?),
+            Orientation::MirrorVertical => (local_x, h.checked_sub(1 + local_y)?),
+            Orientation::Transpose => (local_y, local_x),
+            Orientation::Rotate90 => (h.checked_sub(1 + local_y)?, local_x),
+            Orientation::Transverse => (h.checked_sub(1 + local_y)?, w.checked_sub(1 + local_x)?),
+            Orientation::Rotate270 => (local_y, w.checked_sub(1 + local_x)?),
+            Orientation::Unknown => return None,
+        };
+        (out_x < self.output_width && out_y < self.output_height).then_some((out_x, out_y))
+    }
 }
 
 fn rect_is_valid(rect: RawRect, width: u32, height: u32) -> bool {
@@ -90,11 +116,41 @@ fn contains(outer: RawRect, inner: RawRect) -> bool {
             <= u64::from(outer.y) + u64::from(outer.height)
 }
 
-fn intersects(a: RawRect, b: RawRect) -> bool {
-    u64::from(a.x) < u64::from(b.x) + u64::from(b.width)
-        && u64::from(b.x) < u64::from(a.x) + u64::from(a.width)
-        && u64::from(a.y) < u64::from(b.y) + u64::from(b.height)
-        && u64::from(b.y) < u64::from(a.y) + u64::from(a.height)
+
+fn intersection(a: RawRect, b: RawRect) -> Option<RawRect> {
+    let x0 = a.x.max(b.x);
+    let y0 = a.y.max(b.y);
+    let x1 = (u64::from(a.x) + u64::from(a.width))
+        .min(u64::from(b.x) + u64::from(b.width));
+    let y1 = (u64::from(a.y) + u64::from(a.height))
+        .min(u64::from(b.y) + u64::from(b.height));
+    (u64::from(x0) < x1 && u64::from(y0) < y1).then_some(RawRect {
+        x: x0,
+        y: y0,
+        width: (x1 - u64::from(x0)) as u32,
+        height: (y1 - u64::from(y0)) as u32,
+    })
+}
+
+fn sensor_rect_to_output(transform: &RawGeometryTransform, rect: RawRect) -> Option<RawRect> {
+    let right = rect.x.checked_add(rect.width)?.checked_sub(1)?;
+    let bottom = rect.y.checked_add(rect.height)?.checked_sub(1)?;
+    let corners = [
+        transform.sensor_to_output(rect.x, rect.y)?,
+        transform.sensor_to_output(right, rect.y)?,
+        transform.sensor_to_output(rect.x, bottom)?,
+        transform.sensor_to_output(right, bottom)?,
+    ];
+    let min_x = corners.iter().map(|p| p.0).min()?;
+    let max_x = corners.iter().map(|p| p.0).max()?;
+    let min_y = corners.iter().map(|p| p.1).min()?;
+    let max_y = corners.iter().map(|p| p.1).max()?;
+    Some(RawRect {
+        x: min_x,
+        y: min_y,
+        width: max_x.checked_sub(min_x)?.checked_add(1)?,
+        height: max_y.checked_sub(min_y)?.checked_add(1)?,
+    })
 }
 
 /// Rawler 0.8.0 converts TIFF RATIONAL crop values to usize through f32 and
@@ -178,11 +234,6 @@ pub fn resolve_raw_geometry(
         if !rect_is_valid(masked, sensor_width, sensor_height) {
             return Err(RawGeometryError::InvalidRectangle);
         }
-        if intersects(region, masked) {
-            // Do not silently paint over optical-black data or reinterpret it as crop.
-            // A later explicit mask policy can handle partial overlaps safely.
-            return Err(RawGeometryError::MaskedAreaIntersectsVisibleArea);
-        }
     }
 
     let (output_width, output_height) = match metadata.orientation {
@@ -196,13 +247,22 @@ pub fn resolve_raw_geometry(
         | Orientation::Rotate270 => (region.height, region.width),
         Orientation::Unknown => return Err(RawGeometryError::UnsupportedOrientation),
     };
-    Ok(RawGeometryTransform {
+    let mut transform = RawGeometryTransform {
         sensor_region: region,
         crop_source,
         orientation: metadata.orientation,
         output_width,
         output_height,
-    })
+        masked_regions: Vec::new(),
+    };
+    for &masked in &metadata.masked_areas {
+        if let Some(overlap) = intersection(region, masked) {
+            let output_mask = sensor_rect_to_output(&transform, overlap)
+                .ok_or(RawGeometryError::InvalidRectangle)?;
+            transform.masked_regions.push(output_mask);
+        }
+    }
+    Ok(transform)
 }
 
 /// Apply resolved geometry to a full-size scene-linear RGB image. Geometry is
@@ -405,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_crop_outside_active_area_and_mask_overlap() {
+    fn rejects_crop_outside_active_area_and_maps_mask_overlap() {
         let mut meta = metadata(6, 5, Orientation::Normal);
         meta.active_area = Some(RawRect {
             x: 1,
@@ -430,10 +490,46 @@ mod tests {
             width: 1,
             height: 1,
         }];
+        let (out, transform) = apply_raw_geometry(image(6, 5), &meta).unwrap();
+        assert_eq!((out.width(), out.height()), (4, 3));
         assert_eq!(
-            apply_raw_geometry(image(6, 5), &meta),
-            Err(RawGeometryError::MaskedAreaIntersectsVisibleArea)
+            transform.masked_regions,
+            vec![RawRect { x: 1, y: 1, width: 1, height: 1 }]
         );
+        assert_eq!(transform.output_to_sensor(1, 1), Some((2, 2)));
+    }
+
+    #[test]
+    fn masked_area_intersections_are_clipped_and_oriented_for_all_eight_transforms() {
+        let orientations = [
+            Orientation::Normal,
+            Orientation::MirrorHorizontal,
+            Orientation::Rotate180,
+            Orientation::MirrorVertical,
+            Orientation::Transpose,
+            Orientation::Rotate90,
+            Orientation::Transverse,
+            Orientation::Rotate270,
+        ];
+        for orientation in orientations {
+            let mut meta = metadata(6, 5, orientation);
+            meta.active_area = Some(RawRect { x: 1, y: 1, width: 4, height: 3 });
+            meta.masked_areas = vec![RawRect { x: 0, y: 2, width: 3, height: 2 }];
+            let transform = resolve_raw_geometry(&meta).unwrap();
+            assert_eq!(transform.masked_regions.len(), 1, "{orientation:?}");
+            let mask = transform.masked_regions[0];
+            assert_eq!(mask.width * mask.height, 4, "{orientation:?}");
+            for y in 0..transform.output_height {
+                for x in 0..transform.output_width {
+                    let sensor = transform.output_to_sensor(x, y).unwrap();
+                    let expected_masked = (1..3).contains(&sensor.0) && (2..4).contains(&sensor.1);
+                    let actual_masked = x >= mask.x && x < mask.x + mask.width
+                        && y >= mask.y && y < mask.y + mask.height;
+                    assert_eq!(actual_masked, expected_masked, "{orientation:?} at ({x},{y})");
+                    assert_eq!(transform.sensor_to_output(sensor.0, sensor.1), Some((x, y)));
+                }
+            }
+        }
     }
 
     #[test]
