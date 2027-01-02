@@ -65,3 +65,12 @@ Until A-D are satisfied, describe native RAW output as an opt-in experimental sc
 4. Implement golden-stage tests for normalized mosaic, WB gains, demosaic and camera-to-working RGB; retain the current crop smoke test only as pipeline wiring coverage.
 5. Revisit the native adapter's reuse of DNG normalization after the source matrix semantics are proven. If semantics remain ambiguous, keep native color transform disabled and expose decoder/metadata support only.
 6. Synchronize `ROADMAP.md`, `RAW_PIPELINE.md`, `CORE_READINESS_AUDIT.md`, `CHANGELOG.md` and `SESSION_HANDOFF.md` as evidence changes.
+
+## Native RAW color validation gate (2027-01-02)
+
+- Validation criteria: see `docs/NATIVE_RAW_COLOR_VALIDATION.md`.
+- The current five-file Rawler/LibRaw comparison is metadata-only. No LibRaw demosaic, color conversion or image rendering is run. The ~4e-8 D65 matrix agreement is not evidence that the DNG ColorMatrix interpretation is correct for native camera-database entries.
+- The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
+- Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
+- Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit DNG normalization if provenance does not support it.
+
