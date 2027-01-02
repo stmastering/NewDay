@@ -1,9 +1,14 @@
+## 2027-01-02 — DNG isolation guard
+
+- Added a fail-closed native profile guard for DNGVersion tag 50706; embedded DNG files continue through `develop_dng_*` instead of the native camera-database profile route.
+- Added an explicit Rust CI compile check for `raw-develop` without `native-raw-develop` to protect the existing DNG-only path.
+
 ## 2027-01-02 — Native RAW A/D65 profile adapter v1 (branch validation)
 
 - Added the opt-in `native-raw-develop` feature on `work/native-camera-profile-v1`, separate from the embedded-DNG `raw-develop` path.
 - Added per-matrix provenance tracking and a fail-closed Rawler-native profile adapter requiring exactly one camera-database A(17) and one D65(21) matrix plus a single-plane 2×2 RGB Bayer CFA.
 - Added `develop_native_raw_frame` and `develop_native_raw_path`; white balance is applied to normalized CFA samples before demosaic. As Shot requires validated RGB gains; manual Kelvin/Duv does not require As Shot gains.
-- Exact-head Windows Rust/GPU CI `53244690031` passed on `e2963f26c8f2347793c1884f6d5ef1a851944fec`; exact-head five-camera Windows fixture workflow `53244690017` passed and uploaded artifact `18444182894`.
+- Exact-head Windows Rust/GPU CI `53246027758` passed on `516e90b0109a6c4ed92d6d68958aa00488416704`; exact-head five-camera Windows fixture workflow `53245787603` passed and uploaded artifact `Windows fixture artifact from run `53245787603``.
 - All five pinned fixtures report finite native scene-linear smoke output on a row-preserving 128×128 top-left sensor crop. This does not establish full-resolution image quality, chart neutrality, or universal support for the named camera families.
 - Rawler/LibRaw D65 matrix comparison agrees to ~`4e-8` maximum absolute delta for these five files. A D60 green-plane WB discrepancy (~`0.001319`) remains documented.
 - LibRaw remains a CI diagnostic only; no LibRaw runtime dependency or bundled third-party camera sample was added.
