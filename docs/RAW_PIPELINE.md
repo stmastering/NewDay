@@ -1,10 +1,11 @@
-## Partial MaskedAreas geometry — 2027-01-02
+## RAW masked-sample validity — 2027-01-02
 
-- `resolve_raw_geometry` now clips each sensor-space `MaskedAreas` rectangle to the selected visible sensor region instead of rejecting every overlap.
-- The clipped rectangle is transformed through the selected EXIF orientation and exposed as `RawGeometryTransform.masked_regions` in output-image coordinates.
-- `output_to_sensor` and `sensor_to_output` provide bidirectional pixel-coordinate mapping. `is_output_pixel_valid(x, y)` returns `Some(false)` for masked output pixels, `Some(true)` for valid in-bounds pixels and `None` outside the image.
-- Masked pixel values remain present in the RGB buffer; the mask is validity metadata, not inpainting or pixel replacement. Consumers must exclude invalid pixels from statistics, filtering neighborhoods and export/quality decisions. End-to-end consumer enforcement remains a separate integration gate.
-- Synthetic coverage checks clipped partial overlap and exact mask membership for all eight EXIF orientations.
+- `DevelopedRawImage::output_validity_plane()` exports a row-major output-space validity plane from the resolved geometry and checks that image and geometry dimensions agree.
+- CPU `TileRgba32f` stores validity independently from RGBA alpha. The validity plane survives ROI cropping and CPU tile-cache round trips.
+- The CPU graph propagates invalidity from all inputs into the corresponding output samples. Neighborhood operations must use `valid_pixel_at` or inspect the validity plane and exclude masked neighbors; a 3×3 mean regression verifies exclusion of an extreme masked sample.
+- The strict GPU linear-chain executor rejects any masked source tile before cache lookup/upload. The current GPU ABI and resident cache carry RGBA only; silently dropping validity is prohibited.
+- This is the first CPU graph validity contract, not complete application-level mask enforcement. Production RAW tile-source wiring, statistics, preview and export consumers remain to be integrated and tested. No claim of full GPU mask support is made.
+
 
 ## Geometry follow-up verification — 2027-01-02
 
