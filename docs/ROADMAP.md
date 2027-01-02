@@ -4,16 +4,28 @@ Updated 2027-01-01. Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3
 
 ## Native RAW decoder metadata audit — result and next gate
 
-- [x] Five-file native Canon/Nikon/Sony audit completed in Windows workflow `53046990007`; artifact `18361474516` contains the SHA-256 manifest and `RAW-CAMERA-METADATA-AUDIT.txt`.
+- [x] Five-file native Canon/Nikon/Sony audit completed in Windows workflow `53046990007`; artifact `18362009740` contains the SHA-256 manifest and `RAW-CAMERA-METADATA-AUDIT.txt`.
 - [x] Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW all decode to a single-plane 2×2 RGGB mosaic.
 - [x] All five report finite, positive Rawler RGB white-balance multipliers. The fourth RGBE slot is `NaN` (unused E plane); NewDay validates RGB separately and marks RGB WB applicable only for the matching single-plane RGB Bayer layout.
 - [x] The final audit report confirms `WB_NEW_DAY_WB_RGB_APPLICABLE=true` and `WB_STATUS=present` for each of the five cameras.
 - [x] Rawler's 4×3 `xyz_to_camera` remains zero-filled across all five. Its two finite/nonzero 3×3 `color_matrix` entries for illuminants A(17) and D65(21) originate from Rawler's camera database; do not treat them as proven native render transforms or DNG ColorMatrix tags.
 - [x] Exact-head Windows Rust/GPU CI passed on `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`: formatting, cached cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests. Native fixture workflow passed on the same head.
 - [x] PR #87 merged by squash into `main` as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`.
+- [x] Post-merge Windows Rust/GPU CI run `53047774723` passed on merge commit `75d2feefbbb3c7e213073ca0447b12f3d22879e0`: formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests.
+- [x] Main documentation-sync commit `9005f48095c8940c6323ead36016b5b617676059` passed Rust core CI run `53048094051`.
 - [ ] Establish each decoder's matrix source, direction, precision, normalization, channel mapping and camera/mode identity before native camera-profile construction.
 - [ ] Compare an alternate metadata/decode backend on identical external fixtures; preserve decoder provenance and fail closed on disagreement.
 - [ ] Add neutral/chart reference imagery and per-stage golden tests before asserting native color rendering quality.
+## Rawler 0.8.0 matrix provenance audit — findings and safety gate
+
+- [x] Pinned source inspection confirms `Camera::update_from_toml` loads each camera-database `color_matrix` table entry into a `HashMap<Illuminant, FlatColorMatrix>`. The values in the five fixture reports therefore originate from Rawler's bundled camera database, not from per-file embedded DNG profile tags.
+- [x] The corresponding camera TOMLs contain `A` and `D65` tables but no source/provenance annotation that establishes the measurement source, matrix basis, precision, normalization convention or target colorimetric reference.
+- [x] Rawler's legacy `RawImage::develop_params()` selects `.color_matrix.values().next()` and labels it `D65` with a `TODO: need CAT` comment. Do not copy this selection rule: map iteration order is not an illuminant contract and it discards the original key.
+- [x] Rawler's `xyz_to_cam` is a separate 4×3 field; it is documented in source as XYZ→camera RGBE and is all-zero for the five native fixtures. It is not a fallback matrix.
+- [ ] Do not pass camera-database matrices into the DNG `rawcolor` profile builder or create a native camera-to-working transform until source, direction, precision, white-point/illuminant semantics, channel order, camera/mode identity and WB domain are independently established.
+- [ ] Compare the exact five SHA-pinned fixtures with a second decoder. Initial diagnostic target: LibRaw 0.22.3 metadata only; no LibRaw runtime dependency or pixel rendering integration is planned in this step.
+- [ ] Promote only if the alternate decoder provides independent, consistent camera metadata and per-camera neutral/chart golden tests pass. Otherwise retain extraction-only support and fail closed.
+
 ## Core foundation
 
 - [x] Establish Rust workspace and core crate.
