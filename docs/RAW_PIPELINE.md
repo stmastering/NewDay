@@ -204,3 +204,11 @@ The opt-in Cargo feature `raw-develop` composes the existing Rawler decoder and 
 Public entry points are `raw_develop::develop_dng_path` and `raw_develop::develop_dng_frame`. Supported working primaries are linear sRGB, Rec.2020 and ProPhoto. The result remains scene-linear and unclipped; no display transfer, tone curve, orientation, active-area/recommended-crop application, raster writer or output ICC embedding is performed.
 
 This is deliberately scoped to three-plane DNG Bayer inputs. It does **not** yet turn native proprietary Canon CR2/CR3, Nikon NEF/NRW or Sony ARW files into fully characterized working-space images. Rawler already decodes several pinned native fixtures, but a validated native camera-matrix/profile path and golden-stage color/image-quality comparisons are still required. Do not treat the generic Ricoh DNG parser fixture as a target-camera acceptance test.
+
+## Native RAW color validation gate (2027-01-02)
+
+- Added `docs/NATIVE_RAW_COLOR_VALIDATION.md` to distinguish decoder metadata agreement from validated colorimetric rendering.
+- The current five-file Rawler/LibRaw comparison is metadata-only: no LibRaw demosaic, color conversion or image rendering is run. The ~4e-8 D65 matrix agreement is not evidence that the DNG ColorMatrix interpretation is correct for native camera-database entries.
+- The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
+- Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
+- Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
