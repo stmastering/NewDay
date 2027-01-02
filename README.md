@@ -2,6 +2,10 @@
 
 NewDay is a native Windows-first, non-destructive photo editor. The engineering priority is a trustworthy image pipeline: RAW sensor decoding, explicit color management, and an incremental processing graph.
 
+## Licensing
+
+NewDay's core crate and other repository code are licensed under MIT (see [LICENSE](LICENSE)). The optional `crates/newday-rcd` crate remains separately licensed under `GPL-3.0-only`. Third-party dependencies retain their own licenses.
+
 ## Engineering status
 
 The Rust core includes:
