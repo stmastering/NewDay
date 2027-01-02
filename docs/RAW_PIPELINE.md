@@ -2,7 +2,7 @@
 
 ## Current integrated status — PR #85 merged (2026-12-31)
 
-The `raw-develop` feature is in `main` (merge commit `6df86723441b259c715d086bf4d49554cb925150`) and remains the embedded-DNG path. A separate opt-in `native-raw-develop` feature is implemented on branch `work/native-camera-profile-v1` at `e2963f26c8f2347793c1884f6d5ef1a851944fec`; it is not yet in `main`. It uses Rawler camera-database A/D65 matrices through a dedicated native adapter. Do not route proprietary RAW files through the embedded-DNG tag parser or claim universal camera support from the five smoke-tested samples.
+The `raw-develop` feature is in `main` (merge commit `6df86723441b259c715d086bf4d49554cb925150`) and remains the embedded-DNG path. A separate opt-in `native-raw-develop` feature is implemented on branch `work/native-camera-profile-v1` at `516e90b0109a6c4ed92d6d68958aa00488416704`; it is not yet in `main`. It uses Rawler camera-database A/D65 matrices through a dedicated native adapter. Do not route proprietary RAW files through the embedded-DNG tag parser or claim universal camera support from the five smoke-tested samples.
 
 Native profile v1 has an explicit provenance contract: each A/D65 matrix must be tagged `DecoderCameraDatabase`; the set must contain exactly one A(17) and one D65(21); the sensor must be one-plane 2×2 RGB Bayer; and matrix/WB inputs must be valid for the selected WB mode. No hash-map iteration fallback, ForwardMatrix or CameraCalibration is synthesized. The embedded-DNG profile path remains separate. These checks are structural and are not a substitute for chart-level color validation.
 
@@ -20,6 +20,8 @@ The five fixtures' 4×3 `xyz_to_camera` values remain all-zero. Their finite/non
 
 PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Exact-head CI passed on the final PR head: push workflow `53046990006` and PR workflow `53046996752` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
 ## Native proprietary RAW develop — opt-in branch v1 (not yet merged)
+
+**Format boundary:** the native profile adapter rejects files carrying DNGVersion tag `50706`. These files stay on `develop_dng_*` so their embedded DNG ColorMatrix/profile tags remain authoritative.
 
 ### Scope and API
 
@@ -41,7 +43,7 @@ PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0
 ### Current evidence and limitations
 
 - Rawler 0.8.0 and LibRaw 0.22.3 decode all five SHA-pinned samples. Rawler D65 matrices agree with LibRaw `cam_xyz` to approximately `4e-8` maximum absolute difference for these files.
-- The Windows fixture workflow `53244690017` passed on code head `e2963f26c8f2347793c1884f6d5ef1a851944fec`; artifact `18444182894` reports native scene-linear smoke output for EOS R CR3, 5D Mark IV CR2, D60 CRW, Z6III NEF and a7 III ARW.
+- The Windows fixture workflow `53245787603` passed on code head `516e90b0109a6c4ed92d6d68958aa00488416704`; artifact `Windows fixture artifact from run `53245787603`` reports native scene-linear smoke output for EOS R CR3, 5D Mark IV CR2, D60 CRW, Z6III NEF and a7 III ARW.
 - The native develop test uses a row-preserving 128×128 top-left sensor crop after full-file decode and metadata validation. It verifies finite pipeline output only; it is not a visual or colorimetric image-quality test.
 - Rawler exposes three usable RGB gains for these samples; the fourth RGBE slot is non-finite/unused. A small normalized green-channel difference (about `0.001319`) remains between Rawler and LibRaw for the D60 sample due to LibRaw's separate green-plane multipliers; do not silently claim exact WB parity.
 - These are five exact camera/file samples only. Other camera bodies, firmware revisions, RAW modes/compression variants (including separate Nikon Z6III modes), CFA layouts and image-quality goldens remain unvalidated.
