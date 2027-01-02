@@ -220,7 +220,10 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
 
         let metadata = &frame.metadata;
         let geometry = resolve_raw_geometry(metadata).unwrap_or_else(|error| {
-            panic!("{}: full-resolution geometry metadata is invalid: {error}", path.display())
+            panic!(
+                "{}: full-resolution geometry metadata is invalid: {error}",
+                path.display()
+            )
         });
         assert!(geometry.output_width > 0 && geometry.output_height > 0);
         let first_sensor_pixel = geometry
