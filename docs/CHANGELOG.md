@@ -435,3 +435,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 
 - Documented the next sensor-coordinate stage for ActiveArea, crop, masked optical-black areas and all eight EXIF orientation states.
 - Required checked rectangle validation, explicit crop precedence, post-demosaic transform ordering and output-to-sensor mapping. No geometry runtime implementation is claimed yet.
+
+## 2027-01-02 — Post-demosaic RAW geometry v1
+
+- Added `raw_geometry`, a standalone CPU transform for checked crop and all eight EXIF orientation states on scene-linear RGB.
+- Added crop provenance and an output-to-sensor coordinate mapping for downstream ROI/cache/export.
+- Added synthetic tests for orientation permutations, crop precedence, invalid rectangle handling, ActiveArea containment and HDR/negative-value preservation.
+- This module is not yet wired into RAW develop paths. DNG crop extraction, masked-area application and real-camera geometry validation remain pending.
