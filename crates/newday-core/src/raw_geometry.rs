@@ -96,10 +96,7 @@ fn intersects(a: RawRect, b: RawRect) -> bool {
         && u64::from(b.y) < u64::from(a.y) + u64::from(a.height)
 }
 
-/// Apply active-area selection, an explicitly bounded decoder crop and EXIF
-/// orientation. Decoder crop coordinates are treated as absolute sensor
-/// coordinates and accepted only when fully contained by ActiveArea. DNG
-/// DefaultCropOrigin/DefaultCropSize are not interpreted/// Resolve checked sensor geometry without allocating or transforming pixel data.
+/// Resolve checked sensor geometry without allocating or transforming pixel data.
 ///
 /// This metadata-only entry point lets camera fixture audits validate the exact
 /// ActiveArea/crop/orientation contract on full-resolution RAW files cheaply.
