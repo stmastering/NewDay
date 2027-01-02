@@ -451,3 +451,10 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Validated MaskedAreas separately without converting optical-black regions into crop bounds.
 - Added synthetic DefaultCrop parsing tests for coordinate conversion and malformed metadata.
 - Exact-head CI and real-camera full-resolution geometry validation remain pending.
+
+## 2027-01-02 — CI workflow optimization
+
+- Removed the redundant always-true Rust validation scope gate.
+- Added a shared Windows Rust build cache.
+- Preserved separate diagnostics and serial workspace test execution to avoid known test file collisions.
+- Exact-head CI for the optimized workflow remains pending.
