@@ -1,3 +1,10 @@
+## 2027-01-02 — Preserve DNG default crop tags
+
+- Extended Rawler TIFF metadata extraction to retain DNG DefaultCropOrigin (50719) and DefaultCropSize (50720) as typed tag values.
+- Kept crop interpretation delegated to Rawler's DNG decoder, which resolves the crop relative to ActiveArea and exposes the absolute decoded-sensor crop rectangle.
+- Added a synthetic TIFF regression test for SHORT-form crop origin/size tag preservation and ordering.
+- Fractional-rational and real-camera cross-validation remain outstanding.
+
 ## 2027-01-02 — Checked post-demosaic RAW geometry (branch v1)
 
 - Added `raw_geometry::apply_raw_geometry` and integrated it into embedded-DNG and native RAW develop outputs after demosaic.
