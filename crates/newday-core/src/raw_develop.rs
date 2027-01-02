@@ -205,8 +205,14 @@ impl crate::graph_executor::TileSource for DevelopedRawTileSource {
                 "developed RAW source currently accepts full-resolution ROIs only".into(),
             ));
         }
-        let right = roi.x.checked_add(roi.width).ok_or(TileExecutionError::SizeOverflow)?;
-        let bottom = roi.y.checked_add(roi.height).ok_or(TileExecutionError::SizeOverflow)?;
+        let right = roi
+            .x
+            .checked_add(roi.width)
+            .ok_or(TileExecutionError::SizeOverflow)?;
+        let bottom = roi
+            .y
+            .checked_add(roi.height)
+            .ok_or(TileExecutionError::SizeOverflow)?;
         let (width, height) = self.image_dimensions();
         if roi.width == 0 || roi.height == 0 || right > width || bottom > height {
             return Err(TileExecutionError::Source(
@@ -516,7 +522,7 @@ mod tests {
     #[test]
     fn developed_raw_tile_source_preserves_mask_validity_for_requested_roi() {
         use crate::{
-            graph::{Node, NodeId, Quality, Roi},
+            graph::{Node, NodeId, Roi},
             scheduler::CancellationToken,
         };
         use std::sync::Arc;
@@ -575,7 +581,7 @@ mod tests {
             &source,
             &node,
             roi,
-            &CancellationToken::new(),
+            &CancellationToken::default(),
         )
         .unwrap();
         assert_eq!(tile.validity(), &[0, 1, 1, 1]);
