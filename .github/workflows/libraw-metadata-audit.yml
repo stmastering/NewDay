@@ -39,4 +39,22 @@ jobs:
       - name: Download and verify the five pinned CC0 fixtures
         shell: pwsh
         run: |
-          ./scripts/validate-target-camera-fixtures.ps1 -DownloadOnly
+          $fixtureDir = Join-Path $env:RUNNER_TEMP "newday-target-camera-cc0"
+          New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null
+          $releaseBase = "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1"
+          $samples = @(
+            @{ File = "Canon-EOS-R.CR3"; Sha256 = "cfd118af4477ef37538eb953421572a7a5c80694e59764049223107cc0c9ae83" },
+            @{ File = "Canon-5D-Mark-IV.CR2"; Sha256 = "02b23f9cc6dc4c99fb39aa4d1f65ac227804d06461ac1bd0f842aa2f3beb8fe4" },
+            @{ File = "Canon-EOS-D60.CRW"; Sha256 = "2b98659ecff170af1dfe44f89b493139e75e995b2979686f6ff0847cfb56b97f" },
+            @{ File = "Nikon-Z6III.NEF"; Sha256 = "17180e80555c149c5954a8a2f09459ede593b49731f1941f7094be105f3520e2" },
+            @{ File = "Sony-a7III.ARW"; Sha256 = "250784580ea527442c09004417bb0eead484f2bf3ee8f9121a776ac65bb50d0f" }
+          )
+          $manifest = foreach ($sample in $samples) {
+            $destination = Join-Path $fixtureDir $sample.File
+            Invoke-WebRequest -Uri "$releaseBase/$($sample.File)" -OutFile $destination -TimeoutSec 300
+            $actual = (Get-FileHash -Algorithm SHA256 $destination).Hash.ToLowerInvariant()
+            if ($actual -ne $sample.Sha256) { throw "SHA-256 mismatch for $($sample.File): $actual" }
+            [PSCustomObject]@{ File = $sample.File; Bytes = (Get-Item $destination).Length; SHA256 = $actual; Source = "$releaseBase/$($sample.File)" }
+          }
+          $manifest | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $fixtureDir "SHA256SUMS.csv")
+          "FIXTURE_DIR=$fixtureDir" >> $env:GITHUB_ENV
