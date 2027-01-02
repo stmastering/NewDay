@@ -1,12 +1,13 @@
-## Latest verified geometry state — 2027-01-02
+## Latest RAW validity propagation state — 2027-01-02
 
-- PR #92 remains open on `work/native-raw-geometry-v1`; latest code head `876d645fc06d7e83808b9b9014fc4f323e85b9cb`.
-- Exact-head Rust/GPU CI `53328095618` passed formatting, regression, DNG-only check, workspace tests, Clippy and GPU checks/tests.
-- Exact-head Canon/Nikon/Sony fixture workflow `53328090428` passed all five pinned fixtures and uploaded its manifest.
-- Fixed eager unsigned underflow for disjoint/touching MaskedAreas intersections; the real-camera fixture workflow now passes on the corrected head.
-- Partial masks are represented as clipped output-space rectangles and exposed through `is_output_pixel_valid`, with bidirectional sensor/output mapping.
-- [ ] Propagate validity through image/tile/graph contracts and ensure statistics, neighborhood filters, preview and export exclude invalid samples.
-- [ ] Add end-to-end contamination tests for masked samples.
+- PR #92 remains open on `work/native-raw-geometry-v1`; latest code head `ee17ebed0876040046d6d88f795dee4d43bf9337`.
+- `DevelopedRawImage::output_validity_plane()` exposes output-space mask bits. CPU `TileRgba32f` carries a separate validity plane; crop and CPU cache preserve it, and graph nodes intersect output validity with upstream masks.
+- Neighborhood operations have a validity-aware sampling contract. The 3×3 mean regression verifies an extreme masked sample is excluded from the kernel.
+- The strict GPU linear-chain path rejects masked inputs before cache lookup/upload because its RGBA-only ABI does not transport validity metadata.
+- Rust/GPU workflow `53331323210`: formatting and isolated cancellation regression passed; DNG-only check is running; remaining steps pending. Five-camera workflow `53331323354` is running. Exact-head green status is not yet established.
+- [ ] Connect developed-image validity to production tile sources and verify source/cache fingerprints include geometry validity metadata.
+- [ ] Audit statistics, all neighborhood operators, preview and export for invalid-sample exclusion; add end-to-end contamination tests.
+- [ ] Define GPU validity-plane transport and include it in resident-cache semantics before enabling masked inputs on GPU.
 - [ ] Add real-camera pixel-level geometry goldens and independent neutral/chart color validation.
 - `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`; PR #92 is intentionally not merged.
 
