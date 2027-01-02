@@ -108,7 +108,7 @@ impl TileRgba32f {
     }
 
     pub fn has_invalid_pixels(&self) -> bool {
-        self.validity.iter().any(|valid| *valid == 0)
+        self.validity.contains(&0)
     }
 
     pub fn is_pixel_valid(&self, x: u32, y: u32) -> Option<bool> {
