@@ -308,7 +308,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             .unwrap_or_else(|error| {
                 panic!("{}: native profile develop failed: {error}", path.display())
             });
-    
+
             #[cfg(feature = "native-raw-develop")]
             assert!(
                 native_result
