@@ -73,6 +73,9 @@ pub struct GeometrySettings {
     pub dng_default_crop: Option<GeometryRect>,
     /// Optional decoder-recommended crop already translated to full sensor coordinates.
     pub decoder_recommended_crop: Option<GeometryRect>,
+    /// Optional metadata describing masked optical-black areas in sensor coordinates.
+    /// These are provenance only; they do not shrink visible geometry.
+    pub masked_areas: Vec<GeometryRect>,
     /// Orientation from the source metadata. Unknown is rejected, not treated as Normal.
     pub orientation: Orientation,
 }
