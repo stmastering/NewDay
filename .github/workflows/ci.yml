@@ -28,10 +28,21 @@ jobs:
         id: scope
         shell: pwsh
         run: |
+          # Pull-request events have a stable base SHA. For direct pushes, use
+          # the current branch's merge-base with main rather than event.before:
+          # API-created commits and branch updates can make event.before an
+          # unsuitable diff base for the branch-wide validation decision.
           $base = "${{ github.event.pull_request.base.sha }}"
           if ([string]::IsNullOrWhiteSpace($base)) {
-            $base = "${{ github.event.before }}"
+            git fetch --no-tags origin main
+            if ($LASTEXITCODE -ne 0) {
+              "run_rust=true" >> $env:GITHUB_OUTPUT
+              "base_sha=" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+            $base = (git merge-base origin/main HEAD).Trim()
           }
+
           if ([string]::IsNullOrWhiteSpace($base) -or $base -match '^0+$') {
             "run_rust=true" >> $env:GITHUB_OUTPUT
             "base_sha=" >> $env:GITHUB_OUTPUT
@@ -45,15 +56,14 @@ jobs:
             exit 0
           }
 
-          $changed = @(git diff --name-only "$base" HEAD)
+          $changed = @(git diff --name-only "$base...HEAD")
           if ($LASTEXITCODE -ne 0 -or $changed.Count -eq 0) {
             throw "Changed-path detection failed or returned no paths."
           }
 
           $docsOnly = $true
           foreach ($path in $changed) {
-            $isDocs = $path -match '^(docs/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md)$'
-            if (-not $isDocs) {
+            if ($path -notmatch '^(docs/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md)$') {
               $docsOnly = $false
               break
             }
