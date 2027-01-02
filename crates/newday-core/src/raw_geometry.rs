@@ -349,6 +349,63 @@ mod tests {
     }
 
     #[test]
+    fn non_zero_crop_origin_maps_exact_pixels_for_all_orientations() {
+        let orientations = [
+            Orientation::Normal,
+            Orientation::MirrorHorizontal,
+            Orientation::Rotate180,
+            Orientation::MirrorVertical,
+            Orientation::Transpose,
+            Orientation::Rotate90,
+            Orientation::Transverse,
+            Orientation::Rotate270,
+        ];
+        for orientation in orientations {
+            let mut meta = metadata(6, 5, orientation);
+            meta.active_area = Some(RawRect {
+                x: 1,
+                y: 1,
+                width: 4,
+                height: 3,
+            });
+            meta.recommended_crop = Some(RawRect {
+                x: 2,
+                y: 1,
+                width: 2,
+                height: 3,
+            });
+
+            let (out, transform) = apply_raw_geometry(image(6, 5), &meta).unwrap();
+            let swaps_dimensions = matches!(
+                orientation,
+                Orientation::Transpose
+                    | Orientation::Rotate90
+                    | Orientation::Transverse
+                    | Orientation::Rotate270
+            );
+            assert_eq!(
+                (out.width(), out.height()),
+                if swaps_dimensions { (3, 2) } else { (2, 3) }
+            );
+
+            for y in 0..out.height() {
+                for x in 0..out.width() {
+                    let (sensor_x, sensor_y) =
+                        transform.output_to_sensor(x, y).unwrap();
+                    assert!((2..4).contains(&sensor_x));
+                    assert!((1..4).contains(&sensor_y));
+                    let expected = (sensor_y * 6 + sensor_x) as f32;
+                    assert_eq!(
+                        out.pixels()[(y * out.width() + x) as usize][0],
+                        expected,
+                        "orientation {orientation:?}, output ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rejects_crop_outside_active_area_and_mask_overlap() {
         let mut meta = metadata(6, 5, Orientation::Normal);
         meta.active_area = Some(RawRect {
