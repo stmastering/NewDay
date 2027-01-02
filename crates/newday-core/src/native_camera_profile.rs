@@ -138,12 +138,12 @@ mod tests {
                 RawColorMatrix {
                     illuminant: STANDARD_A,
                     provenance: RawMatrixProvenance::DecoderCameraDatabase,
-                    values: vec![0.7137, -0.1793, -0.0442, -0.4894, 1.2521, 0.2647, -0.0774, 0.1258, 0.7773],
+                    values: vec![0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818],
                 },
                 RawColorMatrix {
                     illuminant: D65,
                     provenance: RawMatrixProvenance::DecoderCameraDatabase,
-                    values: vec![0.7866, -0.2108, -0.0555, -0.4869, 1.2483, 0.2681, -0.0856, 0.1287, 0.7473],
+                    values: vec![0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108],
                 },
             ],
             dng_tags: vec![],
@@ -159,9 +159,9 @@ mod tests {
         let m = metadata();
         let profile = build_native_camera_profile(&m).unwrap();
         let expected = [
-            [0.7866, -0.2108, -0.0555],
-            [-0.4869, 1.2483, 0.2681],
-            [-0.0856, 0.1287, 0.7473],
+            [0.8293, -0.1789, -0.1094],
+            [-0.5025, 1.2925, 0.2327],
+            [-0.1199, 0.2769, 0.6108],
         ];
         let actual = profile.xyz_to_camera_at_cct(6500.0);
         for row in 0..3 {
