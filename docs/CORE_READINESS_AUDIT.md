@@ -299,3 +299,8 @@ This order deliberately moves image correctness and usable editing ahead of furt
 - Implement the operation as a separate checked stage after sensor-domain level normalization and Bayer demosaic, preserving CFA phase and sensor-neighbor halos. Keep all geometry source fields and coordinate spaces distinct.
 - Required coverage: rectangle bounds/overflow, non-zero ActiveArea origin, DNG crop versus decoder recommended crop precedence, masked-area exclusion, all eight orientation permutations, and output-to-sensor coordinate mapping.
 - The complete ordering and tests are specified in `docs/RAW_PIPELINE.md`; the separate colorimetric validation gate remains in `docs/NATIVE_RAW_COLOR_VALIDATION.md`.
+
+
+### RAW geometry validity-query hardening — 2027-01-02
+
+The public `is_output_pixel_valid` query now uses widened edge arithmetic, preventing `u32` overflow when callers construct a `RawGeometryTransform` directly with malformed mask rectangles. Regression coverage verifies safe results near `u32::MAX`. This is defensive API hardening; it does not close downstream mask-consumer integration or GPU validity transport.
