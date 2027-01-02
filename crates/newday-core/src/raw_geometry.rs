@@ -206,8 +206,6 @@ pub fn apply_raw_geometry(
         .map_err(RawGeometryError::InvalidOutput)?;
     Ok((output, transform))
 }
-tput, transform))
-}
 
 #[cfg(test)]
 mod tests {
