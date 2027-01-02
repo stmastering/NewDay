@@ -755,3 +755,7 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - Apply all eight EXIF orientation permutations losslessly and retain an output-to-sensor coordinate mapping for ROI/cache/export metadata.
 - See `docs/RAW_PIPELINE.md` for exact ordering, rectangle validation and geometry golden tests. Do not claim full-size correct render/export until these tests pass.
 
+### DNG crop precision gate — 2027-01-02
+
+- Identified a precision limitation in pinned Rawler 0.8.0: TIFF RATIONAL crop values are converted through `f32` and truncated to `usize` (3/2 becomes 1). NewDay now rejects fractional or malformed DNG crop values instead of presenting the resulting integer rectangle as exact.
+- Integral SHORT/LONG/RATIONAL crop pairs remain supported; 0/0 is accepted as zero for compatibility with Rawler's DNG handling. Full fractional crop support remains open until pixel-edge rounding and resampling semantics are specified and tested.
