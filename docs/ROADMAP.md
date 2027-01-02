@@ -815,3 +815,9 @@ The current vertical slice is DNG-only and stops at unclipped scene-linear worki
 - Current work branch: `work/gpu-validity-plane-v1`, created from the merged `main`.
 - Next engine task: extend GPU resident input/output and resident-cache payload semantics to transport validity independently from RGBA, then enable masked GPU inputs only after CPU/GPU behavior and cache round-trips agree. Until then, GPU masked inputs remain fail-closed.
 - Keep native RAW colorimetric validation separate; no universal camera color-accuracy claim is justified without neutral/chart references.
+
+### GPU validity-plane transport — initial code slice (2027-01-02)
+
+- Added `GpuValidityPlane` with canonical binary R32Float encoding, bounds-safe pixel queries, and explicit backend upload/readback validation.
+- This does not yet enable masked GPU graph execution. The descriptor is a separate backend allocation and is not yet paired with `GpuResidentTile` / `GpuResidentOutput`, cache entries, submission leases or graph dispatch. Keep masked GPU inputs fail-closed until that end-to-end resource lifecycle is implemented.
+- Next: integrate the plane into resident tile/output ownership and allocation-budget accounting, then include it in cache payload identity and readback snapshots. Keep the existing RGBA exposure kernel unchanged until a validity-aware operation contract is added.
