@@ -1,19 +1,20 @@
-## Authoritative continuation state — 2027-01-02 (RAW validity propagation)
+## Authoritative continuation state — 2027-01-02 (RAW tile source adapter)
 
 - Repository: `stmastering/NewDay`; branch: `work/native-raw-geometry-v1`; PR #92 remains open and unmerged.
-- Latest code head: `ee17ebed0876040046d6d88f795dee4d43bf9337`. `main` remains unchanged at `6738ab48b90402f830b4e2d8845f217f3d979aec`.
-- Partial `MaskedAreas` geometry is clipped in sensor coordinates and transformed to output coordinates for all eight EXIF orientations. `RawGeometryTransform` exposes `masked_regions`, bidirectional mapping and per-pixel validity queries.
-- `DevelopedRawImage::output_validity_plane()` now exports a row-major validity plane matching the developed image dimensions.
-- CPU `TileRgba32f` now carries a separate 0/1 validity plane (not alpha). ROI crops preserve it; CPU cache serialization stores/restores it; graph operations inherit input invalidity. `valid_pixel_at` is the validity-aware sampling API.
-- Neighborhood-filter contract is explicit: filters must exclude invalid neighbors. The 3×3 mean regression uses a deliberately extreme masked center sample and verifies it does not affect the mean.
-- GPU boundary is deliberately fail-closed for masked inputs: the current GPU buffer/cache ABI carries RGBA only, so the strict GPU executor rejects masked source tiles before cache lookup/upload. Do not claim GPU mask support.
-- Remaining integration gates: connect the developed-image validity plane to production tile sources; audit every statistics, neighborhood-filter, preview and export consumer; extend end-to-end contamination tests; and design GPU validity transport/cache identity before removing the GPU guard.
-- Latest exact-head Rust/GPU workflow `53331323210` is running on `ee17ebed`: formatting and isolated cancellation regression passed; DNG-only check is running; workspace tests, Clippy and GPU checks are pending. Five-camera fixture workflow `53331323354` is also running. Do not claim either workflow green until completed.
-- Five real-camera fixtures validate metadata geometry and endpoint mappings, not full-resolution pixel goldens. All five report Normal orientation; other orientations are covered by synthetic tests.
+- RAW-to-CPU source adapter code head: `c3c48885b31e987a20d17627f2916e46a5ea3078`. `main` has not been changed by this work.
+- Partial `MaskedAreas` geometry is clipped in sensor coordinates and transformed to output coordinates for all eight EXIF orientations. `RawGeometryTransform` exposes masked regions, bidirectional mapping and per-pixel validity queries.
+- `DevelopedRawImage::output_validity_plane()` exports a row-major validity plane matching the developed image dimensions.
+- `DevelopedRawTileSource` implements `TileSource` for developed RAW images. It validates full-resolution ROI bounds, checks cancellation between rows, emits scene-linear RGB and copies the corresponding validity bytes into each tile. A regression covers a partial masked area crossing a requested ROI.
+- CPU `TileRgba32f` stores validity separately from alpha; ROI crops and CPU cache serialization preserve it. CPU graph outputs inherit invalidity from inputs. Neighborhood filters must use validity-aware sampling; the 3×3 mean test excludes a deliberately extreme masked sample.
+- GPU remains fail-closed for masked inputs because the current GPU buffer/cache ABI carries RGBA only. Do not claim GPU mask support.
+- Latest exact-head workflow for `c3c48885`: formatting and isolated cancellation regression passed; DNG-only check and Canon/Nikon/Sony fixture validation were still running at the last check. Full workspace tests, Clippy and GPU checks were not yet confirmed.
+- Remaining: verify exact-head CI; wire the adapter into production graph construction; ensure source/cache fingerprints change with RAW pixels, geometry and mask; audit statistics, preview and export; add end-to-end contamination tests; design GPU validity transport.
+- Five camera fixtures validate metadata geometry and endpoint mappings, not full-resolution pixel goldens. All five report Normal orientation; other orientations are synthetic-test covered.
 - Independent neutral/chart colorimetric validation remains open. Fractional/sub-pixel DNG crop remains rejected until pixel-edge/resampling semantics and independent references are established.
 - Keep PR #92 open; do not merge until downstream consumers, GPU mask semantics, stronger real-camera geometry goldens and separate color validation are addressed.
 
 ---
+
 
 
 ## Authoritative continuation state — 2027-01-02 (partial-mask geometry update)
