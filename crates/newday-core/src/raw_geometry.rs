@@ -461,7 +461,10 @@ mod tests {
                 numerator: 0,
                 denominator: 0,
             },
-            crate::raw::RawRational { numerator: 0, denominator: 1 },
+            crate::raw::RawRational {
+                numerator: 0,
+                denominator: 1,
+            },
         ]);
         assert!(resolve_raw_geometry(&meta).is_ok());
 
