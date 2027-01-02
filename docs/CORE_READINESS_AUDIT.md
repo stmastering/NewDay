@@ -258,3 +258,9 @@ This order deliberately moves image correctness and usable editing ahead of furt
 A new standalone `raw_geometry` module now supports checked crop selection and all eight EXIF orientation permutations on scene-linear RGB. It returns an output-to-sensor coordinate transform to keep later ROI/mask/cache/export coordinates traceable. Synthetic asymmetric tests cover pixel order, dimensions, crop precedence, invalid bounds, unknown orientation and preservation of negative/HDR scene values.
 
 Not yet complete: it is not wired into DNG/native develop functions; DNG DefaultCrop metadata parsing/coordinate conversion and MaskedAreas handling remain pending; real-camera geometry golden tests are absent. Do not treat the RAW pipeline as display-ready based on this module alone.
+
+## RAW geometry v2 — code integration checkpoint (2027-01-02)
+
+Geometry is no longer a standalone-only proposal. Both DNG and native RAW develop paths call it after demosaic and camera-to-working conversion, and the developed result retains the output-to-sensor transform. DNG DefaultCropOrigin/Size are read through the typed TIFF tag path, resolved relative to ActiveArea and validated before the crop is applied. ActiveArea, DefaultCrop, decoder RecommendedCrop, MaskedAreas and orientation remain distinct metadata inputs.
+
+Confidence boundary: synthetic tests exist, but the latest source head has not yet completed exact-head CI. This is not a real-camera validation milestone. No full-resolution Canon/Nikon/Sony crop/orientation golden tests exist; masks, ROI, cache and export consumers still need to propagate the transform. Do not claim RAW develop is display/export complete.
