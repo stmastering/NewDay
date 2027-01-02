@@ -95,8 +95,14 @@ fn validate_sensor_contract(metadata: &RawMetadata) -> Result<(), NativeCameraPr
     Ok(())
 }
 
-fn normalize_matrix(code: u16, values: &[f32]) -> Result<rawcolor::math::Mat3, NativeCameraProfileError> {
-    let as_f64 = values.iter().map(|value| f64::from(*value)).collect::<Vec<_>>();
+fn normalize_matrix(
+    code: u16,
+    values: &[f32],
+) -> Result<rawcolor::math::Mat3, NativeCameraProfileError> {
+    let as_f64 = values
+        .iter()
+        .map(|value| f64::from(*value))
+        .collect::<Vec<_>>();
     Ok(normalize_dng_sdk_color_matrix(code, &as_f64)?)
 }
 
@@ -107,16 +113,26 @@ pub fn build_native_camera_profile(
     metadata: &RawMetadata,
 ) -> Result<CameraProfile, NativeCameraProfileError> {
     if metadata.color_matrices.len() != 2
-        || metadata.color_matrices.iter().any(|matrix| {
-            matrix.illuminant != STANDARD_A && matrix.illuminant != D65
-        })
+        || metadata
+            .color_matrices
+            .iter()
+            .any(|matrix| matrix.illuminant != STANDARD_A && matrix.illuminant != D65)
     {
         return Err(NativeCameraProfileError::UnsupportedMatrixSet);
     }
     validate_sensor_contract(metadata)?;
-    let matrix_a = normalize_matrix(CAMERA_COLOR_MATRIX_1, matrix_values(&metadata.color_matrices, STANDARD_A)?)?;
-    let matrix_d65 = normalize_matrix(CAMERA_COLOR_MATRIX_2, matrix_values(&metadata.color_matrices, D65)?)?;
-    let cal_a = Calibration::new(illuminant(Some(STANDARD_A), CAMERA_COLOR_MATRIX_1)?, matrix_a);
+    let matrix_a = normalize_matrix(
+        CAMERA_COLOR_MATRIX_1,
+        matrix_values(&metadata.color_matrices, STANDARD_A)?,
+    )?;
+    let matrix_d65 = normalize_matrix(
+        CAMERA_COLOR_MATRIX_2,
+        matrix_values(&metadata.color_matrices, D65)?,
+    )?;
+    let cal_a = Calibration::new(
+        illuminant(Some(STANDARD_A), CAMERA_COLOR_MATRIX_1)?,
+        matrix_a,
+    );
     let cal_d65 = Calibration::new(illuminant(Some(D65), CAMERA_COLOR_MATRIX_2)?, matrix_d65);
     Ok(CameraProfile::dual(cal_a, cal_d65))
 }
@@ -137,10 +153,25 @@ mod tests {
             cfa: Some(CfaPattern {
                 width: 2,
                 height: 2,
-                cells: vec![CfaColor::Red, CfaColor::Green, CfaColor::Green, CfaColor::Blue],
+                cells: vec![
+                    CfaColor::Red,
+                    CfaColor::Green,
+                    CfaColor::Green,
+                    CfaColor::Blue,
+                ],
             }),
-            black_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![0.0] },
-            white_levels: LevelMap { width: 1, height: 1, components: 1, values: vec![16383.0] },
+            black_levels: LevelMap {
+                width: 1,
+                height: 1,
+                components: 1,
+                values: vec![0.0],
+            },
+            white_levels: LevelMap {
+                width: 1,
+                height: 1,
+                components: 1,
+                values: vec![16383.0],
+            },
             camera_white_balance: Some([2.0, 1.0, 1.5, f32::NAN]),
             white_balance_rgb_applicable: true,
             xyz_to_camera: [[0.0; 3]; 4],
@@ -148,12 +179,16 @@ mod tests {
                 RawColorMatrix {
                     illuminant: STANDARD_A,
                     provenance: RawMatrixProvenance::DecoderCameraDatabase,
-                    values: vec![0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818],
+                    values: vec![
+                        0.9605, -0.3678, -0.015, -0.4268, 1.2125, 0.2412, -0.0364, 0.1578, 0.6818,
+                    ],
                 },
                 RawColorMatrix {
                     illuminant: D65,
                     provenance: RawMatrixProvenance::DecoderCameraDatabase,
-                    values: vec![0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108],
+                    values: vec![
+                        0.8293, -0.1789, -0.1094, -0.5025, 1.2925, 0.2327, -0.1199, 0.2769, 0.6108,
+                    ],
                 },
             ],
             dng_tags: vec![],
