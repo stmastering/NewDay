@@ -118,8 +118,7 @@ fn validate_dng_crop_tags(metadata: &RawMetadata) -> Result<bool, RawGeometryErr
                 values.len() == 2
                     && values.iter().all(|value| {
                         (value.denominator == 0 && value.numerator == 0)
-                            || (value.denominator != 0
-                                && value.numerator % value.denominator == 0)
+                            || (value.denominator != 0 && value.numerator % value.denominator == 0)
                     })
             }
             _ => false,
@@ -412,21 +411,43 @@ mod tests {
     #[test]
     fn fractional_or_malformed_dng_crop_rationals_fail_closed() {
         let mut meta = metadata(8, 6, Orientation::Normal);
-        meta.active_area = Some(RawRect { x: 1, y: 1, width: 6, height: 4 });
-        meta.recommended_crop = Some(RawRect { x: 1, y: 1, width: 6, height: 4 });
+        meta.active_area = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 6,
+            height: 4,
+        });
+        meta.recommended_crop = Some(RawRect {
+            x: 1,
+            y: 1,
+            width: 6,
+            height: 4,
+        });
         meta.dng_tags = vec![
             crate::raw::RawDngTag {
                 tag: 50_719,
                 value: RawDngTagValue::Rational(vec![
-                    crate::raw::RawRational { numerator: 1, denominator: 2 },
-                    crate::raw::RawRational { numerator: 0, denominator: 1 },
+                    crate::raw::RawRational {
+                        numerator: 1,
+                        denominator: 2,
+                    },
+                    crate::raw::RawRational {
+                        numerator: 0,
+                        denominator: 1,
+                    },
                 ]),
             },
             crate::raw::RawDngTag {
                 tag: 50_720,
                 value: RawDngTagValue::Rational(vec![
-                    crate::raw::RawRational { numerator: 6, denominator: 1 },
-                    crate::raw::RawRational { numerator: 4, denominator: 1 },
+                    crate::raw::RawRational {
+                        numerator: 6,
+                        denominator: 1,
+                    },
+                    crate::raw::RawRational {
+                        numerator: 4,
+                        denominator: 1,
+                    },
                 ]),
             },
         ];
@@ -436,13 +457,19 @@ mod tests {
         );
 
         meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
-            crate::raw::RawRational { numerator: 0, denominator: 0 },
+            crate::raw::RawRational {
+                numerator: 0,
+                denominator: 0,
+            },
             crate::raw::RawRational { numerator: 0, denominator: 1 },
         ]);
         assert!(resolve_raw_geometry(&meta).is_ok());
 
         meta.dng_tags[0].value = RawDngTagValue::Rational(vec![
-            crate::raw::RawRational { numerator: 1, denominator: 0 },
+            crate::raw::RawRational {
+                numerator: 1,
+                denominator: 0,
+            },
             crate::raw::RawRational { numerator: 0, denominator: 1 },
         ]);
         assert_eq!(
