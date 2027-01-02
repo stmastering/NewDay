@@ -278,12 +278,20 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             // smoke stage avoids turning the manual camera audit into a huge render.
             let tile_width = 128u32;
             let tile_height = 128u32;
-            let tile_samples = (tile_width * tile_height) as usize;
+            let source_width = metadata.width as usize;
+            let source_height = metadata.height as usize;
             assert!(
-                frame.samples.len() >= tile_samples,
-                "{}: decoded sensor buffer is smaller than the native smoke tile",
+                source_width >= tile_width as usize && source_height >= tile_height as usize,
+                "{}: decoded sensor dimensions are smaller than the native smoke tile",
                 path.display()
             );
+            let mut tile_samples = Vec::with_capacity((tile_width * tile_height) as usize);
+            for row in 0..tile_height as usize {
+                let row_start = row * source_width;
+                tile_samples.extend_from_slice(
+                    &frame.samples[row_start..row_start + tile_width as usize],
+                );
+            }
             let mut tile_metadata = metadata.clone();
             tile_metadata.width = tile_width;
             tile_metadata.height = tile_height;
@@ -292,7 +300,7 @@ fn decodes_public_canon_nikon_sony_native_raw_fixtures() {
             tile_metadata.masked_areas.clear();
             let tile_frame = newday_core::raw::RawFrame {
                 metadata: tile_metadata,
-                samples: frame.samples[..tile_samples].to_vec(),
+                samples: tile_samples,
             };
             let native_result = newday_core::raw_develop::develop_native_raw_frame(
                 &tile_frame,
