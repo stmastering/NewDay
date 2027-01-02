@@ -12,13 +12,24 @@ The PR #85 exact-head Windows Rust/GPU CI run `53020355660` passed on `bddf95f4b
 
 ## Native RAW metadata and RGB white-balance audit — PR #87
 
-The exact-head five-camera Windows fixture workflow `53045466461` passed on commit `d7451048f294e6de4c14e0447620ebbd2ac1943c`; artifact `18361474516` contains `RAW-CAMERA-METADATA-AUDIT.txt` and the fixture SHA-256 manifest. The five fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) decode to one-plane RGGB mosaics.
+The exact-head five-camera Windows fixture workflow `53046990007` passed on commit `a0026137c7f25eeea05fb7605f1d1eabf69cadd2`; artifact `18362009740` contains `RAW-CAMERA-METADATA-AUDIT.txt` and the fixture SHA-256 manifest. The five fixtures (Canon EOS R CR3, Canon EOS 5D Mark IV CR2, Canon EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW) decode to one-plane RGGB mosaics.
 
 Rawler 0.8.0 exposes `wb_coeffs` in RGBE layout. On these ordinary RGB Bayer files the first three channels are finite positive multipliers and the fourth E slot is `NaN` because there is no fourth plane. The NewDay adapter validates RGB independently, and marks WB applicable only if `components_per_pixel == 1`, the Rawler CFA is RGB, the plane-color mapping is exactly `[R,G,B]`, and the first three gains are finite and positive. The final artifact confirms this for all five. WB is applied to normalized CFA samples before demosaic. If a valid DNG `AsShotNeutral` exists it remains authoritative; decoder WB is only the fallback.
 
 The five fixtures' 4×3 `xyz_to_camera` values remain all-zero. Their finite/nonzero per-illuminant 3×3 `color_matrix` entries are Rawler camera-database observations, not proof of a proprietary camera profile and not automatically interchangeable with embedded DNG profile tags. Do not feed them into the DNG `rawcolor` profile builder or create a native camera-to-working transform until source provenance, direction, normalization, channel mapping, illuminant semantics and camera/mode identity are validated. The 16-bit decoder/config bit-depth field does not establish true sensor precision. This is still decoder/WB metadata coverage, not native color-rendering or image-quality validation.
 
 PR #87 merged into `main` by squash as `75d2feefbbb3c7e213073ca0447b12f3d22879e0`. Exact-head CI passed on the final PR head: push workflow `53046990006` and PR workflow `53046996752` (formatting, cancellation regression, workspace tests, Clippy, GPU feature check and GPU feature tests).
+## Rawler 0.8.0 camera-database matrix provenance audit
+
+The pinned Rawler 0.8.0 source at commit `ae01bcb2d0f8a74f9dfbb9f7b5c7e315c8e668b7` establishes how the observed matrices enter the decoder structure:
+
+- `Camera::update_from_toml` parses the `color_matrix` table by illuminant name and stores flat float values in `Camera.color_matrix`, keyed by `Illuminant`. The EOS R, 5D Mark IV, D60, Z6III and a7 III camera TOMLs each contain `A` and `D65` entries.
+- The TOMLs do not identify their underlying profile source or document the matrix basis/reference, precision, normalization or colorimetric provenance. They are static camera database values, distinct from DNG profile tags extracted from an individual file.
+- Rawler's legacy `RawImage::develop_params()` takes `.color_matrix.values().next()`, copies the first 3×3 into its transform and labels it `D65` regardless of the actual map key; the implementation carries the comment `TODO: need CAT`. NewDay must not reuse this shortcut. Any native adapter must select by an explicit illuminant key and prove the direction, white-point adaptation, matrix scaling, channel mapping and camera/mode identity.
+- Rawler documents `xyz_to_cam` as XYZ→camera RGBE (deprecated in favor of `color_matrix`), but all five native fixture values are zero. Neither the zero matrix nor Rawler's pseudoinverse helpers provide a defensible substitute.
+- Rawler's WB decoder paths are format-specific. The current five-file audit establishes usable RGB gains for these samples, but it does not prove that the matrix table and WB convention form a complete camera characterization.
+
+The native RAW path therefore remains decode/metadata plus validated RGB WB extraction only. Do not feed camera database arrays into the DNG-only `rawcolor` constructor, do not choose a matrix by hash-map iteration order, and do not claim native camera rendering. Next step is a diagnostic comparison against LibRaw 0.22.3 on the exact same SHA-pinned files, followed by neutral/chart golden tests before any transform is enabled.
 ## Required stages
 
 1. Container parsing and metadata extraction.
