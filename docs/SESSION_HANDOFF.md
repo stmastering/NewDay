@@ -1041,3 +1041,7 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 ## Next step — native RAW geometry (2027-01-02)
 
 The five-camera profile adapter remains opt-in and experimental. The next code increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG/decoder crop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and the kernel halo depend on full sensor coordinates. Tests and exact stage order are in `docs/RAW_PIPELINE.md`. Current native RAW output is still a scene-linear smoke path, not a fully framed/display-rendered image. Raster encode/write and output ICC embedding remain absent.
+
+## Next step — native RAW geometry (2027-01-02)
+
+The five-camera profile adapter remains opt-in and experimental. The next code increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG/decoder crop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and the kernel halo depend on full sensor coordinates. Tests and exact stage order are in `docs/RAW_PIPELINE.md`. Current native RAW output is still a scene-linear smoke path, not a fully framed/display-rendered image. Raster encode/write and output ICC embedding remain absent.
