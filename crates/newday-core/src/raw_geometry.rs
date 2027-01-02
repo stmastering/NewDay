@@ -509,6 +509,39 @@ mod tests {
     }
 
     #[test]
+    fn valid_masked_area_is_retained_as_sensor_metadata_without_changing_crop() {
+        let settings = GeometrySettings {
+            masked_areas: vec![GeometryRect {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+            ..GeometrySettings::default()
+        };
+        let (image, transform) = apply_geometry(&test_image(), settings).unwrap();
+        assert_eq!((image.width(), image.height()), (3, 2));
+        assert_eq!(transform.crop_source, CropSource::FullFrame);
+    }
+
+    #[test]
+    fn out_of_bounds_masked_area_is_rejected() {
+        let settings = GeometrySettings {
+            masked_areas: vec![GeometryRect {
+                x: 2,
+                y: 1,
+                width: 2,
+                height: 1,
+            }],
+            ..GeometrySettings::default()
+        };
+        assert!(matches!(
+            apply_geometry(&test_image(), settings),
+            Err(GeometryError::RectangleOutOfBounds { .. })
+        ));
+    }
+
+    #[test]
     fn preserves_scene_linear_negative_and_hdr_values() {
         let source = LinearRgbImage::new(1, 2, vec![[-0.1, 0.2, 1.5], [2.0, 0.5, 0.1]]).unwrap();
         let (output, _) = apply_geometry(&source, GeometrySettings::default()).unwrap();
