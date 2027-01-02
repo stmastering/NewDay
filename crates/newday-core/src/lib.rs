@@ -7,6 +7,8 @@
 #[cfg(feature = "dng-color")]
 pub mod dng_color_adapter;
 pub mod dng_profile;
+#[cfg(feature = "native-raw-develop")]
+pub mod native_camera_profile;
 pub mod gpu_allocation_budget;
 pub mod gpu_budget;
 pub mod gpu_cache;
