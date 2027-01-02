@@ -4,7 +4,7 @@ Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8.0. Next work is diagnostic comparison with LibRaw 0.22.3 on the same pinned fixtures.
+Current work: native A/D65 camera profile/develop v1 is implemented and validated on branch `work/native-camera-profile-v1` at `e2963f26c8f2347793c1884f6d5ef1a851944fec`. Docs are being synchronized before opening the feature PR; this native feature is not yet merged into `main`.
 
 ## Current verified state — 2026-12-31
 
@@ -26,6 +26,26 @@ Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8
 5. Next add active-area/masked-pixel/crop/orientation stages with explicit geometry contracts; then tagged TIFF/PNG/JPEG output and ICC embedding.
 6. Reconcile all affected docs and run exact-head Windows Rust/GPU CI before merge. Do not change `main` directly.
 
+## Native RAW profile/develop v1 — current validated branch state (2027-01-02)
+
+- Feature branch: `work/native-camera-profile-v1`.
+- Code head: `e2963f26c8f2347793c1884f6d5ef1a851944fec`.
+- Main remains at `59abfbf84de86c5c84bff89e20110824df9b25cb`; this branch's native feature is not in main.
+- Rust/GPU exact-head workflow `53244690031` passed: format, isolated cancellation regression, full workspace tests, Clippy, GPU check and GPU tests.
+- Windows five-camera fixture workflow `53244690017` passed; artifact `18444182894` shows native scene-linear smoke output for Canon EOS R CR3, EOS 5D Mark IV CR2, EOS D60 CRW, Nikon Z6III NEF and Sony a7 III ARW.
+- Feature `native-raw-develop` is opt-in and separate from the DNG `raw-develop` path. It reads Rawler's explicitly keyed camera-database A/D65 matrix pair, checks per-matrix provenance and RGB Bayer geometry, then builds a dual-illuminant profile using existing DNG matrix normalization and `rawcolor` color transforms.
+- Native functions: `develop_native_raw_frame` and `develop_native_raw_path`. As Shot WB requires the validated first three RGB gains; manual Kelvin/Duv is independent of As Shot gains. WB is applied before demosaic and output stops at unclipped scene-linear working RGB.
+- The fixture job decodes the complete RAW file and smoke-develops a row-preserving 128×128 top-left sensor crop. Do not represent this as full-resolution or colorimetric validation. No neutral/chart golden images exist yet.
+- The D65 matrix values match LibRaw 0.22.3 `cam_xyz` to ~`4e-8` maximum absolute delta for these five exact samples; D60 normalized green gain retains a ~`0.001319` G1/G2 discrepancy.
+- LibRaw is used only in the diagnostic CI workflow, not linked to NewDay or added to runtime dependencies.
+
+## Immediate next engineering increment
+
+1. Open the feature PR after this documentation sync and inspect the complete diff; retain the opt-in feature boundary and do not merge until exact-head CI is green.
+2. Add neutral/chart reference imagery and per-camera golden-stage comparisons for normalized mosaic, WB, demosaic and camera-to-working RGB before calling native color rendering accurate.
+3. Validate additional camera bodies and RAW modes/compression variants, especially Nikon Z6III variants and Canon CR3 modes; do not generalize from one file per model.
+4. Continue active-area, masked-pixel, crop and orientation stages with explicit sensor-coordinate contracts, then add tagged raster output and ICC embedding.
+5. Keep `main` unchanged until the PR is reviewed and all applicable checks pass.
 ## Merge and release discipline
 
 - Never edit `main` directly. Work in a task-specific branch and PR.
