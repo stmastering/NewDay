@@ -1,3 +1,7 @@
+## Partial MaskedAreas geometry — 2027-01-02
+
+The geometry resolver now preserves partial `MaskedAreas` overlap as output-space validity rectangles. Sensor-space mask intersections are clipped to the selected visible region, transformed for all eight EXIF orientations, and exposed through `RawGeometryTransform.masked_regions`; `is_output_pixel_valid` provides a bounds-checked query. Pixel values are not rewritten or inpainted. Downstream statistics, filters and export paths must explicitly honor this validity metadata; end-to-end consumer enforcement remains open and must not be claimed complete. This geometry change does not alter or satisfy the independent neutral/chart colorimetric gate.
+
 ## Real-camera geometry metadata audit — five fixtures (2027-01-02)
 
 Windows fixture workflow `53307631360` passed on implementation commit `6d929c91ab363d5913fb433d4d19d5ad7f965d4a`. The metadata-only resolver accepted all five full-resolution camera metadata sets and verified output-to-sensor mapping at the first and last output pixels:
