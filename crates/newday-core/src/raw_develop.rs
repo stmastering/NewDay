@@ -388,6 +388,64 @@ mod tests {
     }
 
     #[test]
+    fn native_raw_develop_uses_validated_camera_profile_and_unclipped_scene_values() {
+        let mut frame = test_frame();
+        frame.metadata.model = "EOS R".into();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.7137, -0.1793, -0.0442, -0.4894, 1.2521, 0.2647, -0.0774, 0.1258,
+                    0.7773,
+                ],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::DecoderCameraDatabase,
+                values: vec![
+                    0.7866, -0.2108, -0.0555, -0.4869, 1.2483, 0.2681, -0.0856, 0.1287,
+                    0.7473,
+                ],
+            },
+        ];
+        let result = develop_native_raw_frame(&frame, RawDevelopSettings::default()).unwrap();
+        assert_eq!(result.make, "Test");
+        assert_eq!(result.model, "EOS R");
+        assert!(result.image.pixels().iter().flatten().all(|v| v.is_finite()));
+        assert!(result.camera_to_working.iter().flatten().all(|v| v.is_finite()));
+        assert!(result.white_balance_coefficients.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn native_raw_develop_rejects_embedded_dng_matrix_provenance() {
+        let mut frame = test_frame();
+        frame.metadata.dng_tags.clear();
+        frame.metadata.camera_white_balance = Some([2.0, 1.0, 1.5, f32::NAN]);
+        frame.metadata.white_balance_rgb_applicable = true;
+        frame.metadata.color_matrices = vec![
+            crate::raw::RawColorMatrix {
+                illuminant: 17,
+                provenance: crate::raw::RawMatrixProvenance::EmbeddedDng,
+                values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+            crate::raw::RawColorMatrix {
+                illuminant: 21,
+                provenance: crate::raw::RawMatrixProvenance::EmbeddedDng,
+                values: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+        ];
+        assert_eq!(
+            develop_native_raw_frame(&frame, RawDevelopSettings::default()),
+            Err(RawDevelopError::WhiteBalanceResolutionFailed)
+        );
+    }
+
+    #[test]
     fn as_shot_white_balance_uses_rgb_coefficients_when_e_slot_is_nan() {
         let mut frame = test_frame();
         // Exercise the decoder-WB fallback: a valid DNG AsShotNeutral takes priority.
