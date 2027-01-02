@@ -283,7 +283,7 @@ pub mod raw {
         pub orientation: Orientation,
     }
 
-pub enum RawError {
+    pub enum RawError {
         InvalidDimensions,
         InvalidBitDepth(u8),
         InvalidComponentCount(u8),
