@@ -1221,4 +1221,5 @@ pub mod gpu_wgpu;
 pub mod graph_executor;
 #[cfg(feature = "raw-develop")]
 pub mod raw_develop;
+pub mod raw_geometry;
 pub mod scheduler;
