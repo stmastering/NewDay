@@ -147,6 +147,28 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_observed_d65_matrix_to_same_values_as_libraw_camera_table() {
+        let m = metadata();
+        let profile = build_native_camera_profile(&m).unwrap();
+        let expected = [
+            [0.7866, -0.2108, -0.0555],
+            [-0.4869, 1.2483, 0.2681],
+            [-0.0856, 0.1287, 0.7473],
+        ];
+        let actual = profile.xyz_to_camera_at_cct(6500.0);
+        for row in 0..3 {
+            for column in 0..3 {
+                assert!(
+                    (actual.rows[row][column] - expected[row][column]).abs() < 0.00011,
+                    "matrix mismatch at [{row}][{column}]: {} vs {}",
+                    actual.rows[row][column],
+                    expected[row][column]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn builds_profile_from_explicit_illuminant_keys() {
         let profile = build_native_camera_profile(&metadata()).unwrap();
         assert_eq!(profile.primary.illuminant, rawcolor::camera::CalibrationIlluminant::StandardA);
