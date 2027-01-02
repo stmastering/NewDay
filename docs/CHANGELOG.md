@@ -412,3 +412,11 @@ The isolated regression now runs and exposed a test expectation error: the backe
 - Added synthetic DNG develop, manual WB/exposure, unsupported non-DNG rejection, observed-CFA gain-ordering and optional RCD path tests.
 - Output remains unclipped scene-linear RGB; display transform, orientation/crop, native proprietary RAW camera characterization and raster output are not included.
 - Exact-head CI run `53019429092` passed all workspace/all-feature tests, Clippy and GPU checks on code head `a26d3ab431ef7a3f73f9384052e12169d432701a`; documentation follow-up requires a fresh final-head run.
+
+## Native RAW color validation gate (2027-01-02)
+
+- Added `docs/NATIVE_RAW_COLOR_VALIDATION.md` to distinguish decoder metadata agreement from validated colorimetric rendering.
+- The current five-file Rawler/LibRaw comparison is metadata-only: no LibRaw demosaic, color conversion or image rendering is run. The ~4e-8 D65 matrix agreement is not evidence that the DNG ColorMatrix interpretation is correct for native camera-database entries.
+- The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
+- Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
+- Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
