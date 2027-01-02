@@ -1037,3 +1037,7 @@ The Actions query returned no `push` workflow run for the merge commit, so only 
 - The native adapter currently reuses DNG ColorMatrix normalization and ColorMatrix-only inverse/CAT processing for Rawler camera-database matrices. This remains an explicit validation risk pending independently sourced neutral/chart RAWs and per-stage golden tests.
 - Do not claim accurate or universal Canon/Nikon/Sony color rendering. Current 128x128 crop smoke fixtures prove finite pipeline wiring only.
 - Next gate: document matrix field semantics and direction; source licensed neutral/chart RAWs; compare Rawler/LibRaw `cam_xyz`, `rgb_cam`, `ccm`, WB and sensor metadata; add full-resolution per-stage and patch Delta E regressions; revisit use of DNG normalization if provenance does not support it.
+
+## Next step — native RAW geometry (2027-01-02)
+
+The five-camera profile adapter remains opt-in and experimental. The next code increment is a separate geometry module consuming existing RawMetadata fields after demosaic: ActiveArea, DNG/decoder crop, masked optical-black areas and all eight EXIF orientation states. Preserve source sensor coordinates and return an output-to-sensor mapping for ROI/cache/export. Do not crop before demosaic because CFA phase and the kernel halo depend on full sensor coordinates. Tests and exact stage order are in `docs/RAW_PIPELINE.md`. Current native RAW output is still a scene-linear smoke path, not a fully framed/display-rendered image. Raster encode/write and output ICC embedding remain absent.
