@@ -179,8 +179,12 @@ void audit_file(const char* path, int& failures) {
     }
   }
   std::cout << "\n";
+  const bool raw_buffer_present =
+      data.rawdata.raw_image || data.rawdata.color4_image ||
+      data.rawdata.color3_image || data.rawdata.float_image ||
+      data.rawdata.float3_image || data.rawdata.float4_image;
   std::cout << "DECODED_RAW_BUFFER_PRESENT="
-            << ((raw.raw_was_read()) ? "true" : "false") << "\n";
+            << (raw_buffer_present ? "true" : "false") << "\n";
   std::cout << "POSTPROCESSING_CALLED=false\n";
   raw.recycle();
 }
