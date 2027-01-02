@@ -60,3 +60,20 @@ jobs:
           }
           $manifest | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $fixtureDir "SHA256SUMS.csv")
           "FIXTURE_DIR=$fixtureDir" >> $env:GITHUB_ENV
+
+      - name: Run LibRaw identify-only comparison
+        shell: pwsh
+        run: |
+          ./scripts/compare-libraw-metadata.ps1 -FixtureDirectory "$env:FIXTURE_DIR" -LibRawExecutable "$env:LIBRAW_EXE" -OutputPath (Join-Path $env:FIXTURE_DIR "LIBRAW-METADATA-AUDIT.txt")
+
+      - name: Upload diagnostic metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libraw-metadata-comparison
+          path: |
+            ${runner.temp}/newday-target-camera-cc0/SHA256SUMS.csv
+            ${{ runner.temp }}/newday-target-camera-cc0/SHA256SUMS.csv
+            ${{ runner.temp }}/newday-target-camera-cc0/LIBRAW-METADATA-AUDIT.txt
+          retention-days: 30
+
