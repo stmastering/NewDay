@@ -54,11 +54,11 @@ Purpose: establish the real maturity of the image core and finish it as a depend
 
 ## Executive verdict
 
-**Status: early engine alpha / research-grade foundations; DNG path in main, native profile path validated on a separate opt-in branch.**
+**Status: early engine alpha / research-grade foundations; embedded-DNG and native RAW profile paths are merged into main, while checked RAW geometry is being validated on a separate branch.**
 
-The repository contains substantial, real infrastructure: RAW sensor contracts and decoding, Bayer demosaic references, a guarded DNG color adapter, ICC primitives, raster decoding, CPU graph/ROI/cache foundations, and a sizeable wgpu resource/runtime subsystem. However, the critical product path is not yet demonstrated end to end on a native Canon, Nikon or Sony RAW file.
+The repository contains substantial, real infrastructure: RAW sensor contracts and decoding, Bayer demosaic references, guarded DNG and native camera-profile adapters, ICC primitives, raster decoding, CPU graph/ROI/cache foundations, and a sizeable wgpu resource/runtime subsystem. The native Canon/Nikon/Sony profile/develop path was merged into `main` by PR #91. The checked post-demosaic geometry stage is now implemented on `work/native-raw-geometry-v1` and has passed exact-head Rust/GPU and five-camera Windows fixture CI.
 
-The most important gap is still measured image-quality parity. In addition to the DNG-only CPU path in `main`, a separate native Canon/Nikon/Sony profile/develop path has now passed exact-head code and five-file smoke checks on a work branch. It is not yet merged, and the smoke tests validate finite scene-linear output rather than color accuracy, full-resolution behavior, editability, preview responsiveness or export.
+The most important gap remains measured image-quality parity and full product-path validation. The native fixture checks are bounded scene-linear smoke tests; they do not prove color accuracy, full-resolution behavior across camera modes, editability, preview responsiveness or export.
 
 Do not describe the core as complete based on passing unit tests or fixture decode tests. Decode-contract validation, color-matrix parity and GPU resource-lifetime tests prove narrow contracts only.
 
@@ -70,7 +70,7 @@ Do not describe the core as complete based on passing unit tests or fixture deco
 | Native camera fixtures | Five pinned samples: Canon CR3/CR2/CRW, Nikon Z6III NEF, Sony a7 III ARW; separate eight-sample Nikon D850 suite | Decode smoke tests, not image-quality coverage |
 | Demosaic | Bilinear and Malvar-He-Cutler Bayer; optional GPL RCD in isolated crate | Baseline algorithms |
 | DNG metadata | Typed parser and guarded three-plane ColorMatrix/AnalogBalance adapter; Adobe DNG SDK matrix parity at 5000 K | Partial DNG color support |
-| Integrated DNG develop (PR #85 branch) | Opt-in `raw-develop`: DNG decode → profile → pre-demosaic WB → Bayer demosaic → working-space matrix → scene-linear exposure | Implemented on feature branch; not yet in the audited `main` revision |
+| Integrated DNG develop (PR #85 merged) | Opt-in `raw-develop`: DNG decode → profile → pre-demosaic WB → Bayer demosaic → working-space matrix → scene-linear exposure | Implemented on feature branch; not yet in the audited `main` revision |
 | ICC | Optional Little CMS RGB-float transform adapter and explicit linear-sRGB type boundary | Partial color-management foundation |
 | Raster input | Optional JPEG/PNG/TIFF/WebP decoder preserving supported precision/metadata | Decode only |
 | CPU image math | Scene-linear RGB image and exposure primitive in audited `main`; integrated DNG develop entry points are proposed in PR #85 | Partial pipeline; output/display/export stages remain missing |
