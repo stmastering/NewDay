@@ -4,7 +4,18 @@ Updated: 2027-01-02
 Repository: https://github.com/stmastering/NewDay
 Default branch: `main`
 Latest code merge: PR #87, `75d2feefbbb3c7e213073ca0447b12f3d22879e0` (native RGB Bayer WB contract and five-camera Rawler metadata audit).
-Current work: PR #87 merged; native matrix source audit completed for Rawler 0.8.0. Next work is diagnostic comparison with LibRaw 0.22.3 on the same pinned fixtures.
+Current work: PR #87 is merged. A diagnostic-only LibRaw 0.22.3 cross-check is in `work/libraw-metadata-crosscheck-v1`; its first Windows workflow run is pending. No LibRaw runtime dependency or native camera transform is being added.
+
+## Current continuation — LibRaw 0.22.3 diagnostic audit (2027-01-02)
+
+- Working branch: `work/libraw-metadata-crosscheck-v1`, created from the current `main` head before this task.
+- PR #87 remains merged at `75d2feefbbb3c7e213073ca0447b12f3d22879e0`; this task does not modify `main`.
+- Added `.github/workflows/libraw-metadata-audit.yml` and `scripts/compare-libraw-metadata.ps1`. The workflow is manual/push-triggered and downloads the same five pinned fixtures, verifying SHA-256 before use.
+- Pinned LibRaw 0.22.3 source commit: `cf02d66eb5c19d4e46df7aee0582e47a4918509a`. The upstream README says its CMake scripts are no longer officially supported; the workflow instead uses LibRaw's `LibRaw.sln` / Visual Studio projects and builds `raw-identify`.
+- The comparer invokes `raw-identify -v`, whose upstream verbose path calls `adjust_sizes_info_only()`; it is intended to report metadata only, without unpacking or developing the RAW pixels.
+- Keep LibRaw's `cam_mul`, `pre_mul`, `cam_xyz`, `rgb_cam` and DNG-specific records distinct from each other and from Rawler's camera-database matrices. Similar numeric values do not prove equal semantics, direction, reference white or normalization.
+- LibRaw 0.22.3 offers LGPL-2.1 or CDDL-1.0. This is diagnostic only: no crate/runtime linkage or redistribution in the NewDay app/installer.
+- Workflow run has not yet been confirmed. Next: verify Windows build, all fixture hashes and metadata artifact; analyze per-camera output and decoder disagreement before any native transform work.
 
 ## Current verified state — 2026-12-31
 
